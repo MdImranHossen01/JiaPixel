@@ -42,7 +42,8 @@ import {
   ShieldAlert,
   History,
   Receipt,
-  Truck
+  Truck,
+  Download
 } from "lucide-react";
 import { generateBillPDF, generatePaymentReceiptPDF } from "@/lib/bill-invoice-generator";
 import {
@@ -457,6 +458,36 @@ export default function ManageBillsClient() {
     return matchesSearch && matchesStatus && matchesDate;
   });
 
+  // Base filtered bills (search + date range, before status filter) for per-tab counts
+  const baseFilteredBills = bills.filter((b) => {
+    const matchesSearch =
+      !searchTerm ||
+      b.clientName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      b.clientEmail?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      b.clientPhone?.includes(searchTerm) ||
+      b.invoiceNo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (b.items && b.items.some((item: any) => item.name.toLowerCase().includes(searchTerm.toLowerCase())));
+
+    let matchesDate = true;
+    if (useDateRange && startDate && endDate) {
+      const billDate = new Date(b.createdAt);
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      matchesDate = billDate >= start && billDate <= end;
+    }
+
+    return matchesSearch && matchesDate;
+  });
+
+  const billStatusCounts: Record<string, number> = {
+    all: baseFilteredBills.length,
+    paid: baseFilteredBills.filter((b) => b.status === "Paid").length,
+    due: baseFilteredBills.filter((b) => b.status === "Due").length,
+    fraud: baseFilteredBills.filter((b) => b.status === "Fraud").length,
+  };
+
   // Cumulative Metrics calculated from filtered bills
   const bdtTotalBilled = filteredBills.filter(b => b.currency !== "USD").reduce((sum, b) => sum + (b.gTotal || 0), 0);
   const bdtTotalCollected = filteredBills.filter(b => b.currency !== "USD").reduce((sum, b) => sum + (b.cashIn || 0), 0);
@@ -752,17 +783,204 @@ export default function ManageBillsClient() {
     setTimeout(triggerPrint, 1200);
   };
 
+  // Normalize BD phone to E.164 digits (8801XXXXXXXXX) for Meta Custom Audience
+  const normalizePhoneForMeta = (raw?: string) => {
+    if (!raw) return "";
+    const first = String(raw).split(/[,/\n;]+/)[0] || "";
+    const digits = first.replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("880") && digits.length >= 13) return digits;
+    if (digits.startsWith("01") && digits.length === 11) return `88${digits}`;
+    if (digits.startsWith("1") && digits.length === 10) return `880${digits}`;
+    return digits;
+  };
+
+  const getExportableClients = (mode: "paid" | "due" | "paid_due" | "fraud" | "all") => {
+    const filtered = bills.filter((b) => {
+      if (mode === "paid") return b.status === "Paid";
+      if (mode === "due") return b.status === "Due";
+      if (mode === "paid_due") return b.status === "Paid" || b.status === "Due";
+      if (mode === "fraud") return b.status === "Fraud";
+      return true;
+    });
+
+    // Deduplicate by normalized phone or lowercase email while summing total value
+    const clientMap = new Map<string, {
+      email: string;
+      phone: string;
+      fn: string;
+      ln: string;
+      fullName: string;
+      businessName: string;
+      status: string;
+      totalValue: number;
+      paidAmount: number;
+      dueAmount: number;
+    }>();
+
+    for (const bill of filtered) {
+      const email = String(bill.clientEmail || "").trim().toLowerCase();
+      const phone = normalizePhoneForMeta(bill.clientPhone);
+      const key = phone || email;
+      if (!key) continue;
+
+      const fullName = String(bill.clientName || "").trim();
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      const fn = parts[0] || "";
+      const ln = parts.length > 1 ? parts.slice(1).join(" ") : "";
+
+      const existing = clientMap.get(key);
+      if (existing) {
+        if (!existing.email && email) existing.email = email;
+        if (!existing.phone && phone) existing.phone = phone;
+        existing.totalValue += Number(bill.total || 0);
+        existing.paidAmount += Number(bill.cashIn || 0);
+        existing.dueAmount += Number(bill.currentBillDue || 0);
+        if (bill.status === "Paid") existing.status = "Paid";
+      } else {
+        clientMap.set(key, {
+          email,
+          phone,
+          fn,
+          ln,
+          fullName,
+          businessName: String(bill.businessName || "").trim(),
+          status: bill.status || "",
+          totalValue: Number(bill.total || 0),
+          paidAmount: Number(bill.cashIn || 0),
+          dueAmount: Number(bill.currentBillDue || 0),
+        });
+      }
+    }
+
+    return Array.from(clientMap.values());
+  };
+
+  const handleExportClientsCSV = (mode: "paid" | "due" | "paid_due" | "fraud" | "all") => {
+    const clients = getExportableClients(mode);
+    if (clients.length === 0) {
+      toast.error("ডাউনলোড করার মতো কোনো ক্লায়েন্ট পাওয়া যায়নি।");
+      return;
+    }
+
+    const escapeCsv = (val: string | number) => {
+      const str = String(val ?? "");
+      if (/[",\n\r]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    // Format as "880 1XXXXXXXXX" so Excel treats it as Text (no E+12 and no "+" formula issue) while Meta strips spaces
+    const formatPhoneForCsv = (p: string) => {
+      if (!p) return "";
+      if (p.startsWith("880") && p.length === 13) return `880 ${p.slice(3)}`;
+      return p;
+    };
+
+    // Meta Ads Manager Customer List standard headers (email, phone, fn, ln, country, value)
+    const headers = ["email", "phone", "fn", "ln", "country", "value", "status", "paid_amount", "due_amount", "business_name"];
+    const rows = clients.map((c) => [
+      escapeCsv(c.email),
+      escapeCsv(formatPhoneForCsv(c.phone)),
+      escapeCsv(c.fn),
+      escapeCsv(c.ln),
+      "BD",
+      escapeCsv(c.totalValue),
+      escapeCsv(c.status),
+      escapeCsv(c.paidAmount),
+      escapeCsv(c.dueAmount),
+      escapeCsv(c.businessName),
+    ].join(","));
+
+    const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const today = new Date().toISOString().split("T")[0];
+    const labelMap = {
+      paid: "paid-clients",
+      due: "due-clients",
+      paid_due: "paid-and-due-clients",
+      fraud: "fraud-clients",
+      all: "all-clients",
+    };
+    link.href = url;
+    link.setAttribute("download", `jiapixel-${labelMap[mode]}-${today}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    toast.success(`${clients.length} জন ইউনিক ক্লায়েন্টের CSV ডাউনলোড হয়েছে!`);
+  };
+
+  const paidClientsCount = getExportableClients("paid").length;
+  const dueClientsCount = getExportableClients("due").length;
+  const paidDueClientsCount = getExportableClients("paid_due").length;
+  const fraudClientsCount = getExportableClients("fraud").length;
+  const allClientsCount = getExportableClients("all").length;
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white dark:bg-gray-900 p-6 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">Billing System</h1>
-          <p className="text-muted-foreground mt-1">Generate and manage invoices, renew dates, service charges, and customer dues.</p>
+          <p className="text-muted-foreground mt-1">
+            Generate and manage invoices, renew dates, service charges, and customer dues.
+          </p>
+          <p className="text-xs text-muted-foreground font-medium mt-1.5">
+            Showing <span className="font-bold text-foreground">{filteredBills.length}</span> matching invoice(s) out of{" "}
+            <span className="font-bold text-foreground">{bills.length}</span> total bills
+          </p>
         </div>
-        <Button onClick={openCreateModal} className="bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-md transition-all flex items-center gap-2">
-          <Plus className="w-4 h-4" /> Create Invoice
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="font-medium shadow-sm flex items-center gap-2 border-emerald-600/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30">
+                <Download className="w-4 h-4" /> Export CSV
+                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuItem onClick={() => handleExportClientsCSV("paid")} className="cursor-pointer flex items-center justify-between">
+                <span>Paid Clients (Meta CSV)</span>
+                <Badge variant="secondary" className="text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                  {paidClientsCount}
+                </Badge>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportClientsCSV("due")} className="cursor-pointer flex items-center justify-between">
+                <span>Due Clients (Meta CSV)</span>
+                <Badge variant="secondary" className="text-[10px] bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">
+                  {dueClientsCount}
+                </Badge>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportClientsCSV("paid_due")} className="cursor-pointer flex items-center justify-between">
+                <span>Paid + Due Only (Meta CSV)</span>
+                <Badge variant="secondary" className="text-[10px]">
+                  {paidDueClientsCount}
+                </Badge>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportClientsCSV("fraud")} className="cursor-pointer flex items-center justify-between">
+                <span>Fraud Clients (Exclusion CSV)</span>
+                <Badge variant="secondary" className="text-[10px] bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300">
+                  {fraudClientsCount}
+                </Badge>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportClientsCSV("all")} className="cursor-pointer flex items-center justify-between font-semibold">
+                <span>All Clients (Incl. Fraud)</span>
+                <Badge variant="secondary" className="text-[10px]">
+                  {allClientsCount}
+                </Badge>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button onClick={openCreateModal} className="bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-md transition-all flex items-center gap-2">
+            <Plus className="w-4 h-4" /> Create Invoice
+          </Button>
+        </div>
       </div>
 
       {/* Metrics Cards */}
@@ -857,15 +1075,22 @@ export default function ManageBillsClient() {
           </div>
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {["all", "paid", "due", "fraud"].map((filter) => (
             <Button
               key={filter}
               variant={statusFilter === filter ? "default" : "outline"}
               onClick={() => setStatusFilter(filter)}
-              className="capitalize font-bold h-8 px-3 text-xs"
+              className="capitalize font-bold h-8 px-3 text-xs gap-1.5"
             >
-              {filter}
+              <span>{filter}</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold ${
+                statusFilter === filter
+                  ? "bg-white/20 text-white"
+                  : "bg-muted text-muted-foreground"
+              }`}>
+                {billStatusCounts[filter] ?? 0}
+              </span>
             </Button>
           ))}
         </div>

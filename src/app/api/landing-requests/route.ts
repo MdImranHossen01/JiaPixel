@@ -155,6 +155,26 @@ export async function GET(req: NextRequest) {
     const thirtyDaysLimit = new Date();
     thirtyDaysLimit.setDate(thirtyDaysLimit.getDate() + 30);
 
+    // Export mode: return all matching leads without pagination for CSV download
+    if (searchParams.get("export") === "true") {
+      const exportMode = searchParams.get("exportMode") || "filtered";
+      let exportQuery: any = query;
+      if (exportMode === "genuine") {
+        exportQuery = { status: { $nin: ["fake", "canceled"] } };
+      } else if (exportMode === "real_paid") {
+        exportQuery = { status: { $in: ["real", "paid", "confirm", "ordered", "delivered"] } };
+      } else if (exportMode === "fake") {
+        exportQuery = { status: "fake" };
+      } else if (exportMode === "all") {
+        exportQuery = {};
+      }
+      const allRequests = await LandingRequest.find(exportQuery)
+        .select("name email phone status source price createdAt")
+        .sort({ createdAt: -1 })
+        .lean();
+      return NextResponse.json({ requests: allRequests, total: allRequests.length });
+    }
+
     const [total, grandTotal, upcomingRenewCount] = await Promise.all([
       LandingRequest.countDocuments(query),
       LandingRequest.countDocuments({}),

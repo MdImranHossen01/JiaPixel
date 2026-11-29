@@ -65,7 +65,8 @@ import {
   ChevronDown,
   Wallet,
   X,
-  Edit
+  Edit,
+  Download
 } from "lucide-react";
 import { toast } from "sonner";
 import Pagination from "@/components/ui/Pagination";
@@ -536,6 +537,146 @@ const ManageRequestsClient = () => {
     return lastDate < ninetyDaysAgo;
   };
 
+  const [isExporting, setIsExporting] = useState(false);
+
+  const normalizePhoneForMeta = (raw?: string) => {
+    if (!raw) return "";
+    const first = String(raw).split(/[,/\n;]+/)[0] || "";
+    const digits = first.replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("880") && digits.length >= 13) return digits;
+    if (digits.startsWith("01") && digits.length === 11) return `88${digits}`;
+    if (digits.startsWith("1") && digits.length === 10) return `880${digits}`;
+    return digits;
+  };
+
+  const handleExportRequestsCSV = async (mode: "filtered" | "genuine" | "real_paid" | "fake" | "all") => {
+    setIsExporting(true);
+    try {
+      const params = new URLSearchParams({
+        export: "true",
+        exportMode: mode,
+      });
+      if (mode === "filtered") {
+        params.set("search", debouncedSearch);
+        params.set("status", statusFilter === "all" ? "" : statusFilter);
+        params.set("source", sourceFilter === "all" ? "" : sourceFilter);
+        params.set("filterLastContacted", filterLastContacted === "all" ? "" : filterLastContacted);
+        params.set("filterRenew", filterRenew === "all" ? "" : filterRenew);
+        params.set("startDate", startDate);
+        params.set("endDate", endDate);
+        params.set("filterDateRange", useDateRange ? "true" : "false");
+      }
+
+      const res = await fetch(`/api/landing-requests?${params.toString()}`);
+      if (!res.ok) {
+        toast.error("লিড এক্সপোর্ট করতে সমস্যা হয়েছে।");
+        return;
+      }
+
+      const data = await res.json();
+      const rawLeads = Array.isArray(data.requests) ? data.requests : [];
+
+      // Deduplicate by normalized phone or lowercase email
+      const leadMap = new Map<string, {
+        email: string;
+        phone: string;
+        fn: string;
+        ln: string;
+        value: number;
+        status: string;
+        source: string;
+      }>();
+
+      for (const lead of rawLeads) {
+        const email = String(lead.email || "").trim().toLowerCase();
+        const phone = normalizePhoneForMeta(lead.phone);
+        const key = phone || email;
+        if (!key) continue;
+
+        const fullName = String(lead.name || "").trim();
+        const parts = fullName.split(/\s+/).filter(Boolean);
+        const fn = parts[0] || "";
+        const ln = parts.length > 1 ? parts.slice(1).join(" ") : "";
+
+        const existing = leadMap.get(key);
+        if (!existing) {
+          leadMap.set(key, {
+            email,
+            phone,
+            fn,
+            ln,
+            value: Number(lead.price || 3500),
+            status: lead.status || "",
+            source: lead.source || "",
+          });
+        } else {
+          if (!existing.email && email) existing.email = email;
+          if (!existing.phone && phone) existing.phone = phone;
+        }
+      }
+
+      const uniqueLeads = Array.from(leadMap.values());
+      if (uniqueLeads.length === 0) {
+        toast.error("ডাউনলোড করার মতো কোনো লিড পাওয়া যায়নি।");
+        return;
+      }
+
+      const escapeCsv = (val: string | number) => {
+        const str = String(val ?? "");
+        if (/[",\n\r]/.test(str)) {
+          return `"${str.replace(/"/g, '""')}"`;
+        }
+        return str;
+      };
+
+      // Format as "880 1XXXXXXXXX" so Excel treats it as Text (no E+12 and no "+" formula issue) while Meta strips spaces
+      const formatPhoneForCsv = (p: string) => {
+        if (!p) return "";
+        if (p.startsWith("880") && p.length === 13) return `880 ${p.slice(3)}`;
+        return p;
+      };
+
+      const headers = ["email", "phone", "fn", "ln", "country", "value", "status", "source"];
+      const rows = uniqueLeads.map((l) => [
+        escapeCsv(l.email),
+        escapeCsv(formatPhoneForCsv(l.phone)),
+        escapeCsv(l.fn),
+        escapeCsv(l.ln),
+        "BD",
+        escapeCsv(l.value),
+        escapeCsv(l.status),
+        escapeCsv(l.source),
+      ].join(","));
+
+      const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const today = new Date().toISOString().split("T")[0];
+      const labelMap = {
+        filtered: "filtered-leads",
+        genuine: "all-genuine-leads",
+        real_paid: "real-and-paid-leads",
+        fake: "fake-leads-exclusion",
+        all: "all-leads",
+      };
+      link.href = url;
+      link.setAttribute("download", `jiapixel-${labelMap[mode]}-${today}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      toast.success(`${uniqueLeads.length} জন ইউনিক লিডের CSV ডাউনলোড হয়েছে!`);
+    } catch (err) {
+      console.error("Export leads error:", err);
+      toast.error("CSV ডাউনলোড করতে সমস্যা হয়েছে।");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (loading && requests.length === 0) {
     return (
       <div className="flex justify-center items-center py-20">
@@ -816,6 +957,38 @@ const ManageRequestsClient = () => {
               </SelectContent>
             </Select>
           </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isExporting}
+                className="h-8 gap-1.5 border-emerald-600/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-semibold text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {isExporting ? "Exporting..." : "Export CSV"}
+                <ChevronDown className="w-3 h-3 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("filtered")} className="cursor-pointer text-xs">
+                Current Filter Leads (Meta CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("genuine")} className="cursor-pointer text-xs">
+                All Genuine Leads — Excl. Fake (Meta CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("real_paid")} className="cursor-pointer text-xs">
+                All Real / Paid / Confirm Leads (Meta CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("fake")} className="cursor-pointer text-xs text-rose-600 dark:text-rose-400">
+                Fake Leads Only (Exclusion CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("all")} className="cursor-pointer text-xs font-semibold">
+                All Leads — Everything (Meta CSV)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <Button variant="outline" size="icon" onClick={fetchRequests} title="Refresh data" className="h-8 w-8">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
