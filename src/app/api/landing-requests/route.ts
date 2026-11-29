@@ -186,9 +186,13 @@ export async function GET(req: NextRequest) {
         }
       })
     ]);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const effectivePage = Math.min(Math.max(1, page), totalPages);
+    const effectiveSkip = (effectivePage - 1) * limit;
+
     const requests = await LandingRequest.find(query)
       .sort({ createdAt: -1 })
-      .skip(skip)
+      .skip(effectiveSkip)
       .limit(limit)
       .lean();
 
@@ -198,9 +202,9 @@ export async function GET(req: NextRequest) {
         total,
         grandTotal,
         upcomingRenewCount,
-        page,
+        page: effectivePage,
         limit,
-        totalPages: Math.ceil(total / limit),
+        totalPages,
       },
     });
   } catch (error) {

@@ -342,6 +342,9 @@ const ManageRequestsClient = () => {
         setTotalRequests(data.pagination.total || 0);
         setGrandTotalRequests(data.pagination.grandTotal || 0);
         setUpcomingRenewCount(data.pagination.upcomingRenewCount || 0);
+        if (data.pagination.page && data.pagination.page !== currentPage) {
+          updateQueryParams({ page: data.pagination.page <= 1 ? null : String(data.pagination.page) });
+        }
       } else {
         toast.error("Failed to fetch requests");
       }
