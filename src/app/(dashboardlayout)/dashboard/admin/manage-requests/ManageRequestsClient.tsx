@@ -66,7 +66,8 @@ import {
   Wallet,
   X,
   Edit,
-  Download
+  Download,
+  StickyNote
 } from "lucide-react";
 import { toast } from "sonner";
 import Pagination from "@/components/ui/Pagination";
@@ -480,7 +481,7 @@ const ManageRequestsClient = () => {
       id: request._id,
       type,
       value: (request as any)[type] || "",
-      title: type === "quickNote" ? "Quick Note" : "Credential"
+      title: type === "quickNote" ? "Admin Internal Note" : "Credential"
     });
     setIsNoteModalOpen(true);
   };
@@ -1012,7 +1013,6 @@ const ManageRequestsClient = () => {
               <TableHead>Source</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-center">Toggles</TableHead>
-              <TableHead className="w-[80px] text-center">Note</TableHead>
               <TableHead className="w-[80px] text-center">Cred.</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -1020,7 +1020,7 @@ const ManageRequestsClient = () => {
           <TableBody>
             {requests.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-20 text-muted-foreground">
+                <TableCell colSpan={6} className="text-center py-20 text-muted-foreground">
                   <div className="flex flex-col items-center gap-2">
                     <Clock className="w-10 h-10 opacity-20" />
                     <p>No requests found matching your criteria.</p>
@@ -1232,6 +1232,16 @@ const ManageRequestsClient = () => {
                           FB Purchase Sent
                         </span>
                       )}
+                      {request.quickNote?.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => openNoteModal(request, "quickNote")}
+                          title="Click to edit Admin Note"
+                          className="mt-1.5 text-left max-w-[230px] rounded-md border border-amber-300 bg-amber-50/90 dark:border-amber-700/60 dark:bg-amber-950/40 px-2 py-1 text-[11px] font-medium leading-snug text-amber-900 dark:text-amber-200 hover:bg-amber-100/80 dark:hover:bg-amber-950/70 transition-colors cursor-pointer whitespace-pre-wrap break-words"
+                        >
+                          {request.quickNote}
+                        </button>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -1257,29 +1267,6 @@ const ManageRequestsClient = () => {
                         />
                       </div>
                     </div>
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {request.quickNote ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-primary"
-                        onClick={() => openNoteModal(request, "quickNote")}
-                        title="View Note"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8 border-dashed"
-                        onClick={() => openNoteModal(request, "quickNote")}
-                        title="Add Note"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </Button>
-                    )}
                   </TableCell>
                   <TableCell className="text-center">
                     {request.credential ? (
@@ -1319,6 +1306,10 @@ const ManageRequestsClient = () => {
                           <Mail className="w-4 h-4 text-blue-500" /> Email
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => openNoteModal(request, "quickNote")} className="gap-2">
+                          <StickyNote className="w-4 h-4 text-amber-600" />
+                          {request.quickNote?.trim() ? "Edit Admin Note" : "Add Admin Note"}
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleEditClick(request)} className="gap-2">
                           <Edit className="w-4 h-4 text-amber-500" /> Edit Details
                         </DropdownMenuItem>
