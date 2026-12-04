@@ -28,7 +28,7 @@ export const DemoBanner = () => {
                     onClick={handleDemoClick}
                     className="w-full h-14 md:h-24 text-sm sm:text-lg md:text-4xl font-black rounded-xl md:rounded-[2rem] bg-primary hover:bg-primary/90 transition-all hover:scale-[1.01] active:scale-95 group overflow-hidden relative"
                 >
-                    <Link href="https://www.janopriyo.com/" target="_blank" className="flex items-center justify-center gap-2 md:gap-6 px-2 md:px-4">
+                    <Link href="https://www.janopriyo.shop/" target="_blank" className="flex items-center justify-center gap-2 md:gap-6 px-2 md:px-4">
                         {/* Decorative background glow */}
 
 
