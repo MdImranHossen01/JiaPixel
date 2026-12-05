@@ -23,7 +23,6 @@ export async function GET(req: NextRequest) {
   const status = searchParams.get("status") || "";
   const source = searchParams.get("source") || "";
   const filterLastContacted = searchParams.get("filterLastContacted") || "";
-  const filterRenew = searchParams.get("filterRenew") || "";
   const startDateStr = searchParams.get("startDate");
   const endDateStr = searchParams.get("endDate");
 
@@ -137,27 +136,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    if (filterRenew && filterRenew !== "all") {
-      const days = parseInt(filterRenew);
-      if (!isNaN(days)) {
-        const futureLimit = new Date();
-        futureLimit.setDate(futureLimit.getDate() + days);
-        andConditions.push({
-          renewDate: {
-            $exists: true,
-            $ne: null,
-            $lte: futureLimit
-          }
-        });
-      }
-    }
-
     if (andConditions.length > 0) {
       query.$and = andConditions;
     }
-
-    const thirtyDaysLimit = new Date();
-    thirtyDaysLimit.setDate(thirtyDaysLimit.getDate() + 30);
 
     // Export mode: return all matching leads without pagination for CSV download
     if (searchParams.get("export") === "true") {
@@ -183,16 +164,9 @@ export async function GET(req: NextRequest) {
     const countBaseQuery: any = { ...query };
     delete countBaseQuery.status;
 
-    const [total, grandTotal, upcomingRenewCount, statusAgg] = await Promise.all([
+    const [total, grandTotal, statusAgg] = await Promise.all([
       LandingRequest.countDocuments(query),
       LandingRequest.countDocuments({}),
-      LandingRequest.countDocuments({
-        renewDate: {
-          $exists: true,
-          $ne: null,
-          $lte: thirtyDaysLimit
-        }
-      }),
       LandingRequest.aggregate([
         { $match: countBaseQuery },
         { $group: { _id: "$status", count: { $sum: 1 } } }
@@ -226,7 +200,6 @@ export async function GET(req: NextRequest) {
       pagination: {
         total,
         grandTotal,
-        upcomingRenewCount,
         page: effectivePage,
         limit,
         totalPages,

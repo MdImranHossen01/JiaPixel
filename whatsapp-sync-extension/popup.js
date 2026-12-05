@@ -1,6 +1,8 @@
 const apiBaseUrlInput = document.getElementById("apiBaseUrl");
 const syncSecretInput = document.getElementById("syncSecret");
+const openRouterApiKeyInput = document.getElementById("openRouterApiKey");
 const autoSyncInput = document.getElementById("autoSyncEnabled");
+const quickRepliesInput = document.getElementById("quickReplies");
 const labelMappingInput = document.getElementById("labelMapping");
 const saveBtn = document.getElementById("saveBtn");
 const testBtn = document.getElementById("testBtn");
@@ -17,7 +19,9 @@ async function loadState() {
   if (res?.ok && res.config) {
     apiBaseUrlInput.value = res.config.apiBaseUrl || "https://www.jiapixel.com";
     syncSecretInput.value = res.config.syncSecret || "";
+    openRouterApiKeyInput.value = res.config.openRouterApiKey || "";
     autoSyncInput.checked = Boolean(res.config.autoSyncEnabled);
+    quickRepliesInput.value = JSON.stringify(res.config.quickReplies || [], null, 2);
     labelMappingInput.value = JSON.stringify(res.config.labelToStatus || {}, null, 2);
   }
 
@@ -46,19 +50,26 @@ saveBtn.addEventListener("click", async () => {
       normalizedMap[k.trim().toLowerCase()] = String(v).trim().toLowerCase();
     }
 
+    const parsedReplies = JSON.parse(quickRepliesInput.value);
+    if (!Array.isArray(parsedReplies)) {
+      throw new Error("Quick Replies must be a JSON array");
+    }
+
     const res = await chrome.runtime.sendMessage({ type: "GET_CONFIG" });
     const nextConfig = {
       ...(res?.config || {}),
       apiBaseUrl: apiBaseUrlInput.value.trim() || "https://www.jiapixel.com",
       syncSecret: syncSecretInput.value.trim(),
+      openRouterApiKey: openRouterApiKeyInput.value.trim(),
       autoSyncEnabled: autoSyncInput.checked,
+      quickReplies: parsedReplies,
       labelToStatus: normalizedMap,
     };
 
     await chrome.storage.local.set({ config: nextConfig });
-    setStatus("✓ Settings saved! Refresh web.whatsapp.com if needed.");
+    setStatus("✓ Settings saved! Refresh web.whatsapp.com to apply.");
   } catch (err) {
-    setStatus("Invalid JSON in Label Mapping: " + err.message, true);
+    setStatus("Invalid JSON: " + err.message, true);
   }
 });
 

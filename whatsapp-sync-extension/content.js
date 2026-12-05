@@ -207,6 +207,67 @@
     }
   }
 
+  function insertTextIntoWhatsAppComposer(text) {
+    const composer =
+      document.querySelector('#main footer [contenteditable="true"][role="textbox"]') ||
+      document.querySelector('#main footer [contenteditable="true"]') ||
+      document.querySelector('footer [contenteditable="true"]');
+
+    if (!composer) {
+      navigator.clipboard?.writeText(text).catch(() => {});
+      showToast("Copied to clipboard — paste in chat (Ctrl+V)");
+      return false;
+    }
+
+    composer.focus();
+    const dt = new DataTransfer();
+    dt.setData("text/plain", text);
+    composer.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    return true;
+  }
+
+  function extractRecentChatMessages(limit = 6) {
+    const nodes = Array.from(document.querySelectorAll("#main .message-in, #main .message-out")).slice(-limit);
+    return nodes
+      .map((node) => {
+        const sender = node.classList.contains("message-out") ? "me" : "customer";
+        const textEl = node.querySelector(".selectable-text") || node;
+        const text = (textEl.innerText || "").trim().slice(0, 350);
+        return { sender, text };
+      })
+      .filter((m) => m.text.length > 0);
+  }
+
+  function getDueOrRenewalAlert(lead) {
+    if (!lead) return null;
+    if (lead.status === "due") {
+      const remaining = Math.max(0, Number(lead.price || 3500) - Number(lead.payment || 0));
+      return {
+        type: "due",
+        badge: remaining > 0 ? `⚠️ Due ৳${remaining}` : "⚠️ Due",
+        reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের বকেয়া পেমেন্ট${remaining > 0 ? ` (৳${remaining})` : ""} পরিশোধ করার জন্য বিনীত অনুরোধ রইল। পেমেন্ট করলে অনুগ্রহ করে জানাবেন। ধন্যবাদ!`,
+      };
+    }
+    if (lead.renewDate) {
+      const daysLeft = Math.ceil((new Date(lead.renewDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      if (daysLeft <= 30) {
+        const dateStr = new Date(lead.renewDate).toLocaleDateString("en-GB");
+        return {
+          type: "renew",
+          badge: daysLeft < 0 ? `⏰ Expired` : `⏰ Renew (${daysLeft}d)`,
+          reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের ডোমেইন/হোস্টিং রিনিউয়ালের তারিখ (${dateStr}) কাছে চলে এসেছে${lead.renewFee ? ` (রিনিউ ফি: ৳${lead.renewFee})` : ""}। সাইট নিরবচ্ছিন্ন চালু রাখতে অনুগ্রহ করে রিনিউ সম্পন্ন করে নেবেন। ধন্যবাদ!`,
+        };
+      }
+    }
+    return null;
+  }
+
   function showToast(text, isError = false) {
     const existing = document.getElementById("jp-wa-sync-toast");
     if (existing) existing.remove();
@@ -254,11 +315,12 @@
       padding: "7px 11px",
       display: "flex",
       alignItems: "center",
-      gap: "8px",
+      flexWrap: "wrap",
+      gap: "6px",
       fontFamily: "system-ui, -apple-system, sans-serif",
       fontSize: "12px",
       boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
-      maxWidth: "460px",
+      maxWidth: "660px",
     });
 
     widget.innerHTML = `
@@ -266,14 +328,26 @@
         <span style="width:8px;height:8px;border-radius:50%;background:#25d366;display:inline-block;"></span>
         JIA Sync
       </span>
-      <span id="jp-wa-lead-info" style="color:#aebac1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px;">
+      <span id="jp-wa-lead-info" style="color:#aebac1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;">
         Select a chat
       </span>
-      <select id="jp-wa-status-select" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600;cursor:pointer;outline:none;">
+      <select id="jp-wa-status-select" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 7px;font-size:11px;font-weight:600;cursor:pointer;outline:none;">
         ${ALLOWED_STATUSES.map((s) => `<option value="${s.value}">${s.label}</option>`).join("")}
       </select>
+      <button id="jp-wa-alert-btn" style="display:none;background:#dc2626;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="Click to paste reminder message">
+        ⚠️ Due
+      </button>
+      <button id="jp-wa-details-btn" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+        Details/Note
+      </button>
       <button id="jp-wa-add-lead-btn" style="display:none;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
         + Add to JIA
+      </button>
+      <button id="jp-wa-replies-btn" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
+        ⚡ Replies
+      </button>
+      <button id="jp-wa-ai-reply-btn" style="background:#581c87;color:#f3e8ff;border:1px solid #7e22ce;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
+        ✨ AI Reply
       </button>
       <button id="jp-wa-web-updates-btn" style="display:none;background:#d97706;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
         Web Updates (0)
@@ -319,12 +393,240 @@
       toggleAddLeadDrawer();
     });
 
+    const detailsBtn = widget.querySelector("#jp-wa-details-btn");
+    detailsBtn.addEventListener("click", () => {
+      toggleLeadDetailsDrawer();
+    });
+
+    const alertBtn = widget.querySelector("#jp-wa-alert-btn");
+    alertBtn.addEventListener("click", () => {
+      const alertInfo = getDueOrRenewalAlert(activeLead);
+      if (alertInfo?.reminderText) {
+        insertTextIntoWhatsAppComposer(alertInfo.reminderText);
+        showToast("✓ Reminder pasted into chat — press Enter to send!");
+      }
+    });
+
+    const repliesBtn = widget.querySelector("#jp-wa-replies-btn");
+    repliesBtn.addEventListener("click", () => {
+      toggleQuickRepliesDrawer();
+    });
+
+    const aiReplyBtn = widget.querySelector("#jp-wa-ai-reply-btn");
+    aiReplyBtn.addEventListener("click", async () => {
+      const messages = extractRecentChatMessages(6);
+      aiReplyBtn.disabled = true;
+      aiReplyBtn.textContent = "✨ Thinking...";
+      const res = await chrome.runtime.sendMessage({
+        type: "GENERATE_AI_REPLY",
+        messages,
+        lead: activeLead,
+      });
+      aiReplyBtn.disabled = false;
+      aiReplyBtn.textContent = "✨ AI Reply";
+
+      if (res?.ok && res.data?.reply) {
+        insertTextIntoWhatsAppComposer(res.data.reply);
+        showToast("✓ AI Reply pasted — review & press Enter!");
+      } else {
+        showToast(res?.data?.message || "Failed to generate AI reply", true);
+      }
+    });
+
     const updatesBtn = widget.querySelector("#jp-wa-web-updates-btn");
     updatesBtn.addEventListener("click", () => {
       toggleUpdatesDrawer();
     });
 
     return widget;
+  }
+
+  function closeAllDrawers(exceptId = "") {
+    ["jp-wa-add-lead-drawer", "jp-wa-details-drawer", "jp-wa-replies-drawer", "jp-wa-updates-drawer"].forEach(
+      (id) => {
+        if (id !== exceptId) {
+          document.getElementById(id)?.remove();
+        }
+      }
+    );
+  }
+
+  function toggleQuickRepliesDrawer() {
+    const existing = document.getElementById("jp-wa-replies-drawer");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    closeAllDrawers("jp-wa-replies-drawer");
+
+    const replies = Array.isArray(config?.quickReplies) ? config.quickReplies : [];
+    const drawer = document.createElement("div");
+    drawer.id = "jp-wa-replies-drawer";
+    Object.assign(drawer.style, {
+      position: "fixed",
+      top: "112px",
+      right: "18px",
+      zIndex: "99999",
+      width: "320px",
+      maxHeight: "360px",
+      overflowY: "auto",
+      background: "#111b21",
+      color: "#e9edef",
+      border: "1px solid #2a3942",
+      borderRadius: "12px",
+      padding: "12px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      fontSize: "12px",
+      boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+    });
+
+    drawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
+        <strong style="color:#38bdf8;">⚡ Quick Reply Templates</strong>
+        <button id="jp-close-replies" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        ${replies
+          .map(
+            (r, i) => `
+          <button type="button" data-idx="${i}" class="jp-qr-item" style="text-align:left;background:#202c33;color:#e9edef;border:1px solid #334155;border-radius:8px;padding:8px;cursor:pointer;">
+            <div style="font-weight:700;color:#25d366;font-size:11px;margin-bottom:3px;">${r.label}</div>
+            <div style="color:#cbd5e1;font-size:11px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${r.text}</div>
+          </button>
+        `
+          )
+          .join("")}
+      </div>
+    `;
+
+    document.body.appendChild(drawer);
+    drawer.querySelector("#jp-close-replies")?.addEventListener("click", () => drawer.remove());
+    drawer.querySelectorAll(".jp-qr-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-idx"));
+        const item = replies[idx];
+        if (item?.text) {
+          insertTextIntoWhatsAppComposer(item.text);
+          drawer.remove();
+          showToast(`✓ Inserted "${item.label}"`);
+        }
+      });
+    });
+  }
+
+  function toggleLeadDetailsDrawer() {
+    const existing = document.getElementById("jp-wa-details-drawer");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    if (!activeLead || !lastActivePhone) return;
+    closeAllDrawers("jp-wa-details-drawer");
+
+    const renewVal = activeLead.renewDate
+      ? new Date(activeLead.renewDate).toISOString().split("T")[0]
+      : "";
+    const alertInfo = getDueOrRenewalAlert(activeLead);
+
+    const drawer = document.createElement("div");
+    drawer.id = "jp-wa-details-drawer";
+    Object.assign(drawer.style, {
+      position: "fixed",
+      top: "112px",
+      right: "18px",
+      zIndex: "99999",
+      width: "320px",
+      background: "#111b21",
+      color: "#e9edef",
+      border: "1px solid #2a3942",
+      borderRadius: "12px",
+      padding: "12px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      fontSize: "12px",
+      boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+    });
+
+    drawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
+        <strong style="color:#25d366;">Lead Details & Quick Note</strong>
+        <button id="jp-close-details" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;">✕</button>
+      </div>
+      <div style="background:#202c33;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11px;line-height:1.5;">
+        <div style="font-weight:700;font-size:12px;color:#fff;">${activeLead.name || "Unknown"}</div>
+        <div style="color:#94a3b8;">${activeLead.email || "No email"} • ${activeLead.phone || ""}</div>
+        <div style="margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;">
+          <span style="background:#0f172a;padding:2px 6px;border-radius:4px;color:#38bdf8;">Source: ${activeLead.source || "N/A"}</span>
+          <span style="background:#0f172a;padding:2px 6px;border-radius:4px;color:#4ade80;">Price: ৳${activeLead.price || 3500}</span>
+          ${activeLead.purchaseEventSent ? `<span style="background:#064e3b;padding:2px 6px;border-radius:4px;color:#6ee7b7;">✓ FB Purchase Sent</span>` : ""}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:7px;">
+        <div>
+          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Quick Note</div>
+          <textarea id="jp-det-note" rows="2" placeholder="e.g. শনিবার পেমেন্ট করবে..." style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;resize:vertical;">${activeLead.quickNote || ""}</textarea>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Paid Amount (৳)</div>
+            <input id="jp-det-payment" type="number" value="${activeLead.payment ?? ""}" placeholder="0" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Renew Date</div>
+            <input id="jp-det-renew" type="date" value="${renewVal}" style="width:100%;padding:5px 6px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:11px;" />
+          </div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Payment Number / Ref</div>
+          <input id="jp-det-paynum" type="text" value="${activeLead.paymentNumber || ""}" placeholder="bKash/Nagad number" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+        </div>
+        <div style="display:flex;gap:6px;margin-top:4px;">
+          <button id="jp-save-details" style="flex:1;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:7px;font-weight:700;font-size:12px;cursor:pointer;">
+            Save to JIA Pixel
+          </button>
+          ${
+            alertInfo
+              ? `<button id="jp-send-reminder-btn" style="background:#dc2626;color:#fff;border:none;border-radius:8px;padding:7px 9px;font-weight:700;font-size:11px;cursor:pointer;">Send Reminder</button>`
+              : ""
+          }
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(drawer);
+    drawer.querySelector("#jp-close-details")?.addEventListener("click", () => drawer.remove());
+
+    drawer.querySelector("#jp-send-reminder-btn")?.addEventListener("click", () => {
+      if (alertInfo?.reminderText) {
+        insertTextIntoWhatsAppComposer(alertInfo.reminderText);
+        drawer.remove();
+        showToast("✓ Reminder pasted into chat!");
+      }
+    });
+
+    drawer.querySelector("#jp-save-details")?.addEventListener("click", async () => {
+      const btn = drawer.querySelector("#jp-save-details");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+
+      const res = await chrome.runtime.sendMessage({
+        type: "UPDATE_STATUS_ON_WEBSITE",
+        phone: lastActivePhone,
+        quickNote: drawer.querySelector("#jp-det-note").value,
+        payment: drawer.querySelector("#jp-det-payment").value,
+        paymentNumber: drawer.querySelector("#jp-det-paynum").value,
+        renewDate: drawer.querySelector("#jp-det-renew").value || null,
+      });
+
+      if (res?.ok && res.data?.lead) {
+        activeLead = res.data.lead;
+        drawer.remove();
+        showToast("✓ Saved Note & Payment to JIA Pixel!");
+      } else {
+        btn.disabled = false;
+        btn.textContent = "Save to JIA Pixel";
+        showToast(res?.data?.message || "Failed to save", true);
+      }
+    });
   }
 
   function toggleAddLeadDrawer() {
@@ -612,21 +914,39 @@
   }
 
   /**
-   * Reads the currently opened chat's phone number from the WhatsApp Web header.
+   * Reads the currently opened chat's phone number or @username from WhatsApp Web.
+   * Checks [title] attributes first (handles truncated headers like "@..." when Contact Info sidebar is open),
+   * then header text, then the selected row in #pane-side.
    */
   function getActiveChatPhone() {
     const header = document.querySelector("#main header");
-    if (!header) return "";
-    const text = header.innerText || "";
-    const direct = extractPhoneFromText(text);
-    if (direct) return direct;
+    if (header) {
+      // 1. Check [title] attributes first (always contains full untruncated phone or @username)
+      const titled = header.querySelectorAll("[title]");
+      for (const el of titled) {
+        const found = extractPhoneFromText(el.getAttribute("title"));
+        if (found) return found;
+      }
 
-    // Fallback: check title attributes inside header
-    const titled = header.querySelectorAll("[title]");
-    for (const el of titled) {
-      const found = extractPhoneFromText(el.getAttribute("title"));
-      if (found) return found;
+      // 2. Fallback to header innerText
+      const direct = extractPhoneFromText(header.innerText || "");
+      if (direct) return direct;
     }
+
+    // 3. Fallback: read from the currently active/selected chat row in the left sidebar
+    const selectedRow =
+      document.querySelector('#pane-side [aria-selected="true"]') ||
+      document.querySelector('#pane-side [data-active="true"]');
+    if (selectedRow) {
+      const titledInRow = selectedRow.querySelectorAll("[title]");
+      for (const el of titledInRow) {
+        const found = extractPhoneFromText(el.getAttribute("title"));
+        if (found) return found;
+      }
+      const fromRow = extractPhoneFromText(selectedRow.innerText || "");
+      if (fromRow) return fromRow;
+    }
+
     return "";
   }
 
@@ -635,26 +955,32 @@
     const infoEl = widget.querySelector("#jp-wa-lead-info");
     const selectEl = widget.querySelector("#jp-wa-status-select");
     const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
+    const detailsBtn = widget.querySelector("#jp-wa-details-btn");
+    const alertBtn = widget.querySelector("#jp-wa-alert-btn");
 
     const phone = getActiveChatPhone();
     if (!phone) {
       if (lastActivePhone !== "") {
         lastActivePhone = "";
         activeLead = null;
-        infoEl.textContent = "Select a phone chat";
+        infoEl.textContent = "Select a chat";
         selectEl.style.display = "none";
         addLeadBtn.style.display = "none";
-        document.getElementById("jp-wa-add-lead-drawer")?.remove();
+        detailsBtn.style.display = "none";
+        alertBtn.style.display = "none";
+        closeAllDrawers();
       }
       return;
     }
 
     if (phone === lastActivePhone) return;
     lastActivePhone = phone;
-    document.getElementById("jp-wa-add-lead-drawer")?.remove();
+    closeAllDrawers();
     infoEl.textContent = `Checking ${phone}...`;
     selectEl.style.display = "none";
     addLeadBtn.style.display = "none";
+    detailsBtn.style.display = "none";
+    alertBtn.style.display = "none";
 
     const res = await chrome.runtime.sendMessage({
       type: "FETCH_LEAD_BY_PHONE",
@@ -670,15 +996,28 @@
       infoEl.textContent = `${activeLead.name || phone} (৳${activeLead.price || 3500})`;
       selectEl.value = activeLead.status;
       selectEl.style.display = "inline-block";
+      detailsBtn.style.display = "inline-block";
       addLeadBtn.style.display = "none";
+
+      const alertInfo = getDueOrRenewalAlert(activeLead);
+      if (alertInfo) {
+        alertBtn.textContent = alertInfo.badge;
+        alertBtn.style.display = "inline-block";
+      } else {
+        alertBtn.style.display = "none";
+      }
     } else if (res?.status === 401) {
       infoEl.textContent = "Auth required (open popup)";
       selectEl.style.display = "none";
+      detailsBtn.style.display = "none";
+      alertBtn.style.display = "none";
       addLeadBtn.style.display = "none";
     } else {
       activeLead = null;
       infoEl.textContent = `Not in JIA Pixel`;
       selectEl.style.display = "none";
+      detailsBtn.style.display = "none";
+      alertBtn.style.display = "none";
       addLeadBtn.style.display = "inline-block";
     }
   }
@@ -849,9 +1188,12 @@
       scanChatListLabels();
     }, 2500);
 
-    const pollMs = Math.max(15, Number(config?.pollIntervalSec || 25)) * 1000;
+    const pollMs = Math.max(30, Number(config?.pollIntervalSec || 60)) * 1000;
     setInterval(() => {
-      pollWebsiteUpdates();
+      // Save Vercel invocations: pause polling while WhatsApp Web tab is hidden
+      if (document.visibilityState === "visible") {
+        pollWebsiteUpdates();
+      }
     }, pollMs);
 
     // Poll immediately whenever user switches back to the WhatsApp Web tab

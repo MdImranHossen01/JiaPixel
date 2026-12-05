@@ -1,9 +1,9 @@
 const DEFAULT_CONFIG = {
   apiBaseUrl: "https://www.jiapixel.com",
   syncSecret: "",
+  openRouterApiKey: "",
   autoSyncEnabled: true,
-  pollIntervalSec: 25,
-  // WhatsApp Business Label (case-insensitive) -> JIA Pixel status
+  pollIntervalSec: 60,
   labelToStatus: {
     "processing": "processing",
     "fake": "fake",
@@ -21,7 +21,29 @@ const DEFAULT_CONFIG = {
     "delivered": "delivered",
     "paid": "paid",
     "canceled": "canceled"
-  }
+  },
+  quickReplies: [
+    {
+      label: "Demo Link",
+      text: "আসসালামু আলাইকুম! আমাদের ই-কমার্স ওয়েবসাইটের লাইভ ডেমো দেখুন: https://www.janopriyo.shop — যেকোনো প্রশ্ন থাকলে জানাবেন।"
+    },
+    {
+      label: "Price",
+      text: "আমাদের ফুল রেডি ই-কমার্স ওয়েবসাইট প্যাকেজ মাত্র ৳৩,৫০০ টাকা (অ্যাডমিন প্যানেল, কুরিয়ার ইন্টিগ্রেশন, ফেসবুক পিক্সেল/CAPI, ল্যান্ডিং পেজ সবসহ)।"
+    },
+    {
+      label: "Payment",
+      text: "অর্ডার কনফার্ম করতে অনুগ্রহ করে নিচের নম্বরে Send Money করে লাস্ট ৪ ডিজিট জানাবেন:\nbKash / Nagad (Personal): 01XXXXXXXXX"
+    },
+    {
+      label: "Info Needed",
+      text: "ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n১. শপের নাম ও লোগো\n২. জিমেইল ও মোবাইল নম্বর\n৩. ফেসবুক পেজ লিংক (যদি থাকে)"
+    },
+    {
+      label: "Site Ready",
+      text: "আলহামদুলিল্লাহ! আপনার ওয়েবসাইট রেডি হয়ে গেছে। চেক করে কোনো পরিবর্তন লাগলে জানাবেন!"
+    }
+  ]
 };
 
 async function getConfig() {
@@ -33,6 +55,10 @@ async function getConfig() {
       ...DEFAULT_CONFIG.labelToStatus,
       ...(stored.config?.labelToStatus || {}),
     },
+    quickReplies:
+      Array.isArray(stored.config?.quickReplies) && stored.config.quickReplies.length > 0
+        ? stored.config.quickReplies
+        : DEFAULT_CONFIG.quickReplies,
   };
 }
 
@@ -99,21 +125,27 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       if (message.type === "UPDATE_STATUS_ON_WEBSITE") {
+        const payload = {
+          phone: message.phone,
+          ...(message.status ? { status: message.status } : {}),
+          ...(message.labelName ? { labelName: message.labelName } : {}),
+          ...(message.quickNote !== undefined ? { quickNote: message.quickNote } : {}),
+          ...(message.payment !== undefined ? { payment: message.payment } : {}),
+          ...(message.paymentNumber !== undefined ? { paymentNumber: message.paymentNumber } : {}),
+          ...(message.renewDate !== undefined ? { renewDate: message.renewDate } : {}),
+          ...(message.price !== undefined ? { price: message.price } : {}),
+        };
         const result = await callApi("/api/whatsapp-sync", {
           method: "POST",
-          body: JSON.stringify({
-            phone: message.phone,
-            status: message.status,
-            labelName: message.labelName || "",
-          }),
+          body: JSON.stringify(payload),
         });
 
         if (result.ok && result.data?.matched && !result.data?.unchanged) {
           await appendLog({
             direction: "WA → Web",
             phone: message.phone,
-            status: message.status,
-            label: message.labelName || message.status,
+            status: message.status || result.data?.lead?.status || "updated",
+            label: message.labelName || message.status || "note/payment",
             leadName: result.data?.lead?.name || "",
           });
         }
@@ -150,6 +182,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "GENERATE_AI_REPLY") {
+        const config = await getConfig();
+        const result = await callApi("/api/whatsapp-sync/ai-reply", {
+          method: "POST",
+          body: JSON.stringify({
+            messages: message.messages || [],
+            lead: message.lead || null,
+            openRouterApiKey: config.openRouterApiKey || "",
+          }),
+        });
+        sendResponse(result);
+        return;
+      }
+
       if (message.type === "POLL_WEBSITE_UPDATES") {
         const since = message.since ? encodeURIComponent(message.since) : "";
         const query = since ? `?since=${since}&limit=30` : `?limit=20`;
@@ -176,5 +222,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
   })();
 
-  return true; // keep message channel open for async response
+  return true;
 });

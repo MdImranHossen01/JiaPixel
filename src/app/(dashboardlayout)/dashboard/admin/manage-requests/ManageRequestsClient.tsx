@@ -244,13 +244,11 @@ const ManageRequestsClient = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [totalRequests, setTotalRequests] = useState(0);
   const [grandTotalRequests, setGrandTotalRequests] = useState(0);
-  const [upcomingRenewCount, setUpcomingRenewCount] = useState(0);
   const [searchTerm, setSearchTerm] = useState(searchParams.get("search") || "");
   const [debouncedSearch, setDebouncedSearch] = useState(searchTerm);
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "all");
   const [sourceFilter, setSourceFilter] = useState(searchParams.get("source") || "all");
   const [filterLastContacted, setFilterLastContacted] = useState(searchParams.get("filterLastContacted") || "all");
-  const [filterRenew, setFilterRenew] = useState(searchParams.get("filterRenew") || "all");
 
   // Date range states (defaults to current month)
   const getInitialDates = useCallback(() => {
@@ -327,7 +325,6 @@ const ManageRequestsClient = () => {
         status: statusFilter === "all" ? "" : statusFilter,
         source: sourceFilter === "all" ? "" : sourceFilter,
         filterLastContacted: filterLastContacted === "all" ? "" : filterLastContacted,
-        filterRenew: filterRenew === "all" ? "" : filterRenew,
         startDate,
         endDate,
         filterDateRange: useDateRange ? "true" : "false",
@@ -342,7 +339,6 @@ const ManageRequestsClient = () => {
         setTotalPages(data.pagination.totalPages);
         setTotalRequests(data.pagination.total || 0);
         setGrandTotalRequests(data.pagination.grandTotal || 0);
-        setUpcomingRenewCount(data.pagination.upcomingRenewCount || 0);
         if (data.pagination.page && data.pagination.page !== currentPage) {
           updateQueryParams({ page: data.pagination.page <= 1 ? null : String(data.pagination.page) });
         }
@@ -359,7 +355,7 @@ const ManageRequestsClient = () => {
 
   useEffect(() => {
     fetchRequests();
-  }, [currentPage, statusFilter, sourceFilter, filterLastContacted, filterRenew, startDate, endDate, debouncedSearch, useDateRange]);
+  }, [currentPage, statusFilter, sourceFilter, filterLastContacted, startDate, endDate, debouncedSearch, useDateRange]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -576,7 +572,6 @@ const ManageRequestsClient = () => {
         params.set("status", statusFilter === "all" ? "" : statusFilter);
         params.set("source", sourceFilter === "all" ? "" : sourceFilter);
         params.set("filterLastContacted", filterLastContacted === "all" ? "" : filterLastContacted);
-        params.set("filterRenew", filterRenew === "all" ? "" : filterRenew);
         params.set("startDate", startDate);
         params.set("endDate", endDate);
         params.set("filterDateRange", useDateRange ? "true" : "false");
@@ -711,21 +706,37 @@ const ManageRequestsClient = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
           <NotificationSettingsDialog />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const newVal = filterRenew === "30" ? "all" : "30";
-              setFilterRenew(newVal);
-              updateQueryParams({ filterRenew: newVal, page: "1" });
-            }}
-            className={`bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30 flex items-center gap-1.5 h-9 font-semibold text-xs transition-all ${
-              filterRenew === "30" ? "ring-2 ring-amber-500 bg-amber-500/25" : ""
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            Upcoming Renewals (30 Days): <span className="font-bold bg-amber-500/20 dark:bg-amber-500/30 px-1.5 py-0.5 rounded ml-0.5">{upcomingRenewCount}</span>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isExporting}
+                className="h-9 gap-1.5 border-emerald-600/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-semibold text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {isExporting ? "Exporting..." : "Export CSV"}
+                <ChevronDown className="w-3 h-3 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("filtered")} className="cursor-pointer text-xs">
+                Current Filter Leads (Meta CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("genuine")} className="cursor-pointer text-xs">
+                All Genuine Leads — Excl. Fake (Meta CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("real_paid")} className="cursor-pointer text-xs">
+                All Real / Paid / Confirm Leads (Meta CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("fake")} className="cursor-pointer text-xs text-rose-600 dark:text-rose-400">
+                Fake Leads Only (Exclusion CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportRequestsCSV("all")} className="cursor-pointer text-xs font-semibold">
+                All Leads — Everything (Meta CSV)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button onClick={() => setIsAddModalOpen(true)} className="gap-2 h-9">
             <Plus className="w-4 h-4" /> Add
           </Button>
@@ -796,72 +807,6 @@ const ManageRequestsClient = () => {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <Label htmlFor="status-filter" className="text-xs whitespace-nowrap">Status:</Label>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="w-[110px] justify-between bg-card border-border h-8 px-2 text-xs font-normal">
-                  <span className="truncate">
-                    {statusFilter === "all" || statusFilter === ""
-                      ? "All Statuses"
-                      : statusFilter.split(',').length === 1
-                        ? statusOptions.find(o => o.value === statusFilter)?.label || "Selected"
-                        : `${statusFilter.split(',').length} selected`}
-                  </span>
-                  <ChevronDown className="h-3 w-3 opacity-50" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-[180px] p-2">
-                <DropdownMenuCheckboxItem
-                  checked={statusFilter === "all" || statusFilter === ""}
-                  onSelect={(e) => e.preventDefault()}
-                  onCheckedChange={() => {
-                    setStatusFilter("all");
-                    updateQueryParams({ status: "all", page: "1" });
-                  }}
-                  className="text-xs"
-                >
-                  All Statuses
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuSeparator />
-                <div className="max-h-[250px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-200">
-                  {statusOptions.map((opt) => {
-                    const currentStatuses = statusFilter === "all" || statusFilter === "" ? [] : statusFilter.split(',');
-                    const isChecked = currentStatuses.includes(opt.value);
-                    return (
-                      <DropdownMenuCheckboxItem
-                        key={opt.value}
-                        checked={isChecked}
-                        onSelect={(e) => e.preventDefault()}
-                        onCheckedChange={(checked) => {
-                          let newStatuses = [...currentStatuses];
-                          if (checked) {
-                            newStatuses.push(opt.value);
-                          } else {
-                            newStatuses = newStatuses.filter(s => s !== opt.value);
-                          }
-
-                          const newVal = newStatuses.length === 0 ? "all" : newStatuses.join(',');
-                          setStatusFilter(newVal);
-                          updateQueryParams({ status: newVal, page: "1" });
-                        }}
-                        className="text-xs"
-                      >
-                        {opt.label}
-                      </DropdownMenuCheckboxItem>
-                    )
-                  })}
-                </div>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Button className="w-full h-7 mt-1 cursor-pointer text-xs" variant="default" size="sm">
-                    OK
-                  </Button>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-
-          <div className="flex items-center gap-1.5">
             <Label htmlFor="source-filter" className="text-xs whitespace-nowrap">Source:</Label>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -926,10 +871,6 @@ const ManageRequestsClient = () => {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        </div>
-
-        {/* Row 2: Need Contact + Need Renew + Refresh */}
-        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
             <Label htmlFor="last-contacted-filter" className="text-xs whitespace-nowrap">Need Contact:</Label>
             <Select
@@ -951,58 +892,6 @@ const ManageRequestsClient = () => {
               </SelectContent>
             </Select>
           </div>
-
-          <div className="flex items-center gap-1.5">
-            <Label htmlFor="renew-filter" className="text-xs whitespace-nowrap">Need Renew:</Label>
-            <Select
-              value={filterRenew}
-              onValueChange={(val) => {
-                setFilterRenew(val);
-                updateQueryParams({ filterRenew: val === "all" ? null : val, page: "1" });
-              }}
-            >
-              <SelectTrigger id="renew-filter" className="w-[130px] bg-card border-border h-8 px-2 text-xs font-normal">
-                <SelectValue placeholder="Select renew status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all" className="text-xs">Any renew time</SelectItem>
-                <SelectItem value="7" className="text-xs">Renew within 7 days</SelectItem>
-                <SelectItem value="30" className="text-xs">Renew within 30 days</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={isExporting}
-                className="h-8 gap-1.5 border-emerald-600/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-semibold text-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {isExporting ? "Exporting..." : "Export CSV"}
-                <ChevronDown className="w-3 h-3 opacity-70" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuItem onClick={() => handleExportRequestsCSV("filtered")} className="cursor-pointer text-xs">
-                Current Filter Leads (Meta CSV)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleExportRequestsCSV("genuine")} className="cursor-pointer text-xs">
-                All Genuine Leads — Excl. Fake (Meta CSV)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleExportRequestsCSV("real_paid")} className="cursor-pointer text-xs">
-                All Real / Paid / Confirm Leads (Meta CSV)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleExportRequestsCSV("fake")} className="cursor-pointer text-xs text-rose-600 dark:text-rose-400">
-                Fake Leads Only (Exclusion CSV)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleExportRequestsCSV("all")} className="cursor-pointer text-xs font-semibold">
-                All Leads — Everything (Meta CSV)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
 
           <Button variant="outline" size="icon" onClick={fetchRequests} title="Refresh data" className="h-8 w-8">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />

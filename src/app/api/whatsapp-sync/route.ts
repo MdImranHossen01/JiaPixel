@@ -160,7 +160,7 @@ export async function GET(req: NextRequest) {
 
       const lead = await LandingRequest.findOne(lookupQuery)
         .sort({ updatedAt: -1 })
-        .select("_id name email phone status source price quickNote updatedAt createdAt")
+        .select("_id name email phone status source price payment paymentNumber renewFee renewDate quickNote purchaseEventSent lastContacted updatedAt createdAt")
         .lean();
 
       if (!lead) {
@@ -230,7 +230,7 @@ export async function POST(req: NextRequest) {
     await dbConnect();
     const body = await req.json();
     const rawPhone = String(body?.phone || "").trim();
-    const rawStatus = String(body?.status || "").trim().toLowerCase() as AllowedStatus;
+    const rawStatus = body?.status ? (String(body.status).trim().toLowerCase() as AllowedStatus) : undefined;
     const labelName = typeof body?.labelName === "string" ? body.labelName.trim() : "";
 
     if (!rawPhone) {
@@ -240,7 +240,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!ALLOWED_STATUSES.includes(rawStatus)) {
+    if (rawStatus !== undefined && !ALLOWED_STATUSES.includes(rawStatus)) {
       return NextResponse.json(
         { ok: false, message: `Invalid status "${rawStatus}"`, allowedStatuses: ALLOWED_STATUSES },
         { status: 400, headers: corsHeaders }
@@ -269,7 +269,7 @@ export async function POST(req: NextRequest) {
           name: (typeof body?.name === "string" && body.name.trim()) || "WhatsApp Lead",
           email: (typeof body?.email === "string" && body.email.trim().toLowerCase()) || "",
           phone: formattedPhone,
-          status: rawStatus,
+          status: rawStatus || "requested",
           source: (typeof body?.source === "string" && body.source.trim()) || "whatsapp",
           price: Number(body?.price) > 0 ? Number(body.price) : 3500,
           quickNote: typeof body?.quickNote === "string" ? body.quickNote.trim() : "",
@@ -306,8 +306,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Avoid redundant writes if status is already identical
-    if (existingRequest.status === rawStatus) {
+    const hasFieldUpdates =
+      body?.quickNote !== undefined ||
+      body?.payment !== undefined ||
+      body?.paymentNumber !== undefined ||
+      body?.renewDate !== undefined ||
+      body?.price !== undefined;
+
+    // Avoid redundant writes if status is unchanged and no other fields were sent
+    if ((!rawStatus || existingRequest.status === rawStatus) && !hasFieldUpdates) {
       return NextResponse.json(
         {
           ok: true,
@@ -316,8 +323,17 @@ export async function POST(req: NextRequest) {
           lead: {
             _id: existingRequest._id,
             name: existingRequest.name,
+            email: existingRequest.email,
             phone: existingRequest.phone,
             status: existingRequest.status,
+            source: existingRequest.source,
+            price: existingRequest.price,
+            payment: existingRequest.payment,
+            paymentNumber: existingRequest.paymentNumber,
+            renewFee: existingRequest.renewFee,
+            renewDate: existingRequest.renewDate,
+            quickNote: existingRequest.quickNote,
+            purchaseEventSent: existingRequest.purchaseEventSent,
             updatedAt: existingRequest.updatedAt,
           },
         },
@@ -326,12 +342,28 @@ export async function POST(req: NextRequest) {
     }
 
     const previousStatus = existingRequest.status;
-    existingRequest.status = rawStatus;
+    if (rawStatus) {
+      existingRequest.status = rawStatus;
+    }
     existingRequest.lastContacted = new Date();
     existingRequest.contactedToday = true;
 
-    if (typeof body?.quickNote === "string" && body.quickNote.trim()) {
+    if (typeof body?.quickNote === "string") {
       existingRequest.quickNote = body.quickNote.trim();
+    }
+    if (body?.payment !== undefined && body.payment !== "") {
+      const num = Number(body.payment);
+      if (!isNaN(num)) existingRequest.payment = num;
+    }
+    if (body?.price !== undefined && body.price !== "") {
+      const num = Number(body.price);
+      if (!isNaN(num)) existingRequest.price = num;
+    }
+    if (typeof body?.paymentNumber === "string") {
+      existingRequest.paymentNumber = body.paymentNumber.trim();
+    }
+    if (body?.renewDate !== undefined) {
+      existingRequest.renewDate = body.renewDate ? new Date(body.renewDate) : undefined;
     }
 
     await existingRequest.save();
@@ -382,8 +414,17 @@ export async function POST(req: NextRequest) {
         lead: {
           _id: existingRequest._id,
           name: existingRequest.name,
+          email: existingRequest.email,
           phone: existingRequest.phone,
           status: existingRequest.status,
+          source: existingRequest.source,
+          price: existingRequest.price,
+          payment: existingRequest.payment,
+          paymentNumber: existingRequest.paymentNumber,
+          renewFee: existingRequest.renewFee,
+          renewDate: existingRequest.renewDate,
+          quickNote: existingRequest.quickNote,
+          purchaseEventSent: existingRequest.purchaseEventSent,
           updatedAt: existingRequest.updatedAt,
         },
       },

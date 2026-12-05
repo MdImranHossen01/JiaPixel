@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JIA Pixel ↔ WhatsApp Sync</title>
+  <title>JIA Pixel ↔ WhatsApp CRM</title>
   <style>
     * { box-sizing: border-box; }
     body {
-      width: 360px;
+      width: 380px;
       margin: 0;
       padding: 14px;
       font-family: system-ui, -apple-system, sans-serif;
@@ -17,7 +17,7 @@
     }
     h1 {
       font-size: 15px;
-      margin: 0 0 12px 0;
+      margin: 0 0 10px 0;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -29,11 +29,11 @@
       font-weight: 600;
       color: #94a3b8;
       margin-bottom: 4px;
-      margin-top: 10px;
+      margin-top: 9px;
     }
     input[type="text"], input[type="password"], textarea {
       width: 100%;
-      padding: 8px 10px;
+      padding: 7px 10px;
       border-radius: 8px;
       border: 1px solid #334155;
       background: #1e293b;
@@ -43,14 +43,14 @@
     }
     textarea {
       font-family: monospace;
-      min-height: 110px;
+      min-height: 86px;
       resize: vertical;
     }
     .row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-top: 10px;
+      margin-top: 9px;
       background: #1e293b;
       padding: 8px 10px;
       border-radius: 8px;
@@ -59,7 +59,7 @@
     .actions {
       display: flex;
       gap: 8px;
-      margin-top: 12px;
+      margin-top: 10px;
     }
     button {
       flex: 1;
@@ -78,10 +78,10 @@
       min-height: 16px;
     }
     .logs {
-      margin-top: 12px;
+      margin-top: 10px;
       border-top: 1px solid #334155;
-      padding-top: 10px;
-      max-height: 140px;
+      padding-top: 8px;
+      max-height: 120px;
       overflow-y: auto;
     }
     .log-item {
@@ -95,18 +95,24 @@
   </style>
 </head>
 <body>
-  <h1>● JIA Pixel ↔ WhatsApp Sync</h1>
+  <h1>● JIA Pixel ↔ WhatsApp CRM</h1>
 
   <label for="apiBaseUrl">JIA Pixel Website URL</label>
   <input id="apiBaseUrl" type="text" placeholder="https://www.jiapixel.com" />
 
-  <label for="syncSecret">Sync Secret (Optional if logged in as Admin in Chrome)</label>
+  <label for="syncSecret">Sync Secret (Optional if logged in as Admin)</label>
   <input id="syncSecret" type="password" placeholder="WHATSAPP_SYNC_SECRET from .env" />
+
+  <label for="openRouterApiKey">OpenRouter API Key (For ✨ AI Smart Reply)</label>
+  <input id="openRouterApiKey" type="password" placeholder="sk-or-v1-... (Optional if set on server)" />
 
   <div class="row">
     <span style="font-weight: 600;">Auto-Sync Labels</span>
     <input id="autoSyncEnabled" type="checkbox" />
   </div>
+
+  <label for="quickReplies">Quick Reply Templates (JSON Array)</label>
+  <textarea id="quickReplies"></textarea>
 
   <label for="labelMapping">WhatsApp Label → JIA Pixel Status (JSON)</label>
   <textarea id="labelMapping"></textarea>
