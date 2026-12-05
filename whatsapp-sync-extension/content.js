@@ -46,6 +46,7 @@
   let activeLead = null;
   // phoneTail10 -> last known WhatsApp label status (to detect real changes & avoid spam)
   const observedChatStatus = new Map();
+  let hasCompletedInitialBaselineScan = false;
   // phoneTail10 -> timestamp of last sync to avoid echo loops
   const recentSyncTimestamps = new Map();
   let lastWebsitePollTime = new Date().toISOString();
@@ -670,7 +671,7 @@
         </div>
         <div>
           <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Customer Name</div>
-          <input id="jp-add-name" type="text" placeholder="e.g. Mamun / Taqwa Shop" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          <input id="jp-add-name" type="text" value="${lastActivePhone}" placeholder="e.g. Mamun / Taqwa Shop" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
         </div>
         <div>
           <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Email (Optional)</div>
@@ -701,7 +702,7 @@
     drawer.querySelector("#jp-submit-add-lead")?.addEventListener("click", async () => {
       const btn = drawer.querySelector("#jp-submit-add-lead");
       const phoneVal = drawer.querySelector("#jp-add-phone").value.trim();
-      const nameVal = drawer.querySelector("#jp-add-name").value.trim() || "WhatsApp Lead";
+      const nameVal = drawer.querySelector("#jp-add-name").value.trim() || phoneVal || "WhatsApp Lead";
       const emailVal = drawer.querySelector("#jp-add-email").value.trim();
       const statusVal = drawer.querySelector("#jp-add-status").value;
       const priceVal = Number(drawer.querySelector("#jp-add-price").value) || 3500;
@@ -1068,16 +1069,21 @@
         }
       }
 
-      if (!mappedStatus) continue;
+      if (!mappedStatus) {
+        if (!hasCompletedInitialBaselineScan && !observedChatStatus.has(tail)) {
+          observedChatStatus.set(tail, "");
+        }
+        continue;
+      }
 
       const previous = observedChatStatus.get(tail);
-      // First time seeing this chat row on initial page load -> record baseline without overwriting website
-      if (previous === undefined) {
+      // Only on the very first page-load scan, record existing labels as baseline without overwriting website
+      if (!hasCompletedInitialBaselineScan) {
         observedChatStatus.set(tail, mappedStatus);
         continue;
       }
 
-      // Label changed! (e.g. from Windows Desktop App, Mobile, or Web)
+      // Label added for the first time OR changed (e.g. from Windows App, Phone, or Web)
       if (previous !== mappedStatus) {
         const lastSync = recentSyncTimestamps.get(tail) || 0;
         if (Date.now() - lastSync < 5000) continue;
@@ -1101,6 +1107,10 @@
           }
         }
       }
+    }
+
+    if (!hasCompletedInitialBaselineScan && rows.length > 0) {
+      hasCompletedInitialBaselineScan = true;
     }
   }
 
