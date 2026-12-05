@@ -49,6 +49,8 @@
   let hasCompletedInitialBaselineScan = false;
   // phoneTail10 -> timestamp of last sync to avoid echo loops
   const recentSyncTimestamps = new Map();
+  // "YYYY-MM-DD:tail" -> prevents sending more than 1 markContacted call per lead per day
+  const markedContactedToday = new Set();
   let lastWebsitePollTime = new Date().toISOString();
   const pendingWebsiteUpdates = new Map(); // phoneTail10 -> { phone, name, status, targetLabel, updatedAt }
 
@@ -1274,6 +1276,52 @@
         pollWebsiteUpdates();
       }
     });
+
+    // Auto-mark "Today: ON" & lastContacted when user sends a message to a JIA Pixel lead (max 1 call/lead/day)
+    async function markActiveLeadContacted() {
+      if (!activeLead || !lastActivePhone) return;
+      const tail = normalizePhoneTail(lastActivePhone);
+      if (!tail) return;
+      const todayKey = `${new Date().toISOString().slice(0, 10)}:${tail}`;
+      if (markedContactedToday.has(todayKey)) return;
+
+      markedContactedToday.add(todayKey);
+      const res = await chrome.runtime.sendMessage({
+        type: "UPDATE_STATUS_ON_WEBSITE",
+        phone: lastActivePhone,
+        markContacted: true,
+      });
+      if (res?.ok && res.data?.matched) {
+        showToast(`✓ Marked "${activeLead.name || lastActivePhone}" contacted today`);
+      }
+    }
+
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          const target = e.target;
+          if (target && target.closest?.("#main footer") && (target.textContent || "").trim().length > 0) {
+            markActiveLeadContacted();
+          }
+        }
+      },
+      true
+    );
+
+    document.addEventListener(
+      "click",
+      (e) => {
+        const target = e.target;
+        if (
+          target &&
+          target.closest?.('#main footer button[aria-label*="Send"], #main footer [data-icon="send"], #main footer [data-icon="wds-ic-send-filled"]')
+        ) {
+          markActiveLeadContacted();
+        }
+      },
+      true
+    );
   }
 
   // Wait until WhatsApp Web mounts

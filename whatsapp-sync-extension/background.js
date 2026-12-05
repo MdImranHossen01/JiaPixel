@@ -134,6 +134,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ...(message.paymentNumber !== undefined ? { paymentNumber: message.paymentNumber } : {}),
           ...(message.renewDate !== undefined ? { renewDate: message.renewDate } : {}),
           ...(message.price !== undefined ? { price: message.price } : {}),
+          ...(message.markContacted === true ? { markContacted: true } : {}),
         };
         const result = await callApi("/api/whatsapp-sync", {
           method: "POST",

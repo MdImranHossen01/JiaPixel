@@ -307,6 +307,7 @@ export async function POST(req: NextRequest) {
     }
 
     const hasFieldUpdates =
+      body?.markContacted === true ||
       body?.quickNote !== undefined ||
       body?.payment !== undefined ||
       body?.paymentNumber !== undefined ||
