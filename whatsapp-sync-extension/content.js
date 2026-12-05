@@ -52,15 +52,25 @@
   const pendingWebsiteUpdates = new Map(); // phoneTail10 -> { phone, name, status, targetLabel, updatedAt }
 
   function normalizePhoneTail(raw) {
-    const digits = String(raw || "").replace(/[^0-9]/g, "");
+    const trimmed = String(raw || "").trim();
+    if (trimmed.startsWith("@")) {
+      return trimmed.toLowerCase().replace(/\s+/g, "");
+    }
+    const digits = trimmed.replace(/[^0-9]/g, "");
     return digits.length >= 10 ? digits.slice(-10) : "";
   }
 
   function extractPhoneFromText(text) {
     if (!text) return "";
-    // Matches Bangladesh & international phone formats like +880 1768-854801, 01768854801, 8801768854801
-    const match = String(text).match(/(?:\+?880[\s\-]?1[3-9]\d{2}[\s\-]?\d{6}|01[3-9]\d{2}[\s\-]?\d{6}|\+\d{1,3}[\s\-]?\d{3,5}[\s\-]?\d{4,6})/);
-    return match ? match[0].trim() : "";
+    // 1. Matches Bangladesh & international phone formats like +880 1768-854801, 01768854801, 8801768854801
+    const phoneMatch = String(text).match(/(?:\+?880[\s\-]?1[3-9]\d{2}[\s\-]?\d{6}|01[3-9]\d{2}[\s\-]?\d{6}|\+\d{1,3}[\s\-]?\d{3,5}[\s\-]?\d{4,6})/);
+    if (phoneMatch) return phoneMatch[0].trim();
+
+    // 2. Matches WhatsApp @username handles like @abdur.rashid50, @eliasmia786
+    const usernameMatch = String(text).match(/(?:^|\s)(@[a-zA-Z0-9._]{3,40})(?:\s|$)/);
+    if (usernameMatch) return usernameMatch[1].trim();
+
+    return "";
   }
 
   function mapLabelToStatus(labelText) {
@@ -520,16 +530,62 @@
         const label = btn.getAttribute("data-label") || "";
         const status = btn.getAttribute("data-status") || "";
         const name = btn.getAttribute("data-name") || "";
+        const fullBdPhone = tail.length === 10 && tail.startsWith("1") ? `880${tail}` : phone.replace(/[^0-9]/g, "");
 
-        // Search and open the chat in WhatsApp Web search box
-        const searchBox = document.querySelector('[data-testid="chat-list-search"]') ||
-          document.querySelector('div[contenteditable="true"][data-tab="3"]');
+        // 1. If chat row is already visible in left sidebar, click it directly & apply label
+        const existingRow = findChatRowByTail(tail);
+        if (existingRow) {
+          existingRow.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
+          existingRow.click();
+          await sleep(250);
+          const applied = await applyWhatsAppLabelToChat(tail, label);
+          showToast(
+            applied
+              ? `✓ Opened & labeled ${name || phone} → ${label}`
+              : `Opened ${name || phone} — apply label "${label}"`
+          );
+        } else {
+          // 2. Try searching in WhatsApp Web's search box via native paste/input event
+          const searchBox =
+            document.querySelector('#side input') ||
+            document.querySelector('#side [role="textbox"]') ||
+            document.querySelector('#side [contenteditable="true"]') ||
+            document.querySelector('[aria-label*="Search"] [contenteditable="true"]');
 
-        if (searchBox) {
-          searchBox.focus();
-          document.execCommand("selectAll", false, null);
-          document.execCommand("insertText", false, tail);
-          showToast(`Searching ${phone} — apply label "${label}" in WhatsApp`);
+          let openedViaSearch = false;
+          if (searchBox) {
+            searchBox.focus();
+            const searchQuery = tail.startsWith("@") ? tail : `0${tail}`;
+            if (searchBox.tagName === "INPUT") {
+              const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+              nativeSetter?.call(searchBox, searchQuery);
+              searchBox.dispatchEvent(new Event("input", { bubbles: true }));
+            } else {
+              const dt = new DataTransfer();
+              dt.setData("text/plain", searchQuery);
+              searchBox.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+            }
+            await sleep(700);
+            const matchedAfterSearch = findChatRowByTail(tail);
+            if (matchedAfterSearch) {
+              matchedAfterSearch.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
+              matchedAfterSearch.click();
+              openedViaSearch = true;
+              await sleep(250);
+              const applied = await applyWhatsAppLabelToChat(tail, label);
+              showToast(
+                applied
+                  ? `✓ Opened & labeled ${name || phone} → ${label}`
+                  : `Opened ${name || phone} — apply label "${label}"`
+              );
+            }
+          }
+
+          // 3. Guaranteed fallback: open chat directly via WhatsApp Web URL
+          if (!openedViaSearch && fullBdPhone) {
+            showToast(`Opening chat for ${name || phone}...`);
+            window.location.href = `https://web.whatsapp.com/send?phone=${fullBdPhone}`;
+          }
         }
 
         pendingWebsiteUpdates.delete(tail);
@@ -543,6 +599,14 @@
           leadName: name,
         });
         updateUpdatesBadge();
+        // Close & reopen drawer so list stays in sync with badge count
+        const openDrawer = document.getElementById("jp-wa-updates-drawer");
+        if (openDrawer) {
+          openDrawer.remove();
+          if (pendingWebsiteUpdates.size > 0) {
+            toggleUpdatesDrawer();
+          }
+        }
       });
     });
   }

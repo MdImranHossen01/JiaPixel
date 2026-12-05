@@ -48,6 +48,10 @@ function buildCorsHeaders(req: NextRequest): HeadersInit {
   };
 }
 
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function normalizePhoneTail(rawPhone: string): string {
   const digits = String(rawPhone || "").replace(/[^0-9]/g, "");
   if (digits.length >= 10) {
@@ -57,9 +61,34 @@ function normalizePhoneTail(rawPhone: string): string {
 }
 
 function buildPhoneRegex(tail10: string): RegExp {
-  // Allow optional spaces, hyphens, or formatting between digits stored in DB
+  // Allow optional spaces/hyphens and match anywhere in phone field (supports comma-separated phone + @username)
   const pattern = tail10.split("").join("[\\s\\-]*");
-  return new RegExp(`${pattern}$`);
+  return new RegExp(pattern);
+}
+
+/**
+ * Builds a MongoDB query matching either a phone number OR a WhatsApp @username (e.g. @abdur.rashid50).
+ */
+function buildLeadLookupQuery(rawIdentifier: string): Record<string, any> | null {
+  const trimmed = String(rawIdentifier || "").trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith("@")) {
+    const cleanHandle = trimmed.replace(/\s+/g, "");
+    if (cleanHandle.length < 3) return null;
+    const regex = new RegExp(escapeRegex(cleanHandle), "i");
+    return {
+      $or: [
+        { phone: { $regex: regex } },
+        { paymentNumber: { $regex: regex } },
+        { quickNote: { $regex: regex } },
+      ],
+    };
+  }
+
+  const tail = normalizePhoneTail(trimmed);
+  if (tail.length < 8) return null;
+  return { phone: { $regex: buildPhoneRegex(tail) } };
 }
 
 async function isAuthorized(req: NextRequest): Promise<boolean> {
@@ -121,17 +150,15 @@ export async function GET(req: NextRequest) {
 
     const phone = searchParams.get("phone")?.trim();
     if (phone) {
-      const tail = normalizePhoneTail(phone);
-      if (tail.length < 8) {
+      const lookupQuery = buildLeadLookupQuery(phone);
+      if (!lookupQuery) {
         return NextResponse.json(
-          { ok: false, matched: false, message: "Invalid phone number" },
+          { ok: false, matched: false, message: "Invalid phone number or @username" },
           { status: 400, headers: corsHeaders }
         );
       }
 
-      const lead = await LandingRequest.findOne({
-        phone: { $regex: buildPhoneRegex(tail) },
-      })
+      const lead = await LandingRequest.findOne(lookupQuery)
         .sort({ updatedAt: -1 })
         .select("_id name email phone status source price quickNote updatedAt createdAt")
         .lean();
@@ -220,17 +247,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const tail = normalizePhoneTail(rawPhone);
-    if (tail.length < 8) {
+    const lookupQuery = buildLeadLookupQuery(rawPhone);
+    if (!lookupQuery) {
       return NextResponse.json(
-        { ok: false, matched: false, message: "Phone number too short to match" },
+        { ok: false, matched: false, message: "Invalid phone number or @username" },
         { status: 400, headers: corsHeaders }
       );
     }
 
-    const existingRequest = await LandingRequest.findOne({
-      phone: { $regex: buildPhoneRegex(tail) },
-    }).sort({ updatedAt: -1 });
+    const existingRequest = await LandingRequest.findOne(lookupQuery).sort({ updatedAt: -1 });
 
     if (!existingRequest) {
       if (body?.createIfMissing === true) {

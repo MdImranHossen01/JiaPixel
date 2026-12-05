@@ -1107,7 +1107,16 @@ const ManageRequestsClient = () => {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const cleanNum = phoneItem.replace(/[^0-9]/g, '');
+                                    const trimmed = phoneItem.trim();
+                                    if (trimmed.startsWith('@')) {
+                                      const username = trimmed.slice(1).trim();
+                                      if (!username) return;
+                                      navigator.clipboard?.writeText(trimmed).catch(() => {});
+                                      toast.success(`Copied ${trimmed} — opening WhatsApp`);
+                                      window.open(`https://wa.me/${encodeURIComponent(username)}`, '_blank');
+                                      return;
+                                    }
+                                    const cleanNum = trimmed.replace(/[^0-9]/g, '');
                                     if (!cleanNum) return;
                                     const waNum = cleanNum.startsWith('0') ? `88${cleanNum}` : cleanNum;
                                     window.open(`https://wa.me/${waNum}`, '_blank');
