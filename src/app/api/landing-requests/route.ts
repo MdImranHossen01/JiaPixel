@@ -95,7 +95,11 @@ export async function GET(req: NextRequest) {
 
     if (status) {
       if (status.includes(',')) {
-        query.status = { $in: status.split(',').map(s => s.trim()) };
+        const list = status.split(',').map(s => s.trim());
+        if (list.includes("interested") && !list.includes("hot")) list.push("hot");
+        query.status = { $in: list };
+      } else if (status === "interested") {
+        query.status = { $in: ["interested", "hot"] };
       } else {
         query.status = status;
       }
@@ -175,7 +179,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ requests: allRequests, total: allRequests.length });
     }
 
-    const [total, grandTotal, upcomingRenewCount] = await Promise.all([
+    // Build base query without status filter so all status tabs show accurate counts
+    const countBaseQuery: any = { ...query };
+    delete countBaseQuery.status;
+
+    const [total, grandTotal, upcomingRenewCount, statusAgg] = await Promise.all([
       LandingRequest.countDocuments(query),
       LandingRequest.countDocuments({}),
       LandingRequest.countDocuments({
@@ -184,8 +192,24 @@ export async function GET(req: NextRequest) {
           $ne: null,
           $lte: thirtyDaysLimit
         }
-      })
+      }),
+      LandingRequest.aggregate([
+        { $match: countBaseQuery },
+        { $group: { _id: "$status", count: { $sum: 1 } } }
+      ])
     ]);
+
+    const statusCounts: Record<string, number> = { all: 0 };
+    for (const row of statusAgg) {
+      const key = row._id || "requested";
+      const cnt = Number(row.count) || 0;
+      statusCounts.all += cnt;
+      if (key === "hot") {
+        statusCounts.interested = (statusCounts.interested || 0) + cnt;
+      } else {
+        statusCounts[key] = (statusCounts[key] || 0) + cnt;
+      }
+    }
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const effectivePage = Math.min(Math.max(1, page), totalPages);
     const effectiveSkip = (effectivePage - 1) * limit;
@@ -198,6 +222,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       requests,
+      statusCounts,
       pagination: {
         total,
         grandTotal,

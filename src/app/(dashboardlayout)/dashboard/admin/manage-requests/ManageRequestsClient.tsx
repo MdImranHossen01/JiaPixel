@@ -158,6 +158,7 @@ const ManageRequestsClient = () => {
   const [renewFee, setRenewFee] = useState("");
   const [renewDate, setRenewDate] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
 
   const handleEditClick = (request: LandingRequest) => {
     setEditFormData({
@@ -337,6 +338,7 @@ const ManageRequestsClient = () => {
         const data = await res.json();
         console.log("Pagination API response:", data.pagination);
         setRequests(data.requests);
+        setStatusCounts(data.statusCounts || {});
         setTotalPages(data.pagination.totalPages);
         setTotalRequests(data.pagination.total || 0);
         setGrandTotalRequests(data.pagination.grandTotal || 0);
@@ -383,6 +385,16 @@ const ManageRequestsClient = () => {
           toast.warning(`Status Real হয়েছে, তবে FB Purchase পাঠানো যায়নি: ${data.purchaseCapiError}`);
         } else {
           toast.success(`Status updated to ${status}`);
+        }
+        const prevReq = requests.find(r => r._id === id);
+        if (prevReq && prevReq.status !== status) {
+          const oldKey = prevReq.status === "hot" ? "interested" : prevReq.status;
+          const newKey = status === "hot" ? "interested" : status;
+          setStatusCounts(prev => ({
+            ...prev,
+            [oldKey]: Math.max(0, (prev[oldKey] || 0) - 1),
+            [newKey]: (prev[newKey] || 0) + 1,
+          }));
         }
         setRequests(prev => prev.map(req => req._id === id ? {
           ...req,
@@ -998,7 +1010,65 @@ const ManageRequestsClient = () => {
         </div>
       </div>
 
+      {/* Compact Status Filter Tabs with Counts */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("all");
+            updateQueryParams({ status: "all", page: "1" });
+          }}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer border ${
+            statusFilter === "all" || statusFilter === ""
+              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              : "bg-card text-foreground border-border hover:bg-muted/70"
+          }`}
+        >
+          <span>All</span>
+          <span
+            className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold leading-4 ${
+              statusFilter === "all" || statusFilter === ""
+                ? "bg-primary-foreground/20 text-primary-foreground"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {statusCounts.all ?? grandTotalRequests}
+          </span>
+        </button>
 
+        {statusOptions.map((opt) => {
+          const activeList = statusFilter === "all" || statusFilter === "" ? [] : statusFilter.split(',');
+          const isActive = activeList.length === 1 && activeList[0] === opt.value;
+          const count = statusCounts[opt.value] || 0;
+
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => {
+                setStatusFilter(opt.value);
+                updateQueryParams({ status: opt.value, page: "1" });
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer border whitespace-nowrap ${
+                isActive
+                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                  : "bg-card text-foreground border-border hover:bg-muted/70"
+              }`}
+            >
+              <span>{opt.label}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold leading-4 ${
+                  isActive
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       <div
         ref={tableRef}
