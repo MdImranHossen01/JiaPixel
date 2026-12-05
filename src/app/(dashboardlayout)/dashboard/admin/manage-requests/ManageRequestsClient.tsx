@@ -926,8 +926,8 @@ const ManageRequestsClient = () => {
         </button>
 
         {statusOptions.map((opt) => {
-          const activeList = statusFilter === "all" || statusFilter === "" ? [] : statusFilter.split(',');
-          const isActive = activeList.length === 1 && activeList[0] === opt.value;
+          const activeList = statusFilter === "all" || statusFilter === "" ? [] : statusFilter.split(',').filter(Boolean);
+          const isActive = activeList.includes(opt.value);
           const count = statusCounts[opt.value] || 0;
 
           return (
@@ -935,8 +935,12 @@ const ManageRequestsClient = () => {
               key={opt.value}
               type="button"
               onClick={() => {
-                setStatusFilter(opt.value);
-                updateQueryParams({ status: opt.value, page: "1" });
+                const nextList = isActive
+                  ? activeList.filter((s) => s !== opt.value)
+                  : [...activeList, opt.value];
+                const newVal = nextList.length === 0 ? "all" : nextList.join(',');
+                setStatusFilter(newVal);
+                updateQueryParams({ status: newVal, page: "1" });
               }}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer border whitespace-nowrap ${
                 isActive

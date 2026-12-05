@@ -221,22 +221,28 @@
         // Avoid matching huge parent containers
         if (el.children.length > 6) continue;
         const txt = (el.textContent || "").trim().toLowerCase();
-        if (!txt || !acceptableNames.has(txt)) continue;
+        if (!txt) continue;
 
         const checkbox =
           el.querySelector('input[type="checkbox"], [role="checkbox"]') ||
           el.closest("li, [role='listitem'], [role='menuitemcheckbox']")?.querySelector('input[type="checkbox"], [role="checkbox"]');
 
+        if (!checkbox) continue;
+
         const isChecked =
-          checkbox?.checked === true ||
-          checkbox?.getAttribute("aria-checked") === "true" ||
+          checkbox.checked === true ||
+          checkbox.getAttribute("aria-checked") === "true" ||
           el.getAttribute("aria-checked") === "true";
 
-        if (!isChecked) {
-          (checkbox || el).click();
+        if (acceptableNames.has(txt)) {
+          if (!isChecked) {
+            checkbox.click();
+          }
+          clickedLabel = true;
+        } else if (isChecked && mapLabelToStatus(txt)) {
+          // Uncheck all previous conflicting status labels so only the active status remains checked
+          checkbox.click();
         }
-        clickedLabel = true;
-        break;
       }
 
       await sleep(250);
