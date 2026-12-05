@@ -112,91 +112,145 @@
   }
 
   /**
-   * Automatically applies a WhatsApp Business label/list to a chat row via WhatsApp Web's own UI menu.
-   * Because WhatsApp Web syncs labels to WhatsApp servers, it automatically appears in Windows Desktop App & Phone too!
+   * Finds the WhatsApp Web "Lists / Labels" pill button inside #main header
+   * (e.g. "Processing", "2 selected", "Add to list", or aria-label containing list/label).
+   */
+  function findHeaderListButton() {
+    const header = document.querySelector("#main header");
+    if (!header) return null;
+
+    const buttons = Array.from(header.querySelectorAll('button, [role="button"]'));
+    return (
+      buttons.find((btn) => {
+        const txt = (btn.textContent || "").trim().toLowerCase();
+        const aria = (btn.getAttribute("aria-label") || "").trim().toLowerCase();
+        if (aria.includes("list") || aria.includes("label")) return true;
+        if (/^\d+\s+selected$/i.test(txt)) return true;
+        if (txt === "add to list" || txt === "lists" || txt === "labels") return true;
+        if (txt && mapLabelToStatus(txt)) return true;
+        return false;
+      }) || null
+    );
+  }
+
+  /**
+   * Automatically applies a WhatsApp Business label/list via WhatsApp Web's own #main header Lists dropdown
+   * (or context menu fallback). Syncs automatically to Windows Desktop App & Phone!
    */
   async function applyWhatsAppLabelToChat(tail, targetLabelName) {
     try {
-      const row = findChatRowByTail(tail);
-      if (!row) return false;
+      const targetLower = targetLabelName.trim().toLowerCase();
+      let menuOpened = false;
+      let headerBtn = null;
 
-      // 1. Open context menu on the chat row
-      const rect = row.getBoundingClientRect();
-      row.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          view: window,
-          button: 2,
-          clientX: rect.left + Math.min(80, rect.width / 2),
-          clientY: rect.top + rect.height / 2,
-        })
-      );
-      await sleep(300);
-
-      // 2. Click "Label chat" / "Add to list" / "Labels" in the context menu
-      const menuItems = Array.from(
-        document.querySelectorAll('[role="application"] [role="button"], [role="menu"] [role="menuitem"], ul li [role="button"], div[role="button"]')
-      );
-      const labelMenuBtn = menuItems.find((el) => {
-        const txt = (el.textContent || "").trim().toLowerCase();
-        return (
-          txt === "label chat" ||
-          txt === "labels" ||
-          txt === "add to list" ||
-          txt === "edit lists" ||
-          txt.includes("label chat") ||
-          txt.includes("add to list")
-        );
-      });
-
-      if (!labelMenuBtn) {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        return false;
+      // Method 1 (Primary): Use the direct Lists/Label pill button in #main header if this chat is open
+      if (normalizePhoneTail(lastActivePhone) === tail) {
+        headerBtn = findHeaderListButton();
+        if (headerBtn) {
+          headerBtn.click();
+          await sleep(350);
+          menuOpened = true;
+        }
       }
 
-      labelMenuBtn.click();
-      await sleep(350);
+      // Method 2 (Fallback): Right-click the chat row in #pane-side
+      if (!menuOpened) {
+        const row = findChatRowByTail(tail);
+        if (!row) return false;
 
-      // 3. Find the target label checkbox inside the popup/dialog
-      const targetLower = targetLabelName.trim().toLowerCase();
-      const dialogRoot =
+        const rect = row.getBoundingClientRect();
+        row.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            button: 2,
+            clientX: rect.left + Math.min(80, rect.width / 2),
+            clientY: rect.top + rect.height / 2,
+          })
+        );
+        await sleep(300);
+
+        const menuItems = Array.from(
+          document.querySelectorAll('[role="application"] [role="button"], [role="menu"] [role="menuitem"], ul li [role="button"], div[role="button"]')
+        );
+        const labelMenuBtn = menuItems.find((el) => {
+          const txt = (el.textContent || "").trim().toLowerCase();
+          return (
+            txt === "label chat" ||
+            txt === "labels" ||
+            txt === "add to list" ||
+            txt === "edit lists" ||
+            txt.includes("label chat") ||
+            txt.includes("add to list")
+          );
+        });
+
+        if (!labelMenuBtn) {
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          return false;
+        }
+
+        labelMenuBtn.click();
+        await sleep(350);
+      }
+
+      // Find the checkbox rows inside the opened Lists/Labels menu
+      const menuRoot =
         document.querySelector('[role="dialog"]') ||
-        document.querySelector('[data-animate-modal-popup="true"]') ||
+        document.querySelector('[role="menu"]') ||
+        document.querySelector('[data-animate-dropdown-item="true"]')?.closest("div")?.parentElement ||
         document.body;
 
-      const labelElements = Array.from(
-        dialogRoot.querySelectorAll('li, [role="listitem"], [role="menuitemcheckbox"], [role="option"], label, div[role="button"]')
+      // Match either exact label name OR the status's display label (e.g. "Ordered", "Processing", "Client")
+      const statusObj = ALLOWED_STATUSES.find(
+        (s) => s.value === targetLower || s.label.toLowerCase() === targetLower
+      );
+      const acceptableNames = new Set([targetLower]);
+      if (statusObj) {
+        acceptableNames.add(statusObj.value.toLowerCase());
+        acceptableNames.add(statusObj.label.toLowerCase());
+      }
+
+      const candidates = Array.from(
+        menuRoot.querySelectorAll('li, [role="listitem"], [role="menuitemcheckbox"], [role="option"], label, [data-animate-dropdown-item="true"], div')
       );
 
       let clickedLabel = false;
-      for (const el of labelElements) {
+      for (const el of candidates) {
+        // Avoid matching huge parent containers
+        if (el.children.length > 6) continue;
         const txt = (el.textContent || "").trim().toLowerCase();
-        if (txt === targetLower) {
-          const checkbox = el.querySelector('input[type="checkbox"], [role="checkbox"]');
-          const isChecked =
-            checkbox?.checked === true ||
-            checkbox?.getAttribute("aria-checked") === "true" ||
-            el.getAttribute("aria-checked") === "true";
+        if (!txt || !acceptableNames.has(txt)) continue;
 
-          if (!isChecked) {
-            (checkbox || el).click();
-          }
-          clickedLabel = true;
-          break;
+        const checkbox =
+          el.querySelector('input[type="checkbox"], [role="checkbox"]') ||
+          el.closest("li, [role='listitem'], [role='menuitemcheckbox']")?.querySelector('input[type="checkbox"], [role="checkbox"]');
+
+        const isChecked =
+          checkbox?.checked === true ||
+          checkbox?.getAttribute("aria-checked") === "true" ||
+          el.getAttribute("aria-checked") === "true";
+
+        if (!isChecked) {
+          (checkbox || el).click();
         }
+        clickedLabel = true;
+        break;
       }
 
       await sleep(250);
 
-      // 4. Click "Save" / "Done" button if the dialog has one, otherwise close with Escape
-      const saveBtn = Array.from(dialogRoot.querySelectorAll('button, [role="button"]')).find((b) => {
+      // Click Save/Done if present, otherwise close menu cleanly
+      const saveBtn = Array.from(menuRoot.querySelectorAll('button, [role="button"]')).find((b) => {
         const txt = (b.textContent || "").trim().toLowerCase();
         return txt === "save" || txt === "done" || txt === "apply";
       });
 
       if (saveBtn) {
         saveBtn.click();
+      } else if (headerBtn) {
+        headerBtn.click(); // toggle close
       } else {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       }
@@ -365,7 +419,6 @@
       selectEl.disabled = true;
       const tail = normalizePhoneTail(lastActivePhone);
       recentSyncTimestamps.set(tail, Date.now());
-      observedChatStatus.set(tail, newStatus);
 
       const res = await chrome.runtime.sendMessage({
         type: "UPDATE_STATUS_ON_WEBSITE",
@@ -379,10 +432,14 @@
         activeLead = res.data.lead;
         const targetLabel = mapStatusToLabel(newStatus);
         const applied = await applyWhatsAppLabelToChat(tail, targetLabel);
+        if (applied) {
+          observedChatStatus.set(tail, newStatus);
+        }
+        recentSyncTimestamps.set(tail, Date.now());
         showToast(
           applied
             ? `✓ Synced both: ${res.data.lead?.name || lastActivePhone} → ${newStatus}`
-            : `✓ JIA Pixel updated: ${res.data.lead?.name || lastActivePhone} → ${newStatus}`
+            : `✓ JIA Pixel updated (${newStatus}) — create "${targetLabel}" list in WhatsApp to auto-tag`
         );
       } else {
         showToast(res?.data?.message || "Failed to update JIA Pixel", true);
@@ -990,10 +1047,9 @@
 
     if (res?.ok && res.data?.matched && res.data.lead) {
       activeLead = res.data.lead;
-      const tail = normalizePhoneTail(phone);
-      if (!observedChatStatus.has(tail)) {
-        observedChatStatus.set(tail, activeLead.status);
-      }
+      // Note: Do NOT overwrite observedChatStatus with activeLead.status here!
+      // observedChatStatus strictly tracks the WhatsApp DOM label so opening a chat
+      // never falsely triggers a WA -> Website overwrite.
       infoEl.textContent = `${activeLead.name || phone} (৳${activeLead.price || 3500})`;
       selectEl.value = activeLead.status;
       selectEl.style.display = "inline-block";
