@@ -1,0 +1,336 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getToken } from "next-auth/jwt";
+import dbConnect from "@/lib/db";
+import LandingRequest from "@/models/LandingRequest";
+import { sendFacebookCapiEvent } from "@/lib/facebook-capi";
+
+const ALLOWED_STATUSES = [
+  "requested",
+  "real",
+  "need contact",
+  "contacted",
+  "confirm",
+  "need to contact again",
+  "ordered",
+  "processing",
+  "ready to deliver",
+  "delivered",
+  "due",
+  "paid",
+  "client",
+  "canceled",
+  "fake",
+  "interested",
+  "hot",
+  "need followup",
+  "a",
+  "b",
+  "c",
+  "d",
+] as const;
+
+type AllowedStatus = (typeof ALLOWED_STATUSES)[number];
+
+function buildCorsHeaders(req: NextRequest): HeadersInit {
+  const origin = req.headers.get("origin") || "";
+  const isAllowedOrigin =
+    origin === "https://web.whatsapp.com" ||
+    origin.startsWith("chrome-extension://") ||
+    origin === "https://www.jiapixel.com" ||
+    origin === "https://jiapixel.com" ||
+    origin === "http://localhost:3000";
+
+  return {
+    "Access-Control-Allow-Origin": isAllowedOrigin ? origin : "https://web.whatsapp.com",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, x-sync-secret",
+    "Access-Control-Allow-Credentials": "true",
+  };
+}
+
+function normalizePhoneTail(rawPhone: string): string {
+  const digits = String(rawPhone || "").replace(/[^0-9]/g, "");
+  if (digits.length >= 10) {
+    return digits.slice(-10); // Last 10 digits (e.g. 1768854801) matches 017..., 88017..., +880 17...
+  }
+  return digits;
+}
+
+function buildPhoneRegex(tail10: string): RegExp {
+  // Allow optional spaces, hyphens, or formatting between digits stored in DB
+  const pattern = tail10.split("").join("[\\s\\-]*");
+  return new RegExp(`${pattern}$`);
+}
+
+async function isAuthorized(req: NextRequest): Promise<boolean> {
+  const configuredSecret = process.env.WHATSAPP_SYNC_SECRET?.trim();
+  const headerSecret = req.headers.get("x-sync-secret")?.trim();
+  const querySecret = req.nextUrl.searchParams.get("secret")?.trim();
+
+  if (configuredSecret && (headerSecret === configuredSecret || querySecret === configuredSecret)) {
+    return true;
+  }
+
+  // Fallback: allow authenticated JIA Pixel admin browser session
+  try {
+    const token = await getToken({ req });
+    if (token && token.role === "admin") {
+      return true;
+    }
+  } catch {
+    // ignore token check error
+  }
+
+  return false;
+}
+
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: buildCorsHeaders(req),
+  });
+}
+
+/**
+ * GET /api/whatsapp-sync
+ * - ?phone=+8801768854801  -> Fetch latest LandingRequest for this phone
+ * - ?since=<ISO timestamp> -> Fetch LandingRequests updated since timestamp (Website -> WhatsApp sync)
+ * - ?ping=1                -> Test connection & auth
+ */
+export async function GET(req: NextRequest) {
+  const corsHeaders = buildCorsHeaders(req);
+
+  if (!(await isAuthorized(req))) {
+    return NextResponse.json(
+      { ok: false, message: "Unauthorized. Please set Sync Secret or log in as Admin on jiapixel.com." },
+      { status: 401, headers: corsHeaders }
+    );
+  }
+
+  const { searchParams } = req.nextUrl;
+
+  if (searchParams.get("ping") === "1") {
+    return NextResponse.json(
+      { ok: true, message: "Connected to JIA Pixel WhatsApp Sync API", allowedStatuses: ALLOWED_STATUSES },
+      { headers: corsHeaders }
+    );
+  }
+
+  try {
+    await dbConnect();
+
+    const phone = searchParams.get("phone")?.trim();
+    if (phone) {
+      const tail = normalizePhoneTail(phone);
+      if (tail.length < 8) {
+        return NextResponse.json(
+          { ok: false, matched: false, message: "Invalid phone number" },
+          { status: 400, headers: corsHeaders }
+        );
+      }
+
+      const lead = await LandingRequest.findOne({
+        phone: { $regex: buildPhoneRegex(tail) },
+      })
+        .sort({ updatedAt: -1 })
+        .select("_id name email phone status source price quickNote updatedAt createdAt")
+        .lean();
+
+      if (!lead) {
+        return NextResponse.json(
+          { ok: true, matched: false, lead: null },
+          { headers: corsHeaders }
+        );
+      }
+
+      return NextResponse.json(
+        { ok: true, matched: true, lead },
+        { headers: corsHeaders }
+      );
+    }
+
+    const since = searchParams.get("since")?.trim();
+    const limit = Math.min(Number(searchParams.get("limit") || 50), 100);
+    const query: any = {};
+
+    if (since) {
+      const sinceDate = new Date(since);
+      if (!isNaN(sinceDate.getTime())) {
+        query.updatedAt = { $gt: sinceDate };
+      }
+    }
+
+    const leads = await LandingRequest.find(query)
+      .sort({ updatedAt: -1 })
+      .limit(limit)
+      .select("_id name phone status updatedAt")
+      .lean();
+
+    return NextResponse.json(
+      {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        count: leads.length,
+        leads,
+      },
+      { headers: corsHeaders }
+    );
+  } catch (error: any) {
+    console.error("[WhatsApp Sync GET Error]:", error);
+    return NextResponse.json(
+      { ok: false, message: error?.message || "Internal Server Error" },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}
+
+/**
+ * POST /api/whatsapp-sync
+ * Updates LandingRequest status by phone number (WhatsApp -> Website sync)
+ * Body: { phone: string, status: AllowedStatus, labelName?: string, quickNote?: string }
+ */
+export async function POST(req: NextRequest) {
+  const corsHeaders = buildCorsHeaders(req);
+
+  if (!(await isAuthorized(req))) {
+    return NextResponse.json(
+      { ok: false, message: "Unauthorized. Please set Sync Secret or log in as Admin on jiapixel.com." },
+      { status: 401, headers: corsHeaders }
+    );
+  }
+
+  try {
+    await dbConnect();
+    const body = await req.json();
+    const rawPhone = String(body?.phone || "").trim();
+    const rawStatus = String(body?.status || "").trim().toLowerCase() as AllowedStatus;
+    const labelName = typeof body?.labelName === "string" ? body.labelName.trim() : "";
+
+    if (!rawPhone) {
+      return NextResponse.json(
+        { ok: false, message: "Phone number is required" },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    if (!ALLOWED_STATUSES.includes(rawStatus)) {
+      return NextResponse.json(
+        { ok: false, message: `Invalid status "${rawStatus}"`, allowedStatuses: ALLOWED_STATUSES },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    const tail = normalizePhoneTail(rawPhone);
+    if (tail.length < 8) {
+      return NextResponse.json(
+        { ok: false, matched: false, message: "Phone number too short to match" },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    const existingRequest = await LandingRequest.findOne({
+      phone: { $regex: buildPhoneRegex(tail) },
+    }).sort({ updatedAt: -1 });
+
+    if (!existingRequest) {
+      return NextResponse.json(
+        {
+          ok: true,
+          matched: false,
+          message: `No JIA Pixel lead found matching ${rawPhone}`,
+        },
+        { headers: corsHeaders }
+      );
+    }
+
+    // Avoid redundant writes if status is already identical
+    if (existingRequest.status === rawStatus) {
+      return NextResponse.json(
+        {
+          ok: true,
+          matched: true,
+          unchanged: true,
+          lead: {
+            _id: existingRequest._id,
+            name: existingRequest.name,
+            phone: existingRequest.phone,
+            status: existingRequest.status,
+            updatedAt: existingRequest.updatedAt,
+          },
+        },
+        { headers: corsHeaders }
+      );
+    }
+
+    const previousStatus = existingRequest.status;
+    existingRequest.status = rawStatus;
+    existingRequest.lastContacted = new Date();
+    existingRequest.contactedToday = true;
+
+    if (typeof body?.quickNote === "string" && body.quickNote.trim()) {
+      existingRequest.quickNote = body.quickNote.trim();
+    }
+
+    await existingRequest.save();
+
+    // Trigger Facebook CAPI Purchase if updated to "real" (same as ManageRequests PATCH)
+    let purchaseCapiSent = false;
+    if (rawStatus === "real" && !existingRequest.purchaseEventSent) {
+      try {
+        const capiResult = await sendFacebookCapiEvent({
+          eventName: "Purchase",
+          eventId: `purchase_${existingRequest._id.toString()}`,
+          eventSourceUrl: existingRequest.eventSourceUrl || "https://www.jiapixel.com",
+          userData: {
+            email: existingRequest.email,
+            phone: existingRequest.phone,
+            name: existingRequest.name,
+            fbp: existingRequest.fbp,
+            fbc: existingRequest.fbc,
+            clientIp: existingRequest.clientIp,
+            clientUserAgent: existingRequest.clientUserAgent,
+          },
+          customData: {
+            content_name: existingRequest.source || "ecommerce-landing-page",
+            currency: "BDT",
+            value: existingRequest.price || 3500,
+          },
+        });
+
+        if (capiResult.sent) {
+          purchaseCapiSent = true;
+          existingRequest.purchaseEventSent = true;
+          existingRequest.purchaseEventSentAt = new Date();
+          await existingRequest.save();
+        }
+      } catch (capiErr) {
+        console.error("[WhatsApp Sync CAPI Error]:", capiErr);
+      }
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        matched: true,
+        unchanged: false,
+        previousStatus,
+        syncedFromLabel: labelName || undefined,
+        purchaseCapiSent,
+        lead: {
+          _id: existingRequest._id,
+          name: existingRequest.name,
+          phone: existingRequest.phone,
+          status: existingRequest.status,
+          updatedAt: existingRequest.updatedAt,
+        },
+      },
+      { headers: corsHeaders }
+    );
+  } catch (error: any) {
+    console.error("[WhatsApp Sync POST Error]:", error);
+    return NextResponse.json(
+      { ok: false, message: error?.message || "Internal Server Error" },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}

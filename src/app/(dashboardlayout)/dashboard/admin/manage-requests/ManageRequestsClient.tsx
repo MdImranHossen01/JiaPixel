@@ -74,7 +74,7 @@ import Pagination from "@/components/ui/Pagination";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { NotificationSettingsDialog } from "@/components/admin/NotificationSettingsDialog";
 
-type RequestStatus = "requested" | "real" | "need contact" | "contacted" | "confirm" | "need to contact again" | "ordered" | "processing" | "ready to deliver" | "delivered" | "paid" | "canceled" | "fake" | "hot" | "need followup" | "a" | "b" | "c" | "d";
+type RequestStatus = "requested" | "real" | "need contact" | "contacted" | "confirm" | "need to contact again" | "ordered" | "processing" | "ready to deliver" | "delivered" | "due" | "paid" | "client" | "canceled" | "fake" | "interested" | "hot" | "need followup" | "a" | "b" | "c" | "d";
 
 interface LandingRequest {
   _id: string;
@@ -113,15 +113,13 @@ const statusOptions: { value: RequestStatus; label: string; color: string }[] = 
   { value: "processing", label: "Processing", color: "bg-orange-900" },
   { value: "ready to deliver", label: "Ready to Deliver", color: "bg-cyan-600" },
   { value: "delivered", label: "Delivered", color: "bg-blue-800" },
+  { value: "due", label: "Due", color: "bg-zinc-600" },
   { value: "paid", label: "Paid", color: "bg-green-500" },
+  { value: "client", label: "Client", color: "bg-pink-600" },
   { value: "canceled", label: "Canceled", color: "bg-red-600" },
   { value: "fake", label: "Fake", color: "bg-red-900" },
-  { value: "hot", label: "Hot", color: "bg-rose-600" },
+  { value: "interested", label: "Interested", color: "bg-rose-600" },
   { value: "need followup", label: "Need Followup", color: "bg-amber-600" },
-  { value: "a", label: "A", color: "bg-indigo-600" },
-  { value: "b", label: "B", color: "bg-fuchsia-600" },
-  { value: "c", label: "C", color: "bg-violet-600" },
-  { value: "d", label: "D", color: "bg-teal-600" },
 ];
 
 const sourceOptions = [

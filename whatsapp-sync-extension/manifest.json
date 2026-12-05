@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "JIA Pixel ↔ WhatsApp Status Sync",
+  "version": "1.0.0",
+  "description": "2-way sync between WhatsApp Business Labels (Desktop/Phone/Web) and JIA Pixel Landing Request statuses.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "https://www.jiapixel.com/*",
+    "https://jiapixel.com/*",
+    "http://localhost:3000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "JIA Pixel WhatsApp Sync"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
