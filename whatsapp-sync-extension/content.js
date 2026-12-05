@@ -85,6 +85,118 @@
     return statusValue;
   }
 
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function findChatRowByTail(tail) {
+    const rows = document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]');
+    for (const row of rows) {
+      const phone = extractPhoneFromText(row.innerText || "");
+      if (phone && normalizePhoneTail(phone) === tail) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Automatically applies a WhatsApp Business label/list to a chat row via WhatsApp Web's own UI menu.
+   * Because WhatsApp Web syncs labels to WhatsApp servers, it automatically appears in Windows Desktop App & Phone too!
+   */
+  async function applyWhatsAppLabelToChat(tail, targetLabelName) {
+    try {
+      const row = findChatRowByTail(tail);
+      if (!row) return false;
+
+      // 1. Open context menu on the chat row
+      const rect = row.getBoundingClientRect();
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          button: 2,
+          clientX: rect.left + Math.min(80, rect.width / 2),
+          clientY: rect.top + rect.height / 2,
+        })
+      );
+      await sleep(300);
+
+      // 2. Click "Label chat" / "Add to list" / "Labels" in the context menu
+      const menuItems = Array.from(
+        document.querySelectorAll('[role="application"] [role="button"], [role="menu"] [role="menuitem"], ul li [role="button"], div[role="button"]')
+      );
+      const labelMenuBtn = menuItems.find((el) => {
+        const txt = (el.textContent || "").trim().toLowerCase();
+        return (
+          txt === "label chat" ||
+          txt === "labels" ||
+          txt === "add to list" ||
+          txt === "edit lists" ||
+          txt.includes("label chat") ||
+          txt.includes("add to list")
+        );
+      });
+
+      if (!labelMenuBtn) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        return false;
+      }
+
+      labelMenuBtn.click();
+      await sleep(350);
+
+      // 3. Find the target label checkbox inside the popup/dialog
+      const targetLower = targetLabelName.trim().toLowerCase();
+      const dialogRoot =
+        document.querySelector('[role="dialog"]') ||
+        document.querySelector('[data-animate-modal-popup="true"]') ||
+        document.body;
+
+      const labelElements = Array.from(
+        dialogRoot.querySelectorAll('li, [role="listitem"], [role="menuitemcheckbox"], [role="option"], label, div[role="button"]')
+      );
+
+      let clickedLabel = false;
+      for (const el of labelElements) {
+        const txt = (el.textContent || "").trim().toLowerCase();
+        if (txt === targetLower) {
+          const checkbox = el.querySelector('input[type="checkbox"], [role="checkbox"]');
+          const isChecked =
+            checkbox?.checked === true ||
+            checkbox?.getAttribute("aria-checked") === "true" ||
+            el.getAttribute("aria-checked") === "true";
+
+          if (!isChecked) {
+            (checkbox || el).click();
+          }
+          clickedLabel = true;
+          break;
+        }
+      }
+
+      await sleep(250);
+
+      // 4. Click "Save" / "Done" button if the dialog has one, otherwise close with Escape
+      const saveBtn = Array.from(dialogRoot.querySelectorAll('button, [role="button"]')).find((b) => {
+        const txt = (b.textContent || "").trim().toLowerCase();
+        return txt === "save" || txt === "done" || txt === "apply";
+      });
+
+      if (saveBtn) {
+        saveBtn.click();
+      } else {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      }
+
+      return clickedLabel;
+    } catch (err) {
+      console.warn("[JIA Sync] Auto-apply label error:", err);
+      return false;
+    }
+  }
+
   function showToast(text, isError = false) {
     const existing = document.getElementById("jp-wa-sync-toast");
     if (existing) existing.remove();
@@ -177,7 +289,13 @@
 
       if (res?.ok && res.data?.matched) {
         activeLead = res.data.lead;
-        showToast(`✓ JIA Pixel updated: ${res.data.lead?.name || lastActivePhone} → ${newStatus}`);
+        const targetLabel = mapStatusToLabel(newStatus);
+        const applied = await applyWhatsAppLabelToChat(tail, targetLabel);
+        showToast(
+          applied
+            ? `✓ Synced both: ${res.data.lead?.name || lastActivePhone} → ${newStatus}`
+            : `✓ JIA Pixel updated: ${res.data.lead?.name || lastActivePhone} → ${newStatus}`
+        );
       } else {
         showToast(res?.data?.message || "Failed to update JIA Pixel", true);
       }
@@ -474,6 +592,29 @@
       if (knownStatus && knownStatus === lead.status) continue;
 
       const targetLabel = mapStatusToLabel(lead.status);
+
+      // If this lead is currently open in WhatsApp Web, update widget dropdown immediately
+      if (normalizePhoneTail(lastActivePhone) === tail) {
+        const selectEl = document.querySelector("#jp-wa-status-select");
+        if (selectEl) selectEl.value = lead.status;
+      }
+
+      // Try to auto-apply the WhatsApp Business label immediately if chat row is visible
+      const autoApplied = await applyWhatsAppLabelToChat(tail, targetLabel);
+      if (autoApplied) {
+        observedChatStatus.set(tail, lead.status);
+        recentSyncTimestamps.set(tail, Date.now());
+        await chrome.runtime.sendMessage({
+          type: "LOG_WEB_TO_WA",
+          phone: lead.phone,
+          status: lead.status,
+          label: targetLabel,
+          leadName: lead.name || "",
+        });
+        showToast(`✓ Web → WA auto-labeled: ${lead.name || lead.phone} → ${targetLabel}`);
+        continue;
+      }
+
       pendingWebsiteUpdates.set(tail, {
         tail,
         phone: lead.phone,
@@ -482,12 +623,6 @@
         targetLabel,
         updatedAt: lead.updatedAt,
       });
-
-      // If this lead is currently open in WhatsApp Web, update widget immediately
-      if (normalizePhoneTail(lastActivePhone) === tail) {
-        const selectEl = document.querySelector("#jp-wa-status-select");
-        if (selectEl) selectEl.value = lead.status;
-      }
     }
 
     updateUpdatesBadge();
@@ -518,6 +653,13 @@
     setInterval(() => {
       pollWebsiteUpdates();
     }, pollMs);
+
+    // Poll immediately whenever user switches back to the WhatsApp Web tab
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        pollWebsiteUpdates();
+      }
+    });
   }
 
   // Wait until WhatsApp Web mounts
