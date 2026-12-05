@@ -234,14 +234,14 @@
     widget.id = "jp-wa-sync-widget";
     Object.assign(widget.style, {
       position: "fixed",
-      top: "12px",
-      right: "72px",
+      top: "66px",
+      right: "18px",
       zIndex: "99999",
       background: "#111b21",
       color: "#e9edef",
       border: "1px solid #2a3942",
       borderRadius: "12px",
-      padding: "8px 12px",
+      padding: "7px 11px",
       display: "flex",
       alignItems: "center",
       gap: "8px",
@@ -262,6 +262,9 @@
       <select id="jp-wa-status-select" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600;cursor:pointer;outline:none;">
         ${ALLOWED_STATUSES.map((s) => `<option value="${s.value}">${s.label}</option>`).join("")}
       </select>
+      <button id="jp-wa-add-lead-btn" style="display:none;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
+        + Add to JIA
+      </button>
       <button id="jp-wa-web-updates-btn" style="display:none;background:#d97706;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
         Web Updates (0)
       </button>
@@ -301,12 +304,137 @@
       }
     });
 
+    const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
+    addLeadBtn.addEventListener("click", () => {
+      toggleAddLeadDrawer();
+    });
+
     const updatesBtn = widget.querySelector("#jp-wa-web-updates-btn");
     updatesBtn.addEventListener("click", () => {
       toggleUpdatesDrawer();
     });
 
     return widget;
+  }
+
+  function toggleAddLeadDrawer() {
+    let drawer = document.getElementById("jp-wa-add-lead-drawer");
+    if (drawer) {
+      drawer.remove();
+      return;
+    }
+
+    if (!lastActivePhone) return;
+    const tail = normalizePhoneTail(lastActivePhone);
+    const detectedStatus = observedChatStatus.get(tail) || "requested";
+
+    drawer = document.createElement("div");
+    drawer.id = "jp-wa-add-lead-drawer";
+    Object.assign(drawer.style, {
+      position: "fixed",
+      top: "110px",
+      right: "18px",
+      zIndex: "99999",
+      width: "290px",
+      background: "#111b21",
+      color: "#e9edef",
+      border: "1px solid #2a3942",
+      borderRadius: "12px",
+      padding: "12px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      fontSize: "12px",
+      boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+    });
+
+    drawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
+        <strong style="color:#25d366;">+ Add Lead to JIA Pixel</strong>
+        <button id="jp-close-add-drawer" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:7px;">
+        <div>
+          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Phone</div>
+          <input id="jp-add-phone" type="text" value="${lastActivePhone}" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+        </div>
+        <div>
+          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Customer Name</div>
+          <input id="jp-add-name" type="text" placeholder="e.g. Mamun / Taqwa Shop" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+        </div>
+        <div>
+          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Email (Optional)</div>
+          <input id="jp-add-email" type="email" placeholder="customer@gmail.com" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+        </div>
+        <div style="display:flex;gap:6px;">
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Status</div>
+            <select id="jp-add-status" style="width:100%;padding:6px 6px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;">
+              ${ALLOWED_STATUSES.map((s) => `<option value="${s.value}" ${s.value === detectedStatus ? "selected" : ""}>${s.label}</option>`).join("")}
+            </select>
+          </div>
+          <div style="width:88px;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Price (৳)</div>
+            <input id="jp-add-price" type="number" value="3500" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
+        </div>
+        <button id="jp-submit-add-lead" style="margin-top:4px;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:8px;font-weight:700;font-size:12px;cursor:pointer;">
+          Save to JIA Pixel
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(drawer);
+
+    drawer.querySelector("#jp-close-add-drawer")?.addEventListener("click", () => drawer.remove());
+
+    drawer.querySelector("#jp-submit-add-lead")?.addEventListener("click", async () => {
+      const btn = drawer.querySelector("#jp-submit-add-lead");
+      const phoneVal = drawer.querySelector("#jp-add-phone").value.trim();
+      const nameVal = drawer.querySelector("#jp-add-name").value.trim() || "WhatsApp Lead";
+      const emailVal = drawer.querySelector("#jp-add-email").value.trim();
+      const statusVal = drawer.querySelector("#jp-add-status").value;
+      const priceVal = Number(drawer.querySelector("#jp-add-price").value) || 3500;
+
+      if (!phoneVal) {
+        showToast("Phone number is required", true);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+
+      const res = await chrome.runtime.sendMessage({
+        type: "CREATE_LEAD_ON_WEBSITE",
+        phone: phoneVal,
+        name: nameVal,
+        email: emailVal,
+        status: statusVal,
+        price: priceVal,
+        source: "whatsapp",
+      });
+
+      if (res?.ok && res.data?.lead) {
+        activeLead = res.data.lead;
+        const phoneTail = normalizePhoneTail(phoneVal);
+        observedChatStatus.set(phoneTail, activeLead.status);
+        recentSyncTimestamps.set(phoneTail, Date.now());
+
+        const widget = ensureFloatingWidget();
+        const infoEl = widget.querySelector("#jp-wa-lead-info");
+        const selectEl = widget.querySelector("#jp-wa-status-select");
+        const addBtn = widget.querySelector("#jp-wa-add-lead-btn");
+        infoEl.textContent = `${activeLead.name || phoneVal} (৳${activeLead.price || 3500})`;
+        selectEl.value = activeLead.status;
+        selectEl.style.display = "inline-block";
+        addBtn.style.display = "none";
+
+        drawer.remove();
+        showToast(`✓ Added to JIA Pixel: ${activeLead.name} (${activeLead.status})`);
+      } else {
+        btn.disabled = false;
+        btn.textContent = "Save to JIA Pixel";
+        showToast(res?.data?.message || "Failed to add lead", true);
+      }
+    });
   }
 
   function updateUpdatesBadge() {
@@ -442,6 +570,7 @@
     const widget = ensureFloatingWidget();
     const infoEl = widget.querySelector("#jp-wa-lead-info");
     const selectEl = widget.querySelector("#jp-wa-status-select");
+    const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
 
     const phone = getActiveChatPhone();
     if (!phone) {
@@ -450,14 +579,18 @@
         activeLead = null;
         infoEl.textContent = "Select a phone chat";
         selectEl.style.display = "none";
+        addLeadBtn.style.display = "none";
+        document.getElementById("jp-wa-add-lead-drawer")?.remove();
       }
       return;
     }
 
     if (phone === lastActivePhone) return;
     lastActivePhone = phone;
+    document.getElementById("jp-wa-add-lead-drawer")?.remove();
     infoEl.textContent = `Checking ${phone}...`;
     selectEl.style.display = "none";
+    addLeadBtn.style.display = "none";
 
     const res = await chrome.runtime.sendMessage({
       type: "FETCH_LEAD_BY_PHONE",
@@ -473,13 +606,16 @@
       infoEl.textContent = `${activeLead.name || phone} (৳${activeLead.price || 3500})`;
       selectEl.value = activeLead.status;
       selectEl.style.display = "inline-block";
+      addLeadBtn.style.display = "none";
     } else if (res?.status === 401) {
       infoEl.textContent = "Auth required (open popup)";
       selectEl.style.display = "none";
+      addLeadBtn.style.display = "none";
     } else {
       activeLead = null;
       infoEl.textContent = `Not in JIA Pixel`;
       selectEl.style.display = "none";
+      addLeadBtn.style.display = "inline-block";
     }
   }
 

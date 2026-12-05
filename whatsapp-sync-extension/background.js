@@ -122,6 +122,34 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "CREATE_LEAD_ON_WEBSITE") {
+        const result = await callApi("/api/whatsapp-sync", {
+          method: "POST",
+          body: JSON.stringify({
+            createIfMissing: true,
+            phone: message.phone,
+            name: message.name || "WhatsApp Lead",
+            email: message.email || "",
+            status: message.status || "requested",
+            price: Number(message.price) || 3500,
+            source: message.source || "whatsapp",
+            quickNote: message.quickNote || "",
+          }),
+        });
+
+        if (result.ok && result.data?.created) {
+          await appendLog({
+            direction: "WA → Web (New)",
+            phone: message.phone,
+            status: message.status || "requested",
+            leadName: result.data?.lead?.name || message.name || "",
+          });
+        }
+
+        sendResponse(result);
+        return;
+      }
+
       if (message.type === "POLL_WEBSITE_UPDATES") {
         const since = message.since ? encodeURIComponent(message.since) : "";
         const query = since ? `?since=${since}&limit=30` : `?limit=20`;

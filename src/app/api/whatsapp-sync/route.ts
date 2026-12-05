@@ -233,6 +233,44 @@ export async function POST(req: NextRequest) {
     }).sort({ updatedAt: -1 });
 
     if (!existingRequest) {
+      if (body?.createIfMissing === true) {
+        const cleanDigits = rawPhone.replace(/[^0-9]/g, "");
+        const formattedPhone =
+          cleanDigits.length === 13 && cleanDigits.startsWith("880")
+            ? `0${cleanDigits.slice(3)}`
+            : rawPhone;
+
+        const created = await LandingRequest.create({
+          name: (typeof body?.name === "string" && body.name.trim()) || "WhatsApp Lead",
+          email: (typeof body?.email === "string" && body.email.trim().toLowerCase()) || "",
+          phone: formattedPhone,
+          status: rawStatus,
+          source: (typeof body?.source === "string" && body.source.trim()) || "whatsapp",
+          price: Number(body?.price) > 0 ? Number(body.price) : 3500,
+          quickNote: typeof body?.quickNote === "string" ? body.quickNote.trim() : "",
+          lastContacted: new Date(),
+          contactedToday: true,
+        });
+
+        return NextResponse.json(
+          {
+            ok: true,
+            matched: true,
+            created: true,
+            unchanged: false,
+            lead: {
+              _id: created._id,
+              name: created.name,
+              phone: created.phone,
+              status: created.status,
+              price: created.price,
+              updatedAt: created.updatedAt,
+            },
+          },
+          { status: 201, headers: corsHeaders }
+        );
+      }
+
       return NextResponse.json(
         {
           ok: true,
