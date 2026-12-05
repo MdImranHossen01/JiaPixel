@@ -74,7 +74,7 @@ import Pagination from "@/components/ui/Pagination";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { NotificationSettingsDialog } from "@/components/admin/NotificationSettingsDialog";
 
-type RequestStatus = "requested" | "real" | "need contact" | "contacted" | "confirm" | "need to contact again" | "ordered" | "processing" | "ready to deliver" | "delivered" | "due" | "paid" | "client" | "canceled" | "fake" | "interested" | "hot" | "need followup" | "a" | "b" | "c" | "d";
+type RequestStatus = "requested" | "lead" | "real" | "need contact" | "contacted" | "confirm" | "need to contact again" | "ordered" | "processing" | "ready to deliver" | "delivered" | "due" | "paid" | "client" | "canceled" | "fake" | "interested" | "hot" | "need followup" | "a" | "b" | "c" | "d";
 
 interface LandingRequest {
   _id: string;
@@ -104,6 +104,7 @@ interface LandingRequest {
 
 const statusOptions: { value: RequestStatus; label: string; color: string }[] = [
   { value: "requested", label: "Requested", color: "bg-slate-500" },
+  { value: "lead", label: "Lead", color: "bg-indigo-600" },
   { value: "real", label: "Real", color: "bg-emerald-600" },
   { value: "need contact", label: "Need contact", color: "bg-red-700" },
   { value: "contacted", label: "Contacted", color: "bg-emerald-700" },

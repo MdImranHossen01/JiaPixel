@@ -1,6 +1,7 @@
 (() => {
   const ALLOWED_STATUSES = [
     { value: "requested", label: "Requested" },
+    { value: "lead", label: "Lead" },
     { value: "real", label: "Real" },
     { value: "need contact", label: "Need Contact" },
     { value: "contacted", label: "Contacted" },
@@ -38,7 +39,8 @@
     "contacted": 40,
     "need to contact again": 35,
     "need contact": 30,
-    "requested": 5, // "Lead" is lowest so newer stages always override it
+    "lead": 6,
+    "requested": 5,
   };
 
   let config = null;

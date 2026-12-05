@@ -4,7 +4,7 @@ export interface ILandingRequest extends Document {
   name: string;
   email: string;
   phone: string;
-  status: "requested" | "real" | "need contact" | "contacted" | "confirm" | "need to contact again" | "ordered" | "processing" | "ready to deliver" | "delivered" | "due" | "paid" | "client" | "canceled" | "fake" | "interested" | "hot" | "need followup" | "a" | "b" | "c" | "d";
+  status: "requested" | "lead" | "real" | "need contact" | "contacted" | "confirm" | "need to contact again" | "ordered" | "processing" | "ready to deliver" | "delivered" | "due" | "paid" | "client" | "canceled" | "fake" | "interested" | "hot" | "need followup" | "a" | "b" | "c" | "d";
   source: string;
   price: number;
   details?: string;
@@ -49,7 +49,7 @@ const LandingRequestSchema = new Schema<ILandingRequest>(
     },
     status: {
       type: String,
-      enum: ["requested", "real", "need contact", "contacted", "confirm", "need to contact again", "ordered", "processing", "ready to deliver", "delivered", "due", "paid", "client", "canceled", "fake", "interested", "hot", "need followup", "a", "b", "c", "d"],
+      enum: ["requested", "lead", "real", "need contact", "contacted", "confirm", "need to contact again", "ordered", "processing", "ready to deliver", "delivered", "due", "paid", "client", "canceled", "fake", "interested", "hot", "need followup", "a", "b", "c", "d"],
       default: "requested",
     },
     source: {

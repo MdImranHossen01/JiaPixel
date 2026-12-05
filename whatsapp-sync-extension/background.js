@@ -10,7 +10,7 @@ const DEFAULT_CONFIG = {
     "need followup": "need followup",
     "interested": "interested",
     "client": "client",
-    "lead": "requested",
+    "lead": "lead",
     "due": "due",
     "not matching": "canceled",
     "real": "real",
@@ -48,7 +48,7 @@ const DEFAULT_CONFIG = {
 
 async function getConfig() {
   const stored = await chrome.storage.local.get(["config"]);
-  return {
+  const merged = {
     ...DEFAULT_CONFIG,
     ...(stored.config || {}),
     labelToStatus: {
@@ -60,6 +60,11 @@ async function getConfig() {
         ? stored.config.quickReplies
         : DEFAULT_CONFIG.quickReplies,
   };
+  // Migrate older saved mapping (Lead used to map to "requested")
+  if (merged.labelToStatus.lead === "requested") {
+    merged.labelToStatus.lead = "lead";
+  }
+  return merged;
 }
 
 async function appendLog(entry) {

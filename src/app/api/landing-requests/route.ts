@@ -352,7 +352,7 @@ export async function PUT(req: NextRequest) {
     }
 
     // Status Whitelist Check
-    const allowedStatuses = ["requested", "real", "need contact", "contacted", "confirm", "need to contact again", "ordered", "processing", "ready to deliver", "delivered", "due", "paid", "client", "canceled", "fake", "interested", "hot", "need followup", "a", "b", "c", "d"];
+    const allowedStatuses = ["requested", "lead", "real", "need contact", "contacted", "confirm", "need to contact again", "ordered", "processing", "ready to deliver", "delivered", "due", "paid", "client", "canceled", "fake", "interested", "hot", "need followup", "a", "b", "c", "d"];
     if (status !== undefined && !allowedStatuses.includes(status)) {
       return NextResponse.json({ message: "Invalid status" }, { status: 400 });
     }

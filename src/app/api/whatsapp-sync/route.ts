@@ -6,6 +6,7 @@ import { sendFacebookCapiEvent } from "@/lib/facebook-capi";
 
 const ALLOWED_STATUSES = [
   "requested",
+  "lead",
   "real",
   "need contact",
   "contacted",
