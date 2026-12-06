@@ -322,15 +322,67 @@
   }
 
   const PAYMENT_METHODS_TEXT = [
-    "পেমেন্ট মাধ্যম:",
-    "bKash (Personal): 01919011101",
+    "💳 *পেমেন্ট মাধ্যম:*",
+    "• *bKash (Personal):* 01919011101",
     "",
-    "Bank: Islami Bank Bangladesh PLC",
-    "Title: MD IMRAN HOSSEN",
-    "Account: 20503050203083010",
-    "Branch: Matlab, Chandpur",
-    "Routing No: 125131188",
+    "🏦 *ব্যাংক ট্রান্সফার:*",
+    "• Bank: Islami Bank Bangladesh PLC",
+    "• Title: MD IMRAN HOSSEN",
+    "• Account: 20503050203083010",
+    "• Branch: Matlab, Chandpur",
+    "• Routing No: 125131188",
   ].join("\n");
+
+  function buildBillInvoiceMessage(bill) {
+    const cur = bill.currency === "USD" ? "$" : "৳";
+    const total = Number(bill.gTotal || 0);
+    const paid = Number(bill.cashIn || 0);
+    const due = Number(bill.currentBillDue || 0);
+    const namePart = bill.clientName ? ` ${bill.clientName}` : "";
+
+    const lines = [
+      `আসসালামু আলাইকুম${namePart}!`,
+      "",
+      `🧾 *ইনভয়েস #${bill.invoiceNo}*`,
+    ];
+
+    if (Array.isArray(bill.items) && bill.items.length > 0) {
+      bill.items.forEach((it) => {
+        const itemName = it.name || it.description || "Service";
+        const qty = Number(it.quantity || 1);
+        const lineTotal = qty * Number(it.price || 0);
+        lines.push(`• ${itemName}${qty > 1 ? ` (${qty}×)` : ""} — ${cur}${lineTotal.toLocaleString()}`);
+      });
+    }
+
+    lines.push("");
+    lines.push("📊 *বিল সামারি:*");
+    lines.push(`• মোট বিল: *${cur}${total.toLocaleString()}*`);
+    lines.push(`• পরিশোধিত: *${cur}${paid.toLocaleString()}*`);
+    if (due > 0) {
+      lines.push(`• অবশিষ্ট বকেয়া (Due): *${cur}${due.toLocaleString()}*`);
+    } else {
+      lines.push(`• স্ট্যাটাস: *সম্পূর্ণ পরিশোধিত (Paid) ✅*`);
+    }
+
+    if (bill.shareUrl) {
+      lines.push("");
+      lines.push("🔗 *ইনভয়েস লিংক:*");
+      lines.push(bill.shareUrl);
+    }
+
+    if (due > 0) {
+      lines.push("");
+      lines.push(PAYMENT_METHODS_TEXT);
+      lines.push("");
+      lines.push("পেমেন্ট করে অনুগ্রহ করে স্ক্রিনশট/লাস্ট ৪ ডিজিট জানাবেন। ধন্যবাদ — *JIA Pixel*");
+    } else {
+      lines.push("");
+      lines.push("ধন্যবাদ — *JIA Pixel*");
+    }
+
+    return lines.join("\n");
+  }
 
   function getDueOrRenewalAlert(lead) {
     if (!lead) return null;
@@ -795,19 +847,17 @@
 
     drawer.querySelectorAll(".jp-bill-send-link").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const url = btn.getAttribute("data-url") || "";
         const inv = btn.getAttribute("data-inv") || "";
-        const total = Number(btn.getAttribute("data-total") || 0);
-        const paid = Number(btn.getAttribute("data-paid") || 0);
-        const due = Number(btn.getAttribute("data-due") || 0);
-        const cur = btn.getAttribute("data-cur") || "৳";
-
-        const msg =
-          due > 0
-            ? `আসসালামু আলাইকুম! আপনার ইনভয়েস #${inv} (মোট: ${cur}${total.toLocaleString()}, পরিশোধ: ${cur}${paid.toLocaleString()}, বকেয়া: ${cur}${due.toLocaleString()}) দেখতে নিচের লিংকে ক্লিক করুন:\n${url}\n\n${PAYMENT_METHODS_TEXT}\n\nপেমেন্ট করে অনুগ্রহ করে জানাবেন। ধন্যবাদ!`
-            : `আসসালামু আলাইকুম! আপনার ইনভয়েস #${inv} (মোট: ${cur}${total.toLocaleString()} — সম্পূর্ণ পরিশোধিত) দেখতে নিচের লিংকে ক্লিক করুন:\n${url}`;
-
-        insertTextIntoWhatsAppComposer(msg);
+        const foundBill = (activeBillSummary?.bills || []).find((b) => String(b.invoiceNo) === String(inv));
+        const billObj = foundBill || {
+          invoiceNo: inv,
+          shareUrl: btn.getAttribute("data-url") || "",
+          gTotal: Number(btn.getAttribute("data-total") || 0),
+          cashIn: Number(btn.getAttribute("data-paid") || 0),
+          currentBillDue: Number(btn.getAttribute("data-due") || 0),
+          currency: btn.getAttribute("data-cur") === "$" ? "USD" : "BDT",
+        };
+        insertTextIntoWhatsAppComposer(buildBillInvoiceMessage(billObj));
         drawer.remove();
         showToast(`✓ Invoice #${inv} message pasted into chat!`);
       });
@@ -1246,12 +1296,13 @@
         showToast(isEdit ? `✓ Invoice #${b.invoiceNo} updated!` : `✓ Invoice #${b.invoiceNo} created in Manage Bills!`);
 
         if (autoPaste) {
-          const cur = b.currency === "USD" ? "$" : "৳";
-          const msg =
-            Number(b.currentBillDue || 0) > 0
-              ? `আসসালামু আলাইকুম ${clientName}! আপনার ইনভয়েস #${b.invoiceNo} (মোট: ${cur}${Number(b.gTotal).toLocaleString()}, পরিশোধ: ${cur}${Number(b.cashIn).toLocaleString()}, বকেয়া: ${cur}${Number(b.currentBillDue).toLocaleString()}) দেখতে নিচের লিংকে ক্লিক করুন:\n${b.shareUrl}\n\n${PAYMENT_METHODS_TEXT}\n\nপেমেন্ট করে অনুগ্রহ করে জানাবেন। ধন্যবাদ!`
-              : `আসসালামু আলাইকুম ${clientName}! আপনার ইনভয়েস #${b.invoiceNo} (মোট: ${cur}${Number(b.gTotal).toLocaleString()} — সম্পূর্ণ পরিশোধিত) দেখতে নিচের লিংকে ক্লিক করুন:\n${b.shareUrl}`;
-          insertTextIntoWhatsAppComposer(msg);
+          insertTextIntoWhatsAppComposer(
+            buildBillInvoiceMessage({
+              ...b,
+              clientName,
+              items,
+            })
+          );
         }
       } else {
         btn.disabled = false;

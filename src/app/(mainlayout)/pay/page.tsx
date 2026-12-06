@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 
-type PaymentMethod = "bKash" | "Nagad" | "Rocket" | "Scan QR" | "Bank Transfer";
+type PaymentMethod = "bKash" | "Scan QR" | "Bank Transfer";
 
 const PayPage = () => {
     const { data: session, status } = useSession();
@@ -203,8 +203,6 @@ Please verify my payment. Thank you!`;
         { id: "Scan QR", label: "Scan QR", color: "bg-blue-600", icon: CreditCard, image: "/icons/qrlogo.jpg" },
         { id: "Bank Transfer", label: "Bank Pay", color: "bg-emerald-600", icon: Building },
         { id: "bKash", label: "bKash", color: "bg-[#e2136e]", icon: Smartphone, image: "/icons/bkashlogo.webp" },
-        { id: "Nagad", label: "Nagad", color: "bg-[#f58220]", icon: Smartphone, image: "/icons/nagadlogo.webp" },
-        { id: "Rocket", label: "Rocket", color: "bg-[#8c3494]", icon: Smartphone, image: "/icons/rocketlogo.webp" },
     ];
 
     return (
@@ -400,7 +398,7 @@ Please verify my payment. Thank you!`;
                         {/* Method Selection */}
                         <div className="space-y-3">
                             <label className="text-sm font-medium text-muted-foreground text-center block w-full">Select Payment Method</label>
-                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                            <div className="grid grid-cols-3 gap-3">
                                 {methods.map((m) => (
                                     <button
                                         key={m.id}

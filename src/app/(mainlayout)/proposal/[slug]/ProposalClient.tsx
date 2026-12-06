@@ -768,7 +768,7 @@ export default function ProposalClient({ slug }: ProposalClientProps) {
                                 {payNow && (
                                     <div className="bg-muted/30 border border-border rounded-xl p-4 space-y-4">
                                         <div className="flex flex-wrap gap-2">
-                                            {(["bKash", "Nagad", "Rocket", "Bank Transfer", "Scan QR"] as const).map((m) => (
+                                            {(["bKash", "Bank Transfer", "Scan QR"] as const).map((m) => (
                                                 <button
                                                     key={m}
                                                     type="button"
