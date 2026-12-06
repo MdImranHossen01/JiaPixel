@@ -258,13 +258,17 @@ export async function POST(req: NextRequest) {
       const rawItems = Array.isArray(body?.items) ? body.items : [];
 
       const items = rawItems
-        .map((it: any) => ({
-          description: String(it?.description || "").trim(),
-          quantity: Math.max(1, Number(it?.quantity || 1)),
-          price: Math.max(0, Number(it?.price || 0)),
-          link: String(it?.link || "").trim() || undefined,
-        }))
-        .filter((it: any) => it.description.length > 0);
+        .map((it: any) => {
+          const itemName = String(it?.name || it?.description || "").trim();
+          return {
+            name: itemName,
+            description: String(it?.description || "").trim() || undefined,
+            quantity: Math.max(1, Number(it?.quantity || 1)),
+            price: Math.max(0, Number(it?.price || 0)),
+            link: String(it?.link || "").trim() || undefined,
+          };
+        })
+        .filter((it: any) => it.name.length > 0);
 
       if (!clientName || !rawPhone || items.length === 0) {
         return NextResponse.json(
@@ -475,13 +479,17 @@ export async function POST(req: NextRequest) {
       const rawItems = Array.isArray(body?.items) ? body.items : bill.items || [];
 
       const items = rawItems
-        .map((it: any) => ({
-          description: String(it?.description || "").trim(),
-          quantity: Math.max(1, Number(it?.quantity || 1)),
-          price: Math.max(0, Number(it?.price || 0)),
-          link: String(it?.link || "").trim() || undefined,
-        }))
-        .filter((it: any) => it.description.length > 0);
+        .map((it: any) => {
+          const itemName = String(it?.name || it?.description || "").trim();
+          return {
+            name: itemName,
+            description: String(it?.description || "").trim() || undefined,
+            quantity: Math.max(1, Number(it?.quantity || 1)),
+            price: Math.max(0, Number(it?.price || 0)),
+            link: String(it?.link || "").trim() || undefined,
+          };
+        })
+        .filter((it: any) => it.name.length > 0);
 
       if (!clientName || !rawPhone || items.length === 0) {
         return NextResponse.json(

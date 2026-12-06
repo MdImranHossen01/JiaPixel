@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Loader2, Printer, DollarSign, Calendar, ExternalLink } from "lucide-react";
 import Link from "next/link";
+import { generatePaymentReceiptPDF } from "@/lib/bill-invoice-generator";
 
 interface BillItem {
   name: string;
@@ -38,12 +39,44 @@ interface BillData {
   renewDate?: string;
   renewFee?: number;
   adminNote?: string;
+  payments?: { _id?: string; amount: number; date: string; method?: string; note?: string }[];
 }
 
 export default function BillViewClient({ invoiceNo }: { invoiceNo: string }) {
   const [bill, setBill] = useState<BillData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const receiptDownloadedRef = useRef(false);
+
+  useEffect(() => {
+    if (!bill || receiptDownloadedRef.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const instParam = params.get("downloadReceipt");
+    if (!instParam) return;
+
+    receiptDownloadedRef.current = true;
+    const payments =
+      Array.isArray(bill.payments) && bill.payments.length > 0
+        ? bill.payments
+        : Number(bill.cashIn || 0) > 0
+        ? [{ amount: Number(bill.cashIn), date: bill.date, method: "Cash", note: "Initial Payment" }]
+        : [];
+
+    const instIndex =
+      instParam === "latest"
+        ? Math.max(0, payments.length - 1)
+        : Math.max(0, Math.min(payments.length - 1, Number(instParam) - 1));
+    const targetPay = payments[instIndex];
+    if (targetPay) {
+      generatePaymentReceiptPDF(
+        bill as any,
+        {},
+        Number(targetPay.amount || 0),
+        targetPay.date || bill.date,
+        targetPay._id
+      );
+    }
+  }, [bill]);
 
   useEffect(() => {
     const fetchBill = async () => {

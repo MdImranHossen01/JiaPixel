@@ -638,7 +638,58 @@
       .map((bill) => {
         const cur = bill.currency === "USD" ? "$" : "৳";
         const dateStr = bill.date ? new Date(bill.date).toLocaleDateString("en-GB") : "";
-        const isDue = bill.currentBillDue > 0;
+        const isDue = bill.currentBillDue > 0 && bill.status !== "Fraud";
+        const payments = Array.isArray(bill.payments) ? bill.payments : [];
+        const progressPct = bill.gTotal > 0 ? Math.min(100, Math.round((bill.cashIn / bill.gTotal) * 100)) : 0;
+
+        let runningPaid = 0;
+        const enrichedPayments = payments.map((p, idx) => {
+          runningPaid += Number(p.amount || 0);
+          return {
+            ...p,
+            installNum: idx + 1,
+            paidSoFar: runningPaid,
+            remainingAfter: Math.max(0, Number(bill.gTotal || 0) - runningPaid),
+          };
+        });
+        const installmentsHtml = enrichedPayments
+          .slice()
+          .reverse()
+          .map((p, revIdx) => {
+            const pDate = p.date
+              ? new Date(p.date).toLocaleString("en-GB", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "";
+            return `
+              <div style="background:#0f172a;border:1px solid #334155;border-radius:7px;padding:6px 8px;margin-top:5px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                  <div style="font-size:10.5px;font-weight:700;color:#e2e8f0;">
+                    #${p.installNum} ${p.note || "Payment"}
+                    ${revIdx === 0 ? `<span style="background:#065f46;color:#a7f3d0;padding:1px 4px;border-radius:4px;font-size:9px;margin-left:3px;">Latest</span>` : ""}
+                    <span style="background:#1e293b;color:#94a3b8;padding:1px 4px;border-radius:4px;font-size:9px;margin-left:3px;">${p.method || "Cash"}</span>
+                  </div>
+                  <span style="color:#4ade80;font-weight:700;font-size:11px;">+${cur}${Number(p.amount || 0).toLocaleString()}</span>
+                </div>
+                <div style="font-size:9.5px;color:#94a3b8;margin-top:2px;">
+                  ${pDate} • Paid so far: ${cur}${p.paidSoFar.toLocaleString()} • Due: <span style="color:${p.remainingAfter > 0 ? "#f87171" : "#4ade80"};">${cur}${p.remainingAfter.toLocaleString()}</span>
+                </div>
+                <div style="display:flex;gap:4px;margin-top:5px;">
+                  <button type="button" class="jp-bill-receipt-btn" data-bill-id="${bill._id}" data-inst="${p.installNum}" style="background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:5px;padding:3px 7px;font-size:9.5px;font-weight:700;cursor:pointer;">
+                    🖨️ Receipt PDF
+                  </button>
+                  <button type="button" class="jp-bill-send-receipt-btn" data-bill-id="${bill._id}" data-inst="${p.installNum}" style="background:#0369a1;color:#fff;border:none;border-radius:5px;padding:3px 7px;font-size:9.5px;font-weight:700;cursor:pointer;">
+                    📤 Send Receipt
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
         return `
           <div style="background:#202c33;border:1px solid #334155;border-radius:8px;padding:9px;margin-bottom:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
@@ -665,13 +716,26 @@
               <button type="button" class="jp-bill-edit-btn" data-id="${bill._id}" style="background:#4f46e5;color:#fff;border:none;border-radius:6px;padding:5px 7px;font-size:10px;font-weight:700;cursor:pointer;">
                 ✏️ Edit
               </button>
+              <button type="button" class="jp-bill-history-toggle" data-id="${bill._id}" style="background:#334155;color:#e2e8f0;border:none;border-radius:6px;padding:5px 7px;font-size:10px;font-weight:700;cursor:pointer;">
+                📜 History (${payments.length})
+              </button>
               ${
                 isDue
                   ? `<button type="button" class="jp-bill-pay-toggle" data-id="${bill._id}" style="flex:1;background:#16a34a;color:#fff;border:none;border-radius:6px;padding:5px;font-size:10px;font-weight:700;cursor:pointer;">
-                      💵 Adjust Pay
+                      💵 Collect Pay
                     </button>`
                   : ""
               }
+            </div>
+            <div id="jp-bill-history-${bill._id}" style="display:none;margin-top:7px;padding-top:7px;border-top:1px solid #334155;">
+              <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-bottom:3px;">
+                <span>Payment Progress</span>
+                <strong style="color:#4ade80;">${progressPct}%</strong>
+              </div>
+              <div style="height:5px;background:#0f172a;border-radius:999px;overflow:hidden;margin-bottom:6px;">
+                <div style="height:100%;width:${progressPct}%;background:#16a34a;"></div>
+              </div>
+              ${installmentsHtml || `<div style="font-size:10.5px;color:#94a3b8;text-align:center;padding:4px;">No payments recorded yet</div>`}
             </div>
             ${
               isDue
@@ -757,6 +821,63 @@
           drawer.remove();
           toggleCreateBillDrawer(foundBill);
         }
+      });
+    });
+
+    drawer.querySelectorAll(".jp-bill-history-toggle").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const histEl = drawer.querySelector(`#jp-bill-history-${id}`);
+        if (histEl) {
+          histEl.style.display = histEl.style.display === "block" ? "none" : "block";
+        }
+      });
+    });
+
+    drawer.querySelectorAll(".jp-bill-receipt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const billId = btn.getAttribute("data-bill-id");
+        const instNum = Number(btn.getAttribute("data-inst") || 1);
+        const bill = (activeBillSummary?.bills || []).find((b) => String(b._id) === String(billId));
+        if (!bill?.shareUrl) return;
+        const sep = bill.shareUrl.includes("?") ? "&" : "?";
+        window.open(`${bill.shareUrl}${sep}downloadReceipt=${instNum}`, "_blank", "noopener,noreferrer");
+        showToast(`✓ Downloading official Money Receipt PDF (#${bill.invoiceNo} - #${instNum})...`);
+      });
+    });
+
+    drawer.querySelectorAll(".jp-bill-send-receipt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const billId = btn.getAttribute("data-bill-id");
+        const instNum = Number(btn.getAttribute("data-inst") || 1);
+        const bill = (activeBillSummary?.bills || []).find((b) => String(b._id) === String(billId));
+        if (!bill) return;
+        const payments = Array.isArray(bill.payments) ? bill.payments : [];
+        let paidSoFar = 0;
+        let targetPay = null;
+        for (let i = 0; i < payments.length; i++) {
+          paidSoFar += Number(payments[i].amount || 0);
+          if (i + 1 === instNum) {
+            targetPay = payments[i];
+            break;
+          }
+        }
+        if (!targetPay) return;
+        const cur = bill.currency === "USD" ? "$" : "৳";
+        const remainingDue = Math.max(0, Number(bill.gTotal || 0) - paidSoFar);
+        const msg = [
+          `আসসালামু আলাইকুম ${bill.clientName || ""}!`,
+          `আপনার ইনভয়েস #${bill.invoiceNo}-এর পেমেন্ট রিসিট (কিস্তি #${instNum}):`,
+          `• প্রাপ্ত টাকা: *${cur}${Number(targetPay.amount || 0).toLocaleString()}* (${targetPay.method || "Cash"})`,
+          `• মোট বিল: ${cur}${Number(bill.gTotal || 0).toLocaleString()}`,
+          `• মোট পরিশোধিত: ${cur}${paidSoFar.toLocaleString()}`,
+          `• অবশিষ্ট বকেয়া: *${cur}${remainingDue.toLocaleString()}*`,
+          `ইনভয়েস লিংক: ${bill.shareUrl}`,
+          `ধন্যবাদ — JIA Pixel`,
+        ].join("\n");
+        insertTextIntoWhatsAppComposer(msg);
+        drawer.remove();
+        showToast(`✓ Payment Receipt #${instNum} pasted into chat!`);
       });
     });
 
@@ -1044,7 +1165,7 @@
     }
 
     if (isEdit && Array.isArray(existingBill.items) && existingBill.items.length > 0) {
-      existingBill.items.forEach((it) => addItemRow(it.description || "", it.quantity || 1, it.price || 0));
+      existingBill.items.forEach((it) => addItemRow(it.name || it.description || "", it.quantity || 1, it.price || 0));
     } else {
       addItemRow("E-Commerce Website Package", 1, defaultPrice);
     }
@@ -1077,10 +1198,10 @@
 
       const items = [];
       itemsListEl.querySelectorAll(".jp-cb-item-row").forEach((row) => {
-        const description = row.querySelector(".jp-cb-desc").value.trim();
+        const name = row.querySelector(".jp-cb-desc").value.trim();
         const quantity = Math.max(1, Number(row.querySelector(".jp-cb-qty").value || 1));
         const price = Math.max(0, Number(row.querySelector(".jp-cb-price").value || 0));
-        if (description) items.push({ description, quantity, price });
+        if (name) items.push({ name, description: name, quantity, price });
       });
 
       if (!clientName || !clientPhone || items.length === 0) {

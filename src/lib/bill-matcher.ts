@@ -1,5 +1,13 @@
 import Bill from "@/models/Bill";
 
+export interface MatchedBillPayment {
+  _id?: string;
+  amount: number;
+  date: string;
+  method: string;
+  note: string;
+}
+
 export interface MatchedBillItem {
   _id: string;
   invoiceNo: string;
@@ -8,7 +16,8 @@ export interface MatchedBillItem {
   clientEmail?: string;
   clientPhone?: string;
   clientAddress?: string;
-  items?: { description: string; quantity: number; price: number; link?: string }[];
+  items?: { name: string; description?: string; quantity: number; price: number; link?: string }[];
+  payments?: MatchedBillPayment[];
   serviceCharge?: number;
   discountType?: string;
   discountValue?: number;
@@ -112,12 +121,32 @@ function formatBillItem(bill: any, baseUrl = "https://www.jiapixel.com"): Matche
     clientAddress: bill.clientAddress ? String(bill.clientAddress) : "",
     items: Array.isArray(bill.items)
       ? bill.items.map((it: any) => ({
+          name: String(it.name || it.description || ""),
           description: String(it.description || ""),
           quantity: Number(it.quantity || 1),
           price: Number(it.price || 0),
           link: it.link ? String(it.link) : undefined,
         }))
       : [],
+    payments:
+      Array.isArray(bill.payments) && bill.payments.length > 0
+        ? bill.payments.map((p: any) => ({
+            _id: p._id ? String(p._id) : undefined,
+            amount: Number(p.amount || 0),
+            date: p.date ? new Date(p.date).toISOString() : new Date(bill.createdAt || Date.now()).toISOString(),
+            method: String(p.method || "Cash"),
+            note: String(p.note || "Payment Received"),
+          }))
+        : cashIn > 0
+        ? [
+            {
+              amount: cashIn,
+              date: bill.date ? new Date(bill.date).toISOString() : new Date(bill.createdAt || Date.now()).toISOString(),
+              method: "Cash",
+              note: "Initial Payment",
+            },
+          ]
+        : [],
     serviceCharge: Number(bill.serviceCharge || 0),
     discountType: String(bill.discountType || "fixed"),
     discountValue: Number(bill.discountValue || 0),
@@ -190,7 +219,7 @@ export async function findBillsForContact(
     .sort({ date: -1, createdAt: -1 })
     .limit(20)
     .select(
-      "_id invoiceNo clientName businessName clientPhone clientEmail clientAddress items serviceCharge discountType discountValue prevDue renewDate renewFee adminNote date total gTotal cashIn currentBillDue status currency createdAt"
+      "_id invoiceNo clientName businessName clientPhone clientEmail clientAddress items payments serviceCharge discountType discountValue prevDue renewDate renewFee adminNote date total gTotal cashIn currentBillDue status currency createdAt"
     )
     .lean();
 
