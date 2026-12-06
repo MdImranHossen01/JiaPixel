@@ -321,6 +321,17 @@
       .filter((m) => m.text.length > 0);
   }
 
+  const PAYMENT_METHODS_TEXT = [
+    "পেমেন্ট মাধ্যম:",
+    "bKash (Personal): 01919011101",
+    "",
+    "Bank: Islami Bank Bangladesh PLC",
+    "Title: MD IMRAN HOSSEN",
+    "Account: 20503050203083010",
+    "Branch: Matlab, Chandpur",
+    "Routing No: 125131188",
+  ].join("\n");
+
   function getDueOrRenewalAlert(lead) {
     if (!lead) return null;
     if (lead.status === "due") {
@@ -328,7 +339,7 @@
       return {
         type: "due",
         badge: remaining > 0 ? `⚠️ Due ৳${remaining}` : "⚠️ Due",
-        reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের বকেয়া পেমেন্ট${remaining > 0 ? ` (৳${remaining})` : ""} পরিশোধ করার জন্য বিনীত অনুরোধ রইল। পেমেন্ট করলে অনুগ্রহ করে জানাবেন। ধন্যবাদ!`,
+        reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের বকেয়া পেমেন্ট${remaining > 0 ? ` (৳${remaining})` : ""} পরিশোধ করার জন্য বিনীত অনুরোধ রইল। পেমেন্ট করে অনুগ্রহ করে স্ক্রিনশট/লাস্ট ৪ ডিজিট জানাবেন।\n\n${PAYMENT_METHODS_TEXT}\n\nধন্যবাদ!`,
       };
     }
     if (lead.renewDate) {
@@ -338,7 +349,7 @@
         return {
           type: "renew",
           badge: daysLeft < 0 ? `⏰ Expired` : `⏰ Renew (${daysLeft}d)`,
-          reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের ডোমেইন/হোস্টিং রিনিউয়ালের তারিখ (${dateStr}) কাছে চলে এসেছে${lead.renewFee ? ` (রিনিউ ফি: ৳${lead.renewFee})` : ""}। সাইট নিরবচ্ছিন্ন চালু রাখতে অনুগ্রহ করে রিনিউ সম্পন্ন করে নেবেন। ধন্যবাদ!`,
+          reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের ডোমেইন/হোস্টিং রিনিউয়ালের তারিখ (${dateStr}) কাছে চলে এসেছে${lead.renewFee ? ` (রিনিউ ফি: ৳${lead.renewFee})` : ""}। সাইট নিরবচ্ছিন্ন চালু রাখতে অনুগ্রহ করে রিনিউ সম্পন্ন করে নেবেন।\n\n${PAYMENT_METHODS_TEXT}\n\nধন্যবাদ!`,
         };
       }
     }
@@ -423,6 +434,9 @@
       </button>
       <button id="jp-wa-bills-btn" style="display:none;background:#0f766e;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="View client invoices & record payments">
         🧾 Bills (0)
+      </button>
+      <button id="jp-wa-new-bill-btn" type="button" style="display:none;background:#2563eb;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="Create new client invoice in Manage Bills">
+        + Invoice
       </button>
       <button id="jp-wa-add-lead-btn" style="display:none;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
         + Add to JIA
@@ -547,11 +561,23 @@
       toggleUpdatesDrawer();
     });
 
+    const newBillBtn = widget.querySelector("#jp-wa-new-bill-btn");
+    newBillBtn.addEventListener("click", () => {
+      toggleCreateBillDrawer();
+    });
+
     return widget;
   }
 
   function closeAllDrawers(exceptId = "") {
-    ["jp-wa-add-lead-drawer", "jp-wa-details-drawer", "jp-wa-bills-drawer", "jp-wa-replies-drawer", "jp-wa-updates-drawer"].forEach(
+    [
+      "jp-wa-add-lead-drawer",
+      "jp-wa-details-drawer",
+      "jp-wa-bills-drawer",
+      "jp-wa-create-bill-drawer",
+      "jp-wa-replies-drawer",
+      "jp-wa-updates-drawer",
+    ].forEach(
       (id) => {
         if (id !== exceptId) {
           document.getElementById(id)?.remove();
@@ -669,9 +695,12 @@
       .join("");
 
     drawer.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;gap:6px;">
         <strong style="color:#25d366;">🧾 Client Invoices (${activeBillSummary.count})</strong>
-        <button id="jp-close-bills" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;">✕</button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="jp-bills-open-create" type="button" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:3px 7px;font-size:10.5px;font-weight:700;cursor:pointer;">+ New Invoice</button>
+          <button id="jp-close-bills" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;">✕</button>
+        </div>
       </div>
       <div style="display:flex;justify-content:space-between;background:#0f172a;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:11px;">
         <span>Billed: <strong>৳${activeBillSummary.totalBilled.toLocaleString()}</strong></span>
@@ -683,6 +712,10 @@
 
     document.body.appendChild(drawer);
     drawer.querySelector("#jp-close-bills")?.addEventListener("click", () => drawer.remove());
+    drawer.querySelector("#jp-bills-open-create")?.addEventListener("click", () => {
+      drawer.remove();
+      toggleCreateBillDrawer();
+    });
 
     drawer.querySelectorAll(".jp-bill-copy-link").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -704,7 +737,7 @@
 
         const msg =
           due > 0
-            ? `আসসালামু আলাইকুম! আপনার ইনভয়েস #${inv} (মোট: ${cur}${total.toLocaleString()}, পরিশোধ: ${cur}${paid.toLocaleString()}, বকেয়া: ${cur}${due.toLocaleString()}) দেখতে নিচের লিংকে ক্লিক করুন:\n${url}`
+            ? `আসসালামু আলাইকুম! আপনার ইনভয়েস #${inv} (মোট: ${cur}${total.toLocaleString()}, পরিশোধ: ${cur}${paid.toLocaleString()}, বকেয়া: ${cur}${due.toLocaleString()}) দেখতে নিচের লিংকে ক্লিক করুন:\n${url}\n\n${PAYMENT_METHODS_TEXT}\n\nপেমেন্ট করে অনুগ্রহ করে জানাবেন। ধন্যবাদ!`
             : `আসসালামু আলাইকুম! আপনার ইনভয়েস #${inv} (মোট: ${cur}${total.toLocaleString()} — সম্পূর্ণ পরিশোধিত) দেখতে নিচের লিংকে ক্লিক করুন:\n${url}`;
 
         insertTextIntoWhatsAppComposer(msg);
@@ -762,6 +795,314 @@
           showToast(res?.data?.message || "Failed to record payment", true);
         }
       });
+    });
+  }
+
+  function toggleCreateBillDrawer() {
+    const existing = document.getElementById("jp-wa-create-bill-drawer");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    closeAllDrawers("jp-wa-create-bill-drawer");
+
+    const cleanPhone =
+      lastActivePhone && !lastActivePhone.startsWith("__name__:")
+        ? formatCopyableContact(lastActivePhone)
+        : "";
+    const defaultName = activeLead?.name || getActiveChatDisplayName() || cleanPhone || "";
+    const defaultEmail = activeLead?.email || "";
+    const defaultPrice = Number(activeLead?.price || 3500);
+
+    const drawer = document.createElement("div");
+    drawer.id = "jp-wa-create-bill-drawer";
+    Object.assign(drawer.style, {
+      position: "fixed",
+      top: "110px",
+      right: "18px",
+      zIndex: "99999",
+      width: "395px",
+      maxWidth: "calc(100vw - 36px)",
+      maxHeight: "min(560px, calc(100vh - 135px))",
+      overflowY: "auto",
+      background: "#111b21",
+      color: "#e9edef",
+      border: "1px solid #2a3942",
+      borderRadius: "12px",
+      padding: "12px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      fontSize: "12px",
+      boxShadow: "0 12px 32px rgba(0,0,0,0.5)",
+    });
+
+    const inpStyle =
+      "width:100%;box-sizing:border-box;padding:5px 7px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:11.5px;";
+    const lblStyle = "font-size:10px;color:#8696a0;margin-bottom:2px;display:block;";
+
+    drawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
+        <strong style="color:#38bdf8;font-size:13px;">🧾 Create New Invoice (Manage Bills)</strong>
+        <button id="jp-close-create-bill" type="button" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:15px;">✕</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:7px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <div>
+            <label style="${lblStyle}">Client Name *</label>
+            <input id="jp-cb-name" type="text" value="${defaultName.replace(/"/g, "&quot;")}" placeholder="Full name" style="${inpStyle}" />
+          </div>
+          <div>
+            <label style="${lblStyle}">Business Name</label>
+            <input id="jp-cb-biz" type="text" placeholder="Optional" style="${inpStyle}" />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <div>
+            <label style="${lblStyle}">WhatsApp # / @username *</label>
+            <input id="jp-cb-phone" type="text" value="${cleanPhone.replace(/"/g, "&quot;")}" placeholder="017... or @user" style="${inpStyle}" />
+          </div>
+          <div>
+            <label style="${lblStyle}">Client Email</label>
+            <input id="jp-cb-email" type="email" value="${defaultEmail.replace(/"/g, "&quot;")}" placeholder="client@gmail.com" style="${inpStyle}" />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 90px;gap:6px;">
+          <div>
+            <label style="${lblStyle}">Client Address</label>
+            <input id="jp-cb-addr" type="text" value="Bangladesh" placeholder="Billing address" style="${inpStyle}" />
+          </div>
+          <div>
+            <label style="${lblStyle}">Currency</label>
+            <select id="jp-cb-currency" style="${inpStyle}">
+              <option value="BDT">BDT (৳)</option>
+              <option value="USD">USD ($)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="background:#0b141a;border:1px solid #1f2c34;border-radius:8px;padding:7px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span style="font-size:11px;font-weight:700;color:#cbd5e1;">Invoice Items *</span>
+            <button id="jp-cb-add-item" type="button" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:5px;padding:2px 6px;font-size:10px;font-weight:700;cursor:pointer;">+ Add Item</button>
+          </div>
+          <div id="jp-cb-items-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+          <div>
+            <label style="${lblStyle}">Maintenance</label>
+            <input id="jp-cb-service" type="number" min="0" value="0" style="${inpStyle}" />
+          </div>
+          <div>
+            <label style="${lblStyle}">Discount Type</label>
+            <select id="jp-cb-disc-type" style="${inpStyle}">
+              <option value="fixed">Fixed</option>
+              <option value="percentage">Percent %</option>
+            </select>
+          </div>
+          <div>
+            <label style="${lblStyle}">Discount Val</label>
+            <input id="jp-cb-disc-val" type="number" min="0" value="0" style="${inpStyle}" />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+          <div>
+            <label style="${lblStyle}">Prev Due</label>
+            <input id="jp-cb-prevdue" type="number" min="0" value="0" style="${inpStyle}" />
+          </div>
+          <div>
+            <label style="${lblStyle}">Cash In / Paid</label>
+            <input id="jp-cb-cashin" type="number" min="0" value="0" style="${inpStyle}" />
+          </div>
+          <div>
+            <label style="${lblStyle}">Pay Method</label>
+            <select id="jp-cb-method" style="${inpStyle}">
+              <option value="bKash">bKash</option>
+              <option value="Bank Transfer">Bank</option>
+              <option value="Nagad">Nagad</option>
+              <option value="Cash">Cash</option>
+              <option value="Rocket">Rocket</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <div>
+            <label style="${lblStyle}">Renew Date (Optional)</label>
+            <input id="jp-cb-renewdate" type="date" style="${inpStyle}" />
+          </div>
+          <div>
+            <label style="${lblStyle}">Renewal Fee</label>
+            <input id="jp-cb-renewfee" type="number" min="0" value="0" style="${inpStyle}" />
+          </div>
+        </div>
+
+        <div>
+          <label style="${lblStyle}">Internal Admin Note (Hidden from Client)</label>
+          <textarea id="jp-cb-note" rows="2" placeholder="Optional internal note..." style="${inpStyle}resize:vertical;"></textarea>
+        </div>
+
+        <div id="jp-cb-summary" style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:7px 9px;display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+          <span>Total: <strong id="jp-cb-gtotal" style="color:#38bdf8;">৳0</strong></span>
+          <span>Paid: <strong id="jp-cb-paid-lbl" style="color:#4ade80;">৳0</strong></span>
+          <span>Due: <strong id="jp-cb-due-lbl" style="color:#f87171;">৳0</strong></span>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;cursor:pointer;">
+          <input id="jp-cb-autopaste" type="checkbox" checked />
+          Save করেই Invoice Link ও পেমেন্ট তথ্য চ্যাটে পেস্ট করো
+        </label>
+
+        <button id="jp-cb-submit" type="button" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px;font-weight:700;font-size:12px;cursor:pointer;">
+          ✓ Create & Save Invoice
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(drawer);
+    drawer.querySelector("#jp-close-create-bill")?.addEventListener("click", () => drawer.remove());
+
+    const itemsListEl = drawer.querySelector("#jp-cb-items-list");
+
+    function recalcSummary() {
+      const cur = drawer.querySelector("#jp-cb-currency").value === "USD" ? "$" : "৳";
+      let subtotal = 0;
+      itemsListEl.querySelectorAll(".jp-cb-item-row").forEach((row) => {
+        const qty = Math.max(1, Number(row.querySelector(".jp-cb-qty").value || 1));
+        const price = Math.max(0, Number(row.querySelector(".jp-cb-price").value || 0));
+        subtotal += qty * price;
+      });
+      const service = Math.max(0, Number(drawer.querySelector("#jp-cb-service").value || 0));
+      const discType = drawer.querySelector("#jp-cb-disc-type").value;
+      const discVal = Math.max(0, Number(drawer.querySelector("#jp-cb-disc-val").value || 0));
+      const disc =
+        discType === "percentage"
+          ? Math.round(((subtotal + service) * discVal) / 100)
+          : Math.min(subtotal + service, discVal);
+      const prevDue = Math.max(0, Number(drawer.querySelector("#jp-cb-prevdue").value || 0));
+      const gTotal = Math.max(0, subtotal + service - disc) + prevDue;
+      const cashIn = Math.max(0, Number(drawer.querySelector("#jp-cb-cashin").value || 0));
+      const due = Math.max(0, gTotal - cashIn);
+
+      drawer.querySelector("#jp-cb-gtotal").textContent = `${cur}${gTotal.toLocaleString()}`;
+      drawer.querySelector("#jp-cb-paid-lbl").textContent = `${cur}${cashIn.toLocaleString()}`;
+      drawer.querySelector("#jp-cb-due-lbl").textContent = `${cur}${due.toLocaleString()}`;
+    }
+
+    function addItemRow(desc = "", qty = 1, price = 0) {
+      const row = document.createElement("div");
+      row.className = "jp-cb-item-row";
+      row.style.cssText = "display:grid;grid-template-columns:1fr 48px 76px 22px;gap:4px;align-items:center;";
+      row.innerHTML = `
+        <input type="text" class="jp-cb-desc" value="${String(desc).replace(/"/g, "&quot;")}" placeholder="Service / Website..." style="${inpStyle}" />
+        <input type="number" class="jp-cb-qty" min="1" value="${qty}" title="Qty" style="${inpStyle}" />
+        <input type="number" class="jp-cb-price" min="0" value="${price}" title="Price" style="${inpStyle}" />
+        <button type="button" class="jp-cb-rm" title="Remove" style="background:transparent;border:none;color:#f87171;cursor:pointer;font-size:13px;padding:0;">✕</button>
+      `;
+      row.querySelector(".jp-cb-qty").addEventListener("input", recalcSummary);
+      row.querySelector(".jp-cb-price").addEventListener("input", recalcSummary);
+      row.querySelector(".jp-cb-rm").addEventListener("click", () => {
+        if (itemsListEl.querySelectorAll(".jp-cb-item-row").length > 1) {
+          row.remove();
+          recalcSummary();
+        }
+      });
+      itemsListEl.appendChild(row);
+      recalcSummary();
+    }
+
+    addItemRow("E-Commerce Website Package", 1, defaultPrice);
+
+    drawer.querySelector("#jp-cb-add-item").addEventListener("click", () => addItemRow("", 1, 0));
+    ["#jp-cb-currency", "#jp-cb-service", "#jp-cb-disc-type", "#jp-cb-disc-val", "#jp-cb-prevdue", "#jp-cb-cashin"].forEach(
+      (sel) => {
+        drawer.querySelector(sel)?.addEventListener("input", recalcSummary);
+        drawer.querySelector(sel)?.addEventListener("change", recalcSummary);
+      }
+    );
+
+    drawer.querySelector("#jp-cb-submit").addEventListener("click", async () => {
+      const clientName = drawer.querySelector("#jp-cb-name").value.trim();
+      const businessName = drawer.querySelector("#jp-cb-biz").value.trim();
+      const clientPhone = drawer.querySelector("#jp-cb-phone").value.trim();
+      const clientEmail = drawer.querySelector("#jp-cb-email").value.trim();
+      const clientAddress = drawer.querySelector("#jp-cb-addr").value.trim() || "Bangladesh";
+      const currency = drawer.querySelector("#jp-cb-currency").value;
+      const serviceCharge = Number(drawer.querySelector("#jp-cb-service").value || 0);
+      const discountType = drawer.querySelector("#jp-cb-disc-type").value;
+      const discountValue = Number(drawer.querySelector("#jp-cb-disc-val").value || 0);
+      const prevDue = Number(drawer.querySelector("#jp-cb-prevdue").value || 0);
+      const cashIn = Number(drawer.querySelector("#jp-cb-cashin").value || 0);
+      const paymentMethod = drawer.querySelector("#jp-cb-method").value;
+      const renewDate = drawer.querySelector("#jp-cb-renewdate").value || "";
+      const renewFee = Number(drawer.querySelector("#jp-cb-renewfee").value || 0);
+      const adminNote = drawer.querySelector("#jp-cb-note").value.trim();
+      const autoPaste = drawer.querySelector("#jp-cb-autopaste").checked;
+
+      const items = [];
+      itemsListEl.querySelectorAll(".jp-cb-item-row").forEach((row) => {
+        const description = row.querySelector(".jp-cb-desc").value.trim();
+        const quantity = Math.max(1, Number(row.querySelector(".jp-cb-qty").value || 1));
+        const price = Math.max(0, Number(row.querySelector(".jp-cb-price").value || 0));
+        if (description) items.push({ description, quantity, price });
+      });
+
+      if (!clientName || !clientPhone || items.length === 0) {
+        showToast("Client name, WhatsApp #/@username, and at least 1 item required", true);
+        return;
+      }
+
+      const btn = drawer.querySelector("#jp-cb-submit");
+      btn.disabled = true;
+      btn.textContent = "Creating Invoice...";
+
+      const res = await chrome.runtime.sendMessage({
+        type: "CREATE_BILL_ON_WEBSITE",
+        payload: {
+          clientName,
+          businessName,
+          clientPhone,
+          clientEmail,
+          clientAddress,
+          currency,
+          items,
+          serviceCharge,
+          discountType,
+          discountValue,
+          prevDue,
+          cashIn,
+          paymentMethod,
+          renewDate: renewDate || undefined,
+          renewFee,
+          adminNote,
+        },
+      });
+
+      if (res?.ok && res.data?.ok && res.data.bill) {
+        const b = res.data.bill;
+        if (res.data.billSummary) {
+          activeBillSummary = res.data.billSummary;
+          updateBillsButton();
+        }
+        drawer.remove();
+        showToast(`✓ Invoice #${b.invoiceNo} created in Manage Bills!`);
+
+        if (autoPaste) {
+          const cur = b.currency === "USD" ? "$" : "৳";
+          const msg =
+            Number(b.currentBillDue || 0) > 0
+              ? `আসসালামু আলাইকুম ${clientName}! আপনার ইনভয়েস #${b.invoiceNo} (মোট: ${cur}${Number(b.gTotal).toLocaleString()}, পরিশোধ: ${cur}${Number(b.cashIn).toLocaleString()}, বকেয়া: ${cur}${Number(b.currentBillDue).toLocaleString()}) দেখতে নিচের লিংকে ক্লিক করুন:\n${b.shareUrl}\n\n${PAYMENT_METHODS_TEXT}\n\nপেমেন্ট করে অনুগ্রহ করে জানাবেন। ধন্যবাদ!`
+              : `আসসালামু আলাইকুম ${clientName}! আপনার ইনভয়েস #${b.invoiceNo} (মোট: ${cur}${Number(b.gTotal).toLocaleString()} — সম্পূর্ণ পরিশোধিত) দেখতে নিচের লিংকে ক্লিক করুন:\n${b.shareUrl}`;
+          insertTextIntoWhatsAppComposer(msg);
+        }
+      } else {
+        btn.disabled = false;
+        btn.textContent = "✓ Create & Save Invoice";
+        showToast(res?.data?.message || "Failed to create invoice", true);
+      }
     });
   }
 
@@ -1232,17 +1573,40 @@
   }
 
   function getActiveChatDisplayName() {
+    const ignoredPattern =
+      /^(contact info|business info|profile details|profile photo|click here for contact info|last seen|online|typing|recording|search|menu|voice call|video call|add to list|lists|labels|\d+\s+selected)$/i;
+
     const header = document.querySelector("#main header");
-    if (!header) return "";
-    const titleEl = header.querySelector('[title]:not([title=""]):not([title*="Search"]):not([title*="Menu"]):not([title*="Call"])');
-    const candidate = (titleEl?.getAttribute("title") || "").trim();
-    if (candidate && !/^(click here for contact info|last seen|online|typing)/i.test(candidate)) {
-      return candidate;
+    if (header) {
+      // 1. Prefer visible name spans inside #main header
+      const spans = header.querySelectorAll('span[dir="auto"], [data-testid="conversation-info-header-chat-title"]');
+      for (const el of spans) {
+        const txt = (el.getAttribute("title") || el.textContent || "").trim();
+        if (txt && !ignoredPattern.test(txt)) {
+          return txt;
+        }
+      }
+
+      // 2. Fallback to [title] attributes that are not UI tooltips
+      const titled = header.querySelectorAll("[title]");
+      for (const el of titled) {
+        const candidate = (el.getAttribute("title") || "").trim();
+        if (candidate && !ignoredPattern.test(candidate)) {
+          return candidate;
+        }
+      }
     }
-    const spanEl = header.querySelector('span[dir="auto"]');
-    const spanText = (spanEl?.textContent || "").trim();
-    if (spanText && !/^(click here for contact info|last seen|online|typing)/i.test(spanText)) {
-      return spanText;
+
+    // 3. Fallback to selected chat row in left sidebar
+    const selectedRow =
+      document.querySelector('#pane-side [aria-selected="true"]') ||
+      document.querySelector('#pane-side [data-active="true"]');
+    if (selectedRow) {
+      const rowTitle = selectedRow.querySelector('span[dir="auto"][title], [title]');
+      const txt = (rowTitle?.getAttribute("title") || rowTitle?.textContent || "").trim();
+      if (txt && !ignoredPattern.test(txt)) {
+        return txt;
+      }
     }
     return "";
   }
@@ -1250,7 +1614,8 @@
   /**
    * Reads the currently opened chat's phone number or @username from WhatsApp Web.
    * Checks [title] attributes first (handles truncated headers like "@..." when Contact Info sidebar is open),
-   * then header text, then the selected row in #pane-side, then #main message [data-id] (@c.us) for saved contacts.
+   * then header text, then the selected row in #pane-side, then #main message [data-id] (@c.us),
+   * and finally the right-hand Contact Info panel if open (handles @lid saved contacts).
    */
   function getActiveChatPhone() {
     const header = document.querySelector("#main header");
@@ -1291,6 +1656,28 @@
       }
     }
 
+    // 5. Fallback for @lid saved contacts when the right-hand Contact Info / Business Info drawer is open
+    const sideHeaders = document.querySelectorAll("#app header");
+    for (const h of sideHeaders) {
+      if (h.closest("#pane-side") || h.closest("#main") || h.closest("#jp-wa-sync-widget")) continue;
+      if (/contact info|business info/i.test(h.innerText || "")) {
+        const container = h.parentElement?.parentElement || h.parentElement;
+        if (container) {
+          const found = extractPhoneFromText(container.innerText || "");
+          if (found) return found;
+        }
+      }
+    }
+    const infoSections = document.querySelectorAll('#app section, #app [data-animate-drawer-right="true"], #app aside');
+    for (const sec of infoSections) {
+      if (sec.closest("#pane-side") || sec.closest("#main") || sec.closest("#jp-wa-sync-widget")) continue;
+      const text = sec.innerText || "";
+      if (/contact info|business info|about and phone number|media, links and docs/i.test(text)) {
+        const found = extractPhoneFromText(text);
+        if (found) return found;
+      }
+    }
+
     return "";
   }
 
@@ -1302,6 +1689,7 @@
     const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
     const detailsBtn = widget.querySelector("#jp-wa-details-btn");
     const alertBtn = widget.querySelector("#jp-wa-alert-btn");
+    const newBillBtn = widget.querySelector("#jp-wa-new-bill-btn");
 
     const phone = getActiveChatPhone();
     const displayName = getActiveChatDisplayName();
@@ -1311,12 +1699,16 @@
         if (lastActivePhone !== `__name__:${displayName}`) {
           lastActivePhone = `__name__:${displayName}`;
           activeLead = null;
-          infoEl.textContent = `${displayName} (No #)`;
+          activeBillSummary = null;
+          updateBillsButton();
+          infoEl.textContent = `${displayName} (Click name for #)`;
+          infoEl.title = "Saved contact: click the contact name in WhatsApp header to open Contact Info & auto-detect phone number";
           copyPhoneBtn.style.display = "none";
           selectEl.style.display = "none";
           detailsBtn.style.display = "none";
           alertBtn.style.display = "none";
           addLeadBtn.style.display = "inline-block";
+          newBillBtn.style.display = "inline-block";
           closeAllDrawers();
         }
         return;
@@ -1330,6 +1722,7 @@
         copyPhoneBtn.style.display = "none";
         selectEl.style.display = "none";
         addLeadBtn.style.display = "none";
+        newBillBtn.style.display = "none";
         detailsBtn.style.display = "none";
         alertBtn.style.display = "none";
         closeAllDrawers();
@@ -1344,6 +1737,7 @@
     closeAllDrawers();
     infoEl.textContent = `Checking ${phone}...`;
     copyPhoneBtn.style.display = "inline-block";
+    newBillBtn.style.display = "inline-block";
     selectEl.style.display = "none";
     addLeadBtn.style.display = "none";
     detailsBtn.style.display = "none";

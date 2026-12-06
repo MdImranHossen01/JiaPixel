@@ -5,18 +5,26 @@ import User from "@/models/User";
 import { getToken } from "next-auth/jwt";
 
 const formatBDPhoneForBill = (phone: string): string => {
-  const clean = phone.replace(/[^\d]/g, "");
+  const trimmed = String(phone || "").trim();
+  if (trimmed.startsWith("@")) {
+    return trimmed.replace(/\s+/g, "");
+  }
+  const clean = trimmed.replace(/[^\d]/g, "");
   if (clean.length === 11 && clean.startsWith("0")) {
     return `88${clean}`;
   }
   if (clean.length === 10 && clean.startsWith("1")) {
     return `880${clean}`;
   }
-  return clean;
+  return clean || trimmed;
 };
 
 const formatBDPhoneForUser = (phone: string): string => {
-  const clean = phone.replace(/[^\d]/g, "");
+  const trimmed = String(phone || "").trim();
+  if (trimmed.startsWith("@")) {
+    return trimmed.replace(/\s+/g, "");
+  }
+  const clean = trimmed.replace(/[^\d]/g, "");
   if (clean.length === 13 && clean.startsWith("880")) {
     return clean.slice(2);
   }
@@ -26,7 +34,7 @@ const formatBDPhoneForUser = (phone: string): string => {
   if (clean.length === 10 && clean.startsWith("1")) {
     return `0${clean}`;
   }
-  return clean;
+  return clean || trimmed;
 };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

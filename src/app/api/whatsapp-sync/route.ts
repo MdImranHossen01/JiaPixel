@@ -3,6 +3,7 @@ import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import LandingRequest from "@/models/LandingRequest";
 import Bill from "@/models/Bill";
+import User from "@/models/User";
 import { sendFacebookCapiEvent } from "@/lib/facebook-capi";
 import { findBillsForContact } from "@/lib/bill-matcher";
 import { recordLedgerEntry, resolvePaymentAccountCode } from "@/lib/ledger-utils";
@@ -243,6 +244,198 @@ export async function POST(req: NextRequest) {
   try {
     await dbConnect();
     const body = await req.json();
+
+    // ── Action: Create a New Client Invoice/Bill directly from WhatsApp Extension ──
+    if (body?.action === "create_bill") {
+      const clientName = String(body?.clientName || "").trim();
+      const businessName = String(body?.businessName || "").trim();
+      const clientEmail = String(body?.clientEmail || "").trim();
+      const rawPhone = String(body?.clientPhone || "").trim();
+      const clientAddress = String(body?.clientAddress || "").trim() || "Bangladesh";
+      const currency = body?.currency === "USD" ? "USD" : "BDT";
+      const adminNote = String(body?.adminNote || "").trim();
+      const paymentMethod = String(body?.paymentMethod || "bKash").trim();
+      const rawItems = Array.isArray(body?.items) ? body.items : [];
+
+      const items = rawItems
+        .map((it: any) => ({
+          description: String(it?.description || "").trim(),
+          quantity: Math.max(1, Number(it?.quantity || 1)),
+          price: Math.max(0, Number(it?.price || 0)),
+          link: String(it?.link || "").trim() || undefined,
+        }))
+        .filter((it: any) => it.description.length > 0);
+
+      if (!clientName || !rawPhone || items.length === 0) {
+        return NextResponse.json(
+          { ok: false, message: "Client name, WhatsApp number/@username, and at least one item are required" },
+          { status: 400, headers: corsHeaders }
+        );
+      }
+
+      const formatBillPhone = (p: string) => {
+        if (p.startsWith("@")) return p.replace(/\s+/g, "");
+        const clean = p.replace(/[^\d]/g, "");
+        if (clean.length === 11 && clean.startsWith("0")) return `88${clean}`;
+        if (clean.length === 10 && clean.startsWith("1")) return `880${clean}`;
+        return clean || p;
+      };
+      const formatUserPhone = (p: string) => {
+        if (p.startsWith("@")) return p.replace(/\s+/g, "");
+        const clean = p.replace(/[^\d]/g, "");
+        if (clean.length === 13 && clean.startsWith("880")) return clean.slice(2);
+        if (clean.length === 11 && clean.startsWith("0")) return clean;
+        if (clean.length === 10 && clean.startsWith("1")) return `0${clean}`;
+        return clean || p;
+      };
+
+      const formattedBillPhone = formatBillPhone(rawPhone);
+      const formattedUserPhone = formatUserPhone(rawPhone);
+
+      if (clientEmail) {
+        try {
+          const userExists = await User.findOne({ email: clientEmail });
+          if (!userExists) {
+            await User.create({
+              name: clientName,
+              email: clientEmail,
+              phone: formattedUserPhone,
+              role: "user",
+            });
+          } else if (userExists.phone !== formattedUserPhone) {
+            userExists.phone = formattedUserPhone;
+            await userExists.save();
+          }
+        } catch (userErr) {
+          console.error("[WhatsApp Sync] User sync error during create_bill:", userErr);
+        }
+      }
+
+      const lastBill: any = await Bill.findOne({
+        $or: [{ documentType: "bill" }, { documentType: { $exists: false } }],
+      }).sort({ createdAt: -1 });
+
+      let nextNum = 101;
+      if (lastBill && lastBill.invoiceNo) {
+        const match = String(lastBill.invoiceNo).match(/\d+/);
+        if (match) {
+          nextNum = parseInt(match[0], 10) + 1;
+        }
+      }
+      const invoiceNo = String(nextNum).padStart(7, "0");
+
+      const subtotal = items.reduce((s: number, it: any) => s + it.quantity * it.price, 0);
+      const serviceCharge = Math.max(0, Number(body?.serviceCharge || 0));
+      const discountType = body?.discountType === "percentage" ? "percentage" : "fixed";
+      const discountValue = Math.max(0, Number(body?.discountValue || 0));
+      const discount =
+        discountType === "percentage"
+          ? Math.round(((subtotal + serviceCharge) * discountValue) / 100)
+          : Math.min(subtotal + serviceCharge, discountValue);
+      const total = Math.max(0, subtotal + serviceCharge - discount);
+      const prevDue = Math.max(0, Number(body?.prevDue || 0));
+      const gTotal = total + prevDue;
+      const initialCashIn = Math.max(0, Number(body?.cashIn || 0));
+      const currentBillDue = Math.max(0, gTotal - initialCashIn);
+      const status = currentBillDue <= 0 ? "Paid" : "Due";
+
+      const initialPayments =
+        initialCashIn > 0
+          ? [
+              {
+                amount: initialCashIn,
+                date: new Date(),
+                method: paymentMethod,
+                note: "Initial Payment (WhatsApp)",
+              },
+            ]
+          : [];
+
+      const newBill = new Bill({
+        clientName,
+        clientEmail,
+        clientPhone: formattedBillPhone,
+        clientAddress,
+        businessName: businessName || undefined,
+        invoiceNo,
+        items,
+        subtotal,
+        serviceCharge,
+        discountType,
+        discountValue,
+        discount,
+        total,
+        prevDue,
+        gTotal,
+        cashIn: initialCashIn,
+        currentBillDue,
+        status,
+        currency,
+        renewDate: body?.renewDate ? new Date(body.renewDate) : undefined,
+        renewFee: Math.max(0, Number(body?.renewFee || 0)),
+        adminNote,
+        documentType: "bill",
+        vatTaxIncluded: true,
+        payments: initialPayments,
+      });
+
+      await newBill.save();
+
+      try {
+        const ref = `INV-${invoiceNo}`;
+        if (gTotal > 0) {
+          await recordLedgerEntry({
+            accountCode: "AR",
+            type: "debit",
+            amount: gTotal,
+            description: `Client Receivable for Bill #${invoiceNo} (${clientName})`,
+            reference: ref,
+          });
+        }
+        if (initialCashIn > 0) {
+          const payAccCode = await resolvePaymentAccountCode(paymentMethod);
+          await recordLedgerEntry({
+            accountCode: payAccCode,
+            type: "debit",
+            amount: initialCashIn,
+            description: `Payment Received for Bill #${invoiceNo}`,
+            reference: ref,
+          });
+          await recordLedgerEntry({
+            accountCode: "AR",
+            type: "credit",
+            amount: initialCashIn,
+            description: `Payment credit for Bill #${invoiceNo}`,
+            reference: ref,
+          });
+        }
+      } catch (ledgerErr) {
+        console.error("[WhatsApp Sync] Failed to log new bill in ledger:", ledgerErr);
+      }
+
+      const billSummary = await findBillsForContact({
+        phone: formattedBillPhone,
+        email: clientEmail || undefined,
+      });
+
+      return NextResponse.json(
+        {
+          ok: true,
+          bill: {
+            _id: newBill._id,
+            invoiceNo: newBill.invoiceNo,
+            gTotal: newBill.gTotal,
+            cashIn: newBill.cashIn,
+            currentBillDue: newBill.currentBillDue,
+            status: newBill.status,
+            currency: newBill.currency,
+            shareUrl: `https://www.jiapixel.com/bills/${newBill.invoiceNo}`,
+          },
+          billSummary,
+        },
+        { status: 201, headers: corsHeaders }
+      );
+    }
 
     // ── Action: Record / Adjust Payment on a Client Bill directly from WhatsApp Extension ──
     if (body?.action === "record_bill_payment") {

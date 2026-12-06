@@ -786,17 +786,18 @@ export default function ProposalClient({ slug }: ProposalClientProps) {
 
                                         {paymentMethod === "Bank Transfer" ? (
                                             <div className="bg-background p-3 rounded-lg border text-xs space-y-1">
-                                                <p><strong>Bank:</strong> Islami Bank Bangladesh PLC | <strong>Name:</strong> MD. IMRAN HOSSEN</p>
+                                                <p><strong>Bank:</strong> Islami Bank Bangladesh PLC | <strong>Name:</strong> MD IMRAN HOSSEN</p>
                                                 <div className="flex items-center justify-between">
-                                                    <span><strong>A/C:</strong> <span className="font-mono font-bold">20501190206121413</span></span>
-                                                    <button type="button" onClick={() => copyText("20501190206121413")} className="text-primary font-bold flex items-center gap-1">
+                                                    <span><strong>A/C:</strong> <span className="font-mono font-bold">20503050203083010</span></span>
+                                                    <button type="button" onClick={() => copyText("20503050203083010")} className="text-primary font-bold flex items-center gap-1">
                                                         <Copy className="w-3 h-3" /> Copy
                                                     </button>
                                                 </div>
+                                                <p className="text-muted-foreground"><strong>Branch:</strong> Matlab, Chandpur | <strong>Routing:</strong> <span className="font-mono">125131188</span></p>
                                             </div>
                                         ) : paymentMethod === "Scan QR" ? (
                                             <div className="flex items-center gap-4 bg-background p-3 rounded-lg border">
-                                                <Image src="/PaymentQr.jpg" alt="Payment QR" width={88} height={88} className="rounded border" />
+                                                <Image src="/qr.webp" alt="Payment QR" width={88} height={88} className="rounded border" />
                                                 <p className="text-xs text-muted-foreground">Scan the QR code using your banking/MFS app and enter the paid amount below.</p>
                                             </div>
                                         ) : (

@@ -33,7 +33,7 @@ const DEFAULT_CONFIG = {
     },
     {
       label: "Payment",
-      text: "অর্ডার কনফার্ম করতে অনুগ্রহ করে নিচের নম্বরে Send Money করে লাস্ট ৪ ডিজিট জানাবেন:\nbKash / Nagad (Personal): 01XXXXXXXXX"
+      text: "অর্ডার কনফার্ম / পেমেন্ট করতে নিচের মাধ্যমে টাকা পাঠিয়ে স্ক্রিনশট বা লাস্ট ৪ ডিজিট জানাবেন:\n\nbKash (Personal): 01919011101\n\nBank: Islami Bank Bangladesh PLC\nTitle: MD IMRAN HOSSEN\nAccount: 20503050203083010\nBranch: Matlab, Chandpur\nRouting No: 125131188"
     },
     {
       label: "Info Needed",
@@ -64,6 +64,12 @@ async function getConfig() {
   if (merged.labelToStatus.lead === "requested") {
     merged.labelToStatus.lead = "lead";
   }
+  // Migrate older placeholder Payment quick reply (01XXXXXXXXX) to real bKash + Bank details
+  merged.quickReplies = merged.quickReplies.map((qr) =>
+    qr && qr.label === "Payment" && String(qr.text || "").includes("01XXXXXXXXX")
+      ? DEFAULT_CONFIG.quickReplies.find((d) => d.label === "Payment") || qr
+      : qr
+  );
   return merged;
 }
 
@@ -181,6 +187,28 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             phone: message.phone,
             status: message.status || "requested",
             leadName: result.data?.lead?.name || message.name || "",
+          });
+        }
+
+        sendResponse(result);
+        return;
+      }
+
+      if (message.type === "CREATE_BILL_ON_WEBSITE") {
+        const result = await callApi("/api/whatsapp-sync", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "create_bill",
+            ...(message.payload || {}),
+          }),
+        });
+
+        if (result.ok && result.data?.ok) {
+          await appendLog({
+            direction: "WA → New Bill",
+            phone: message.payload?.clientPhone || "",
+            status: `INV #${result.data?.bill?.invoiceNo || ""} (৳${result.data?.bill?.gTotal || 0})`,
+            leadName: message.payload?.clientName || "",
           });
         }
 

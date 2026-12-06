@@ -419,7 +419,17 @@ export default function ManageBillsClient() {
   const currencySymbol = currency === "USD" ? "$" : "৳";
 
   const getCurrencySymbol = (curr?: string) => curr === "USD" ? "$" : "৳";
-  const cleanWhatsApp = (num?: string) => num ? num.replace(/[^\d]/g, "") : "";
+  const cleanWhatsApp = (num?: string) => {
+    const trimmed = String(num || "").trim();
+    if (!trimmed) return "";
+    if (trimmed.startsWith("@")) {
+      return encodeURIComponent(trimmed.slice(1));
+    }
+    const digits = trimmed.replace(/[^\d]/g, "");
+    if (digits.length === 11 && digits.startsWith("0")) return `88${digits}`;
+    if (digits.length === 10 && digits.startsWith("1")) return `880${digits}`;
+    return digits;
+  };
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -1446,7 +1456,7 @@ export default function ManageBillsClient() {
                   <Phone className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="clientPhone"
-                    placeholder="Enter WhatsApp number (e.g. 8801919011101)"
+                    placeholder="Enter WhatsApp number or @username (e.g. 8801919011101 or @user)"
                     value={clientPhone}
                     onChange={(e) => handlePhoneChange(e.target.value)}
                     onBlur={() => setTimeout(() => setShowSuggestionsFor(null), 250)}

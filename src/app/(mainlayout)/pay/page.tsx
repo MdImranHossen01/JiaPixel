@@ -228,7 +228,7 @@ Please verify my payment. Thank you!`;
                                 <p className="text-muted-foreground">Scan the QR code below using your mobile banking app to complete the payment.</p>
                                 <div className="relative aspect-square w-full max-w-[250px] mx-auto bg-white p-2 rounded-xl shadow-inner border border-border">
                                     <Image
-                                        src="/PaymentQr.jpg"
+                                        src="/qr.webp"
                                         alt="Payment QR Code"
                                         fill
                                         className="object-contain"
@@ -251,16 +251,16 @@ Please verify my payment. Thank you!`;
                                     </div>
                                     <div>
                                         <span className="text-xs text-muted-foreground uppercase font-black tracking-wider block">Account Title</span>
-                                        <span className="font-bold text-foreground">MD. IMRAN HOSSEN</span>
+                                        <span className="font-bold text-foreground">MD IMRAN HOSSEN</span>
                                     </div>
                                     <div className="flex items-center justify-between">
                                         <div>
                                             <span className="text-xs text-muted-foreground uppercase font-black tracking-wider block">Account Number</span>
-                                            <span className="font-mono font-bold text-lg text-foreground tracking-wider">20501190206121413</span>
+                                            <span className="font-mono font-bold text-lg text-foreground tracking-wider">20503050203083010</span>
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => handleCopyAccount("20501190206121413")}
+                                            onClick={() => handleCopyAccount("20503050203083010")}
                                             className="text-xs text-primary font-bold hover:underline px-2.5 py-1 border border-primary/20 bg-primary/5 hover:bg-primary/10 rounded-md transition-all cursor-pointer"
                                         >
                                             Copy
@@ -268,16 +268,16 @@ Please verify my payment. Thank you!`;
                                     </div>
                                     <div>
                                         <span className="text-xs text-muted-foreground uppercase font-black tracking-wider block">Branch</span>
-                                        <span className="font-semibold text-foreground">Narsingdi Br., Narsingdi.</span>
+                                        <span className="font-semibold text-foreground">Matlab, Chandpur</span>
                                     </div>
                                     <div className="flex items-center justify-between">
                                         <div>
                                             <span className="text-xs text-muted-foreground uppercase font-black tracking-wider block">Routing Number</span>
-                                            <span className="font-mono font-bold text-foreground">125680855</span>
+                                            <span className="font-mono font-bold text-foreground">125131188</span>
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => handleCopyAccount("125680855")}
+                                            onClick={() => handleCopyAccount("125131188")}
                                             className="text-xs text-primary font-bold hover:underline px-2.5 py-1 border border-primary/20 bg-primary/5 hover:bg-primary/10 rounded-md transition-all cursor-pointer"
                                         >
                                             Copy
