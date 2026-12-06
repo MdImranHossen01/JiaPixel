@@ -188,6 +188,32 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "RECORD_BILL_PAYMENT") {
+        const result = await callApi("/api/whatsapp-sync", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "record_bill_payment",
+            billId: message.billId,
+            amount: Number(message.amount || 0),
+            method: message.method || "bKash",
+            note: message.note || "",
+            phone: message.phone || "",
+          }),
+        });
+
+        if (result.ok && result.data?.ok) {
+          await appendLog({
+            direction: "WA → Bill Pay",
+            phone: message.phone || "",
+            status: `Paid ৳${message.amount} (#${result.data?.bill?.invoiceNo || ""})`,
+            leadName: result.data?.bill?.invoiceNo || "",
+          });
+        }
+
+        sendResponse(result);
+        return;
+      }
+
       if (message.type === "GENERATE_AI_REPLY") {
         const config = await getConfig();
         const result = await callApi("/api/whatsapp-sync/ai-reply", {

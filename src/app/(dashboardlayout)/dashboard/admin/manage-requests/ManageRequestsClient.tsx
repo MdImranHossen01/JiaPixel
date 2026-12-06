@@ -63,6 +63,7 @@ import {
   Plus,
   Calendar,
   ChevronDown,
+  FileText,
   Wallet,
   X,
   Edit,
@@ -98,6 +99,23 @@ interface LandingRequest {
   renewDate?: string;
   purchaseEventSent?: boolean;
   purchaseEventSentAt?: string;
+  billSummary?: {
+    count: number;
+    totalBilled: number;
+    totalPaid: number;
+    totalDue: number;
+    latestInvoiceNo?: string;
+    bills: Array<{
+      _id: string;
+      invoiceNo: string;
+      gTotal: number;
+      cashIn: number;
+      currentBillDue: number;
+      status: string;
+      currency: string;
+      shareUrl: string;
+    }>;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -1130,6 +1148,50 @@ const ManageRequestsClient = () => {
                             </span>
                           </div>
                         </div>
+                        {request.billSummary && request.billSummary.count > 0 && (
+                          <div className="mt-1.5 p-1.5 rounded-md bg-muted/60 border border-border text-[11px] space-y-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <a
+                                href={`/bills/${encodeURIComponent(request.billSummary.latestInvoiceNo || "")}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-primary hover:underline inline-flex items-center gap-1"
+                                title="Open latest invoice"
+                              >
+                                <FileText className="w-3 h-3 shrink-0" />
+                                <span>
+                                  {request.billSummary.count} {request.billSummary.count === 1 ? "Invoice" : "Invoices"}
+                                </span>
+                              </a>
+                              {request.billSummary.bills?.[0]?.shareUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copyToClipboard(request.billSummary!.bills[0].shareUrl, "Invoice link")
+                                  }
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-muted-foreground hover:text-primary cursor-pointer"
+                                  title="Copy latest invoice share link"
+                                >
+                                  <Copy className="w-3 h-3" /> Link
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-semibold">
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                Paid: ৳{request.billSummary.totalPaid.toLocaleString()}
+                              </span>
+                              {request.billSummary.totalDue > 0 ? (
+                                <span className="text-destructive font-bold">
+                                  Due: ৳{request.billSummary.totalDue.toLocaleString()}
+                                </span>
+                              ) : (
+                                <span className="text-emerald-600 dark:text-emerald-400">
+                                  ✓ Full Paid
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
                         {( (request.payment !== undefined && request.payment !== null) || (request.renewFee !== undefined && request.renewFee !== null) || request.renewDate ) && (
                           <div className="mt-2 pt-1 border-t border-dashed border-border text-[11px] space-y-0.5">
                             {request.payment !== undefined && request.payment !== null && (

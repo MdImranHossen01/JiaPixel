@@ -46,6 +46,7 @@
   let config = null;
   let lastActivePhone = "";
   let activeLead = null;
+  let activeBillSummary = null;
   // phoneTail10 -> last known WhatsApp label status (to detect real changes & avoid spam)
   const observedChatStatus = new Map();
   let hasCompletedInitialBaselineScan = false;
@@ -272,6 +273,17 @@
     }
   }
 
+  function formatCopyableContact(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    if (trimmed.startsWith("@")) return trimmed;
+    const digits = trimmed.replace(/[^0-9]/g, "");
+    if (digits.length === 13 && digits.startsWith("880")) {
+      return `0${digits.slice(3)}`;
+    }
+    return digits || trimmed;
+  }
+
   function insertTextIntoWhatsAppComposer(text) {
     const composer =
       document.querySelector('#main footer [contenteditable="true"][role="textbox"]') ||
@@ -385,18 +397,22 @@
       fontFamily: "system-ui, -apple-system, sans-serif",
       fontSize: "12px",
       boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
-      maxWidth: "660px",
+      width: "fit-content",
+      maxWidth: "min(560px, calc(100vw - 380px))",
     });
 
     widget.innerHTML = `
-      <span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:#25d366;white-space:nowrap;">
+      <span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:#25d366;white-space:nowrap;flex:0 0 auto;">
         <span style="width:8px;height:8px;border-radius:50%;background:#25d366;display:inline-block;"></span>
         JIA Sync
       </span>
-      <span id="jp-wa-lead-info" style="color:#aebac1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;">
+      <span id="jp-wa-lead-info" style="color:#aebac1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;flex:0 1 auto;">
         Select a chat
       </span>
-      <select id="jp-wa-status-select" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 7px;font-size:11px;font-weight:600;cursor:pointer;outline:none;">
+      <button id="jp-wa-copy-phone-btn" type="button" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:7px;padding:3px 7px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;flex:0 0 auto;" title="Copy phone / username">
+        📋 Copy
+      </button>
+      <select id="jp-wa-status-select" style="display:none;width:auto !important;max-width:145px;flex:0 0 auto;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 7px;font-size:11px;font-weight:600;cursor:pointer;outline:none;">
         ${ALLOWED_STATUSES.map((s) => `<option value="${s.value}">${s.label}</option>`).join("")}
       </select>
       <button id="jp-wa-alert-btn" style="display:none;background:#dc2626;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="Click to paste reminder message">
@@ -404,6 +420,9 @@
       </button>
       <button id="jp-wa-details-btn" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
         Details/Note
+      </button>
+      <button id="jp-wa-bills-btn" style="display:none;background:#0f766e;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="View client invoices & record payments">
+        🧾 Bills (0)
       </button>
       <button id="jp-wa-add-lead-btn" style="display:none;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
         + Add to JIA
@@ -456,6 +475,23 @@
       }
     });
 
+    const copyPhoneBtn = widget.querySelector("#jp-wa-copy-phone-btn");
+    copyPhoneBtn.addEventListener("click", async () => {
+      const toCopy = formatCopyableContact(lastActivePhone || activeLead?.phone || "");
+      if (!toCopy) return;
+      try {
+        await navigator.clipboard.writeText(toCopy);
+        const orig = copyPhoneBtn.textContent;
+        copyPhoneBtn.textContent = "✓ Copied";
+        showToast(`✓ Copied: ${toCopy}`);
+        setTimeout(() => {
+          copyPhoneBtn.textContent = orig;
+        }, 1500);
+      } catch {
+        showToast("Failed to copy", true);
+      }
+    });
+
     const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
     addLeadBtn.addEventListener("click", () => {
       toggleAddLeadDrawer();
@@ -464,6 +500,11 @@
     const detailsBtn = widget.querySelector("#jp-wa-details-btn");
     detailsBtn.addEventListener("click", () => {
       toggleLeadDetailsDrawer();
+    });
+
+    const billsBtn = widget.querySelector("#jp-wa-bills-btn");
+    billsBtn.addEventListener("click", () => {
+      toggleBillsDrawer();
     });
 
     const alertBtn = widget.querySelector("#jp-wa-alert-btn");
@@ -510,13 +551,218 @@
   }
 
   function closeAllDrawers(exceptId = "") {
-    ["jp-wa-add-lead-drawer", "jp-wa-details-drawer", "jp-wa-replies-drawer", "jp-wa-updates-drawer"].forEach(
+    ["jp-wa-add-lead-drawer", "jp-wa-details-drawer", "jp-wa-bills-drawer", "jp-wa-replies-drawer", "jp-wa-updates-drawer"].forEach(
       (id) => {
         if (id !== exceptId) {
           document.getElementById(id)?.remove();
         }
       }
     );
+  }
+
+  function updateBillsButton() {
+    const widget = ensureFloatingWidget();
+    const billsBtn = widget.querySelector("#jp-wa-bills-btn");
+    if (!billsBtn) return;
+
+    if (activeBillSummary && activeBillSummary.count > 0) {
+      billsBtn.style.display = "inline-block";
+      if (activeBillSummary.totalDue > 0) {
+        billsBtn.style.background = "#b45309";
+        billsBtn.textContent = `🧾 ${activeBillSummary.count} • Due ৳${activeBillSummary.totalDue.toLocaleString()}`;
+      } else {
+        billsBtn.style.background = "#047857";
+        billsBtn.textContent = `🧾 ${activeBillSummary.count} • Paid ✓`;
+      }
+    } else {
+      billsBtn.style.display = "none";
+    }
+  }
+
+  function toggleBillsDrawer() {
+    const existing = document.getElementById("jp-wa-bills-drawer");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    if (!activeBillSummary || activeBillSummary.count === 0) return;
+    closeAllDrawers("jp-wa-bills-drawer");
+
+    const drawer = document.createElement("div");
+    drawer.id = "jp-wa-bills-drawer";
+    Object.assign(drawer.style, {
+      position: "fixed",
+      top: "112px",
+      right: "18px",
+      zIndex: "99999",
+      width: "355px",
+      maxHeight: "430px",
+      overflowY: "auto",
+      background: "#111b21",
+      color: "#e9edef",
+      border: "1px solid #2a3942",
+      borderRadius: "12px",
+      padding: "12px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      fontSize: "12px",
+      boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+    });
+
+    const billsHtml = (activeBillSummary.bills || [])
+      .map((bill) => {
+        const cur = bill.currency === "USD" ? "$" : "৳";
+        const dateStr = bill.date ? new Date(bill.date).toLocaleDateString("en-GB") : "";
+        const isDue = bill.currentBillDue > 0;
+        return `
+          <div style="background:#202c33;border:1px solid #334155;border-radius:8px;padding:9px;margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <a href="${bill.shareUrl}" target="_blank" rel="noopener noreferrer" style="font-weight:700;color:#38bdf8;text-decoration:none;font-size:12px;">
+                #${bill.invoiceNo}
+              </a>
+              <span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;background:${isDue ? "#991b1b" : "#065f46"};color:${isDue ? "#fecaca" : "#a7f3d0"};">
+                ${bill.status}
+              </span>
+            </div>
+            <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${bill.clientName || ""} • ${dateStr}</div>
+            <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px;background:#0f172a;padding:5px 7px;border-radius:6px;">
+              <span>Total: <strong>${cur}${bill.gTotal.toLocaleString()}</strong></span>
+              <span style="color:#4ade80;">Paid: <strong>${cur}${bill.cashIn.toLocaleString()}</strong></span>
+              <span style="color:${isDue ? "#f87171" : "#4ade80"};">Due: <strong>${cur}${bill.currentBillDue.toLocaleString()}</strong></span>
+            </div>
+            <div style="display:flex;gap:5px;margin-top:7px;">
+              <button type="button" class="jp-bill-copy-link" data-url="${bill.shareUrl}" data-inv="${bill.invoiceNo}" style="flex:1;background:#334155;color:#f8fafc;border:none;border-radius:6px;padding:5px;font-size:10px;font-weight:700;cursor:pointer;">
+                📋 Copy Link
+              </button>
+              <button type="button" class="jp-bill-send-link" data-url="${bill.shareUrl}" data-inv="${bill.invoiceNo}" data-total="${bill.gTotal}" data-paid="${bill.cashIn}" data-due="${bill.currentBillDue}" data-cur="${cur}" style="flex:1;background:#0284c7;color:#fff;border:none;border-radius:6px;padding:5px;font-size:10px;font-weight:700;cursor:pointer;">
+                📤 Send Link
+              </button>
+              ${
+                isDue
+                  ? `<button type="button" class="jp-bill-pay-toggle" data-id="${bill._id}" style="flex:1;background:#16a34a;color:#fff;border:none;border-radius:6px;padding:5px;font-size:10px;font-weight:700;cursor:pointer;">
+                      💵 Adjust Pay
+                    </button>`
+                  : ""
+              }
+            </div>
+            ${
+              isDue
+                ? `<div id="jp-bill-pay-form-${bill._id}" style="display:none;margin-top:7px;padding-top:7px;border-top:1px solid #334155;flex-direction:column;gap:5px;">
+                    <div style="display:flex;gap:5px;">
+                      <input type="number" class="jp-pay-amt" value="${bill.currentBillDue}" placeholder="Amount" style="flex:1;padding:5px 7px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:11px;" />
+                      <select class="jp-pay-method" style="width:95px;padding:5px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:11px;">
+                        <option value="bKash">bKash</option>
+                        <option value="Nagad">Nagad</option>
+                        <option value="Bank">Bank</option>
+                        <option value="Cash">Cash</option>
+                      </select>
+                    </div>
+                    <input type="text" class="jp-pay-note" placeholder="Note (e.g. TrxID / partial payment)" style="width:100%;padding:5px 7px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:11px;" />
+                    <button type="button" class="jp-bill-pay-submit" data-id="${bill._id}" data-inv="${bill.invoiceNo}" style="background:#25d366;color:#052e16;border:none;border-radius:6px;padding:6px;font-size:11px;font-weight:700;cursor:pointer;">
+                      Save Payment
+                    </button>
+                  </div>`
+                : ""
+            }
+          </div>
+        `;
+      })
+      .join("");
+
+    drawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
+        <strong style="color:#25d366;">🧾 Client Invoices (${activeBillSummary.count})</strong>
+        <button id="jp-close-bills" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;">✕</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;background:#0f172a;border-radius:8px;padding:7px 9px;margin-bottom:9px;font-size:11px;">
+        <span>Billed: <strong>৳${activeBillSummary.totalBilled.toLocaleString()}</strong></span>
+        <span style="color:#4ade80;">Paid: <strong>৳${activeBillSummary.totalPaid.toLocaleString()}</strong></span>
+        <span style="color:${activeBillSummary.totalDue > 0 ? "#f87171" : "#4ade80"};">Due: <strong>৳${activeBillSummary.totalDue.toLocaleString()}</strong></span>
+      </div>
+      ${billsHtml}
+    `;
+
+    document.body.appendChild(drawer);
+    drawer.querySelector("#jp-close-bills")?.addEventListener("click", () => drawer.remove());
+
+    drawer.querySelectorAll(".jp-bill-copy-link").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const url = btn.getAttribute("data-url") || "";
+        if (!url) return;
+        await navigator.clipboard.writeText(url).catch(() => {});
+        showToast(`✓ Copied invoice link (#${btn.getAttribute("data-inv")})`);
+      });
+    });
+
+    drawer.querySelectorAll(".jp-bill-send-link").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const url = btn.getAttribute("data-url") || "";
+        const inv = btn.getAttribute("data-inv") || "";
+        const total = Number(btn.getAttribute("data-total") || 0);
+        const paid = Number(btn.getAttribute("data-paid") || 0);
+        const due = Number(btn.getAttribute("data-due") || 0);
+        const cur = btn.getAttribute("data-cur") || "৳";
+
+        const msg =
+          due > 0
+            ? `আসসালামু আলাইকুম! আপনার ইনভয়েস #${inv} (মোট: ${cur}${total.toLocaleString()}, পরিশোধ: ${cur}${paid.toLocaleString()}, বকেয়া: ${cur}${due.toLocaleString()}) দেখতে নিচের লিংকে ক্লিক করুন:\n${url}`
+            : `আসসালামু আলাইকুম! আপনার ইনভয়েস #${inv} (মোট: ${cur}${total.toLocaleString()} — সম্পূর্ণ পরিশোধিত) দেখতে নিচের লিংকে ক্লিক করুন:\n${url}`;
+
+        insertTextIntoWhatsAppComposer(msg);
+        drawer.remove();
+        showToast(`✓ Invoice #${inv} message pasted into chat!`);
+      });
+    });
+
+    drawer.querySelectorAll(".jp-bill-pay-toggle").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const formEl = drawer.querySelector(`#jp-bill-pay-form-${id}`);
+        if (formEl) {
+          formEl.style.display = formEl.style.display === "flex" ? "none" : "flex";
+        }
+      });
+    });
+
+    drawer.querySelectorAll(".jp-bill-pay-submit").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const billId = btn.getAttribute("data-id");
+        const inv = btn.getAttribute("data-inv");
+        const formEl = drawer.querySelector(`#jp-bill-pay-form-${billId}`);
+        const amount = Number(formEl?.querySelector(".jp-pay-amt")?.value || 0);
+        const method = formEl?.querySelector(".jp-pay-method")?.value || "bKash";
+        const note = formEl?.querySelector(".jp-pay-note")?.value || "";
+
+        if (amount <= 0) {
+          showToast("Enter a valid payment amount", true);
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+        const res = await chrome.runtime.sendMessage({
+          type: "RECORD_BILL_PAYMENT",
+          billId,
+          amount,
+          method,
+          note,
+          phone: lastActivePhone,
+        });
+
+        if (res?.ok && res.data?.ok) {
+          if (res.data.billSummary) {
+            activeBillSummary = res.data.billSummary;
+            updateBillsButton();
+          }
+          drawer.remove();
+          showToast(`✓ Payment ৳${amount} recorded for #${inv}!`);
+          toggleBillsDrawer();
+        } else {
+          btn.disabled = false;
+          btn.textContent = "Save Payment";
+          showToast(res?.data?.message || "Failed to record payment", true);
+        }
+      });
+    });
   }
 
   function toggleQuickRepliesDrawer() {
@@ -704,8 +950,9 @@
       return;
     }
 
-    if (!lastActivePhone) return;
-    const tail = normalizePhoneTail(lastActivePhone);
+    if (!lastActivePhone && !getActiveChatDisplayName()) return;
+    const cleanDrawerPhone = lastActivePhone.startsWith("__name__:") ? "" : lastActivePhone;
+    const tail = normalizePhoneTail(cleanDrawerPhone);
     const detectedStatus = observedChatStatus.get(tail) || "requested";
 
     drawer = document.createElement("div");
@@ -726,6 +973,9 @@
       boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
     });
 
+    const chatDisplayName = getActiveChatDisplayName();
+    const defaultName = chatDisplayName || cleanDrawerPhone || "";
+
     drawer.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
         <strong style="color:#25d366;">+ Add Lead to JIA Pixel</strong>
@@ -734,11 +984,11 @@
       <div style="display:flex;flex-direction:column;gap:7px;">
         <div>
           <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Phone</div>
-          <input id="jp-add-phone" type="text" value="${lastActivePhone}" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          <input id="jp-add-phone" type="text" value="${cleanDrawerPhone}" placeholder="01XXXXXXXXX or @username" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
         </div>
         <div>
           <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Customer Name</div>
-          <input id="jp-add-name" type="text" value="${lastActivePhone}" placeholder="e.g. Mamun / Taqwa Shop" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          <input id="jp-add-name" type="text" value="${defaultName}" placeholder="e.g. Mamun / Taqwa Shop" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
         </div>
         <div>
           <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Email (Optional)</div>
@@ -981,10 +1231,26 @@
     });
   }
 
+  function getActiveChatDisplayName() {
+    const header = document.querySelector("#main header");
+    if (!header) return "";
+    const titleEl = header.querySelector('[title]:not([title=""]):not([title*="Search"]):not([title*="Menu"]):not([title*="Call"])');
+    const candidate = (titleEl?.getAttribute("title") || "").trim();
+    if (candidate && !/^(click here for contact info|last seen|online|typing)/i.test(candidate)) {
+      return candidate;
+    }
+    const spanEl = header.querySelector('span[dir="auto"]');
+    const spanText = (spanEl?.textContent || "").trim();
+    if (spanText && !/^(click here for contact info|last seen|online|typing)/i.test(spanText)) {
+      return spanText;
+    }
+    return "";
+  }
+
   /**
    * Reads the currently opened chat's phone number or @username from WhatsApp Web.
    * Checks [title] attributes first (handles truncated headers like "@..." when Contact Info sidebar is open),
-   * then header text, then the selected row in #pane-side.
+   * then header text, then the selected row in #pane-side, then #main message [data-id] (@c.us) for saved contacts.
    */
   function getActiveChatPhone() {
     const header = document.querySelector("#main header");
@@ -1015,23 +1281,53 @@
       if (fromRow) return fromRow;
     }
 
+    // 4. Fallback for saved contacts (e.g. "Md. Rezaul Islam"): extract real phone from message data-id="..._8801XXXXXXXXX@c.us_..."
+    const msgWithJid = document.querySelector('#main [data-id*="@c.us"]');
+    if (msgWithJid) {
+      const dataId = msgWithJid.getAttribute("data-id") || "";
+      const jidMatch = dataId.match(/(?:true|false)_(\d{10,15})@c\.us_/);
+      if (jidMatch) {
+        return `+${jidMatch[1]}`;
+      }
+    }
+
     return "";
   }
 
   async function refreshActiveChatLead() {
     const widget = ensureFloatingWidget();
     const infoEl = widget.querySelector("#jp-wa-lead-info");
+    const copyPhoneBtn = widget.querySelector("#jp-wa-copy-phone-btn");
     const selectEl = widget.querySelector("#jp-wa-status-select");
     const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
     const detailsBtn = widget.querySelector("#jp-wa-details-btn");
     const alertBtn = widget.querySelector("#jp-wa-alert-btn");
 
     const phone = getActiveChatPhone();
+    const displayName = getActiveChatDisplayName();
     if (!phone) {
+      if (displayName) {
+        // Saved contact without visible phone number (e.g. @lid): still allow "+ Add to JIA"
+        if (lastActivePhone !== `__name__:${displayName}`) {
+          lastActivePhone = `__name__:${displayName}`;
+          activeLead = null;
+          infoEl.textContent = `${displayName} (No #)`;
+          copyPhoneBtn.style.display = "none";
+          selectEl.style.display = "none";
+          detailsBtn.style.display = "none";
+          alertBtn.style.display = "none";
+          addLeadBtn.style.display = "inline-block";
+          closeAllDrawers();
+        }
+        return;
+      }
       if (lastActivePhone !== "") {
         lastActivePhone = "";
         activeLead = null;
+        activeBillSummary = null;
+        updateBillsButton();
         infoEl.textContent = "Select a chat";
+        copyPhoneBtn.style.display = "none";
         selectEl.style.display = "none";
         addLeadBtn.style.display = "none";
         detailsBtn.style.display = "none";
@@ -1043,8 +1339,11 @@
 
     if (phone === lastActivePhone) return;
     lastActivePhone = phone;
+    activeBillSummary = null;
+    updateBillsButton();
     closeAllDrawers();
     infoEl.textContent = `Checking ${phone}...`;
+    copyPhoneBtn.style.display = "inline-block";
     selectEl.style.display = "none";
     addLeadBtn.style.display = "none";
     detailsBtn.style.display = "none";
@@ -1054,6 +1353,11 @@
       type: "FETCH_LEAD_BY_PHONE",
       phone,
     });
+
+    if (res?.ok && res.data?.billSummary) {
+      activeBillSummary = res.data.billSummary;
+      updateBillsButton();
+    }
 
     if (res?.ok && res.data?.matched && res.data.lead) {
       activeLead = res.data.lead;

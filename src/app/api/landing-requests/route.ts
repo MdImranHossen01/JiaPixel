@@ -5,6 +5,7 @@ import { getToken } from "next-auth/jwt";
 import { sendTelegramNotification } from "@/lib/telegram";
 import { sendWebPushNotification } from "@/lib/webpush";
 import { sendFacebookCapiEvent, sanitizeFbc, buildValidFbcFromUrl } from "@/lib/facebook-capi";
+import { attachBillSummariesToLeads } from "@/lib/bill-matcher";
 
 // GET for admin dashboard
 export async function GET(req: NextRequest) {
@@ -188,11 +189,14 @@ export async function GET(req: NextRequest) {
     const effectivePage = Math.min(Math.max(1, page), totalPages);
     const effectiveSkip = (effectivePage - 1) * limit;
 
-    const requests = await LandingRequest.find(query)
+    const rawRequests = await LandingRequest.find(query)
       .sort({ createdAt: -1 })
       .skip(effectiveSkip)
       .limit(limit)
       .lean();
+
+    const origin = req.nextUrl.origin || "https://www.jiapixel.com";
+    const requests = await attachBillSummariesToLeads(rawRequests, origin);
 
     return NextResponse.json({
       requests,

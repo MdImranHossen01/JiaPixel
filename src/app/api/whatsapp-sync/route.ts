@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import LandingRequest from "@/models/LandingRequest";
+import Bill from "@/models/Bill";
 import { sendFacebookCapiEvent } from "@/lib/facebook-capi";
+import { findBillsForContact } from "@/lib/bill-matcher";
+import { recordLedgerEntry, resolvePaymentAccountCode } from "@/lib/ledger-utils";
 
 const ALLOWED_STATUSES = [
   "requested",
@@ -159,20 +162,30 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      const lead = await LandingRequest.findOne(lookupQuery)
+      const lead: any = await LandingRequest.findOne(lookupQuery)
         .sort({ updatedAt: -1 })
         .select("_id name email phone status source price payment paymentNumber renewFee renewDate quickNote purchaseEventSent lastContacted updatedAt createdAt")
         .lean();
 
+      const origin = req.nextUrl.origin || "https://www.jiapixel.com";
+      const billSummary = await findBillsForContact(
+        {
+          phone: lead?.phone ? `${phone}, ${lead.phone}` : phone,
+          paymentNumber: lead?.paymentNumber,
+          email: lead?.email,
+        },
+        origin
+      );
+
       if (!lead) {
         return NextResponse.json(
-          { ok: true, matched: false, lead: null },
+          { ok: true, matched: false, lead: null, billSummary },
           { headers: corsHeaders }
         );
       }
 
       return NextResponse.json(
-        { ok: true, matched: true, lead },
+        { ok: true, matched: true, lead, billSummary },
         { headers: corsHeaders }
       );
     }
@@ -230,6 +243,111 @@ export async function POST(req: NextRequest) {
   try {
     await dbConnect();
     const body = await req.json();
+
+    // ── Action: Record / Adjust Payment on a Client Bill directly from WhatsApp Extension ──
+    if (body?.action === "record_bill_payment") {
+      const billId = String(body?.billId || "").trim();
+      const amount = Number(body?.amount || 0);
+      const method = String(body?.method || "bKash").trim();
+      const note = String(body?.note || "").trim();
+
+      if (!billId || amount <= 0) {
+        return NextResponse.json(
+          { ok: false, message: "billId and positive payment amount are required" },
+          { status: 400, headers: corsHeaders }
+        );
+      }
+
+      const bill: any = await Bill.findById(billId);
+      if (!bill) {
+        return NextResponse.json(
+          { ok: false, message: "Invoice/Bill not found" },
+          { status: 404, headers: corsHeaders }
+        );
+      }
+
+      if (!Array.isArray(bill.payments)) {
+        bill.payments = [];
+      }
+
+      // Preserve legacy cashIn if payments array was empty
+      if (bill.payments.length === 0 && Number(bill.cashIn || 0) > 0) {
+        bill.payments.push({
+          amount: Number(bill.cashIn),
+          date: bill.date || bill.createdAt || new Date(),
+          method: "Cash",
+          note: "Initial Payment",
+        });
+      }
+
+      const now = new Date();
+      bill.payments.push({
+        amount,
+        date: now,
+        method,
+        note: note || `Payment received via WhatsApp (${bill.invoiceNo})`,
+      });
+
+      const newCashIn = Number(bill.cashIn || 0) + amount;
+      const grandTotal = Number(bill.gTotal || bill.total || 0);
+      const newDue = Math.max(0, grandTotal - newCashIn);
+
+      bill.cashIn = newCashIn;
+      bill.currentBillDue = newDue;
+      if (bill.status !== "Fraud") {
+        bill.status = newDue <= 0 ? "Paid" : "Due";
+      }
+
+      await bill.save();
+
+      // Record double-entry ledger entries (same as /api/admin/bills/[id]/transactions)
+      try {
+        const ref = `INV-${bill.invoiceNo}`;
+        const payAccCode = await resolvePaymentAccountCode(method);
+        await recordLedgerEntry({
+          accountCode: payAccCode,
+          type: "debit",
+          amount,
+          description: note || `Payment Received for Bill #${bill.invoiceNo}`,
+          reference: ref,
+          date: now,
+        });
+        await recordLedgerEntry({
+          accountCode: "AR",
+          type: "credit",
+          amount,
+          description: `Payment credit for Bill #${bill.invoiceNo}`,
+          reference: ref,
+          date: now,
+        });
+      } catch (ledgerErr) {
+        console.error("[WhatsApp Sync Bill Ledger Error]:", ledgerErr);
+      }
+
+      const origin = req.nextUrl.origin || "https://www.jiapixel.com";
+      const billSummary = await findBillsForContact(
+        { phone: body?.phone || bill.clientPhone, email: bill.clientEmail },
+        origin
+      );
+
+      return NextResponse.json(
+        {
+          ok: true,
+          message: `Recorded ৳${amount} payment for #${bill.invoiceNo}`,
+          bill: {
+            _id: String(bill._id),
+            invoiceNo: bill.invoiceNo,
+            gTotal: grandTotal,
+            cashIn: newCashIn,
+            currentBillDue: newDue,
+            status: bill.status,
+          },
+          billSummary,
+        },
+        { headers: corsHeaders }
+      );
+    }
+
     const rawPhone = String(body?.phone || "").trim();
     const rawStatus = body?.status ? (String(body.status).trim().toLowerCase() as AllowedStatus) : undefined;
     const labelName = typeof body?.labelName === "string" ? body.labelName.trim() : "";
