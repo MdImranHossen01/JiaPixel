@@ -108,7 +108,9 @@
   function findChatRowByTail(tail) {
     const rows = document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]');
     for (const row of rows) {
-      const phone = extractPhoneFromText(row.innerText || "");
+      const firstTitleEl = row.querySelector('span[dir="auto"][title], [title]');
+      const titleText = firstTitleEl ? firstTitleEl.getAttribute("title") || firstTitleEl.textContent || "" : "";
+      const phone = extractPhoneFromText(titleText);
       if (phone && normalizePhoneTail(phone) === tail) {
         return row;
       }
@@ -387,11 +389,13 @@
   function getDueOrRenewalAlert(lead) {
     if (!lead) return null;
     if (lead.status === "due") {
-      const remaining = Math.max(0, Number(lead.price || 3500) - Number(lead.payment || 0));
+      const billDue = Number(activeBillSummary?.totalDue || 0);
+      const leadRemaining = Math.max(0, Number(lead.price || 3500) - Number(lead.payment || 0));
+      const remaining = billDue > 0 ? billDue : leadRemaining;
       return {
         type: "due",
-        badge: remaining > 0 ? `⚠️ Due ৳${remaining}` : "⚠️ Due",
-        reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের বকেয়া পেমেন্ট${remaining > 0 ? ` (৳${remaining})` : ""} পরিশোধ করার জন্য বিনীত অনুরোধ রইল। পেমেন্ট করে অনুগ্রহ করে স্ক্রিনশট/লাস্ট ৪ ডিজিট জানাবেন।\n\n${PAYMENT_METHODS_TEXT}\n\nধন্যবাদ!`,
+        badge: remaining > 0 ? `⚠️ Due ৳${remaining.toLocaleString()}` : "⚠️ Due",
+        reminderText: `আসসালামু আলাইকুম ${lead.name || "ভাই"}! আপনার ওয়েবসাইটের বকেয়া পেমেন্ট${remaining > 0 ? ` (৳${remaining.toLocaleString()})` : ""} পরিশোধ করার জন্য বিনীত অনুরোধ রইল। পেমেন্ট করে অনুগ্রহ করে স্ক্রিনশট/লাস্ট ৪ ডিজিট জানাবেন।\n\n${PAYMENT_METHODS_TEXT}\n\nধন্যবাদ!`,
       };
     }
     if (lead.renewDate) {
@@ -1469,17 +1473,28 @@
       btn.disabled = true;
       btn.textContent = "Saving...";
 
+      const rawPay = drawer.querySelector("#jp-det-payment").value.trim();
       const res = await chrome.runtime.sendMessage({
         type: "UPDATE_STATUS_ON_WEBSITE",
         phone: lastActivePhone,
         quickNote: drawer.querySelector("#jp-det-note").value,
-        payment: drawer.querySelector("#jp-det-payment").value,
+        payment: rawPay === "" ? 0 : Number(rawPay),
         paymentNumber: drawer.querySelector("#jp-det-paynum").value,
         renewDate: drawer.querySelector("#jp-det-renew").value || null,
       });
 
       if (res?.ok && res.data?.lead) {
         activeLead = res.data.lead;
+        const alertBtn = document.querySelector("#jp-wa-alert-btn");
+        const newAlert = getDueOrRenewalAlert(activeLead);
+        if (alertBtn) {
+          if (newAlert) {
+            alertBtn.textContent = newAlert.badge;
+            alertBtn.style.display = "inline-block";
+          } else {
+            alertBtn.style.display = "none";
+          }
+        }
         drawer.remove();
         showToast("✓ Saved Note & Payment to JIA Pixel!");
       } else {
@@ -1838,18 +1853,17 @@
       if (direct) return direct;
     }
 
-    // 3. Fallback: read from the currently active/selected chat row in the left sidebar
+    // 3. Fallback: read ONLY the contact title (first [title]) in the selected sidebar row — NEVER the last message preview!
     const selectedRow =
       document.querySelector('#pane-side [aria-selected="true"]') ||
       document.querySelector('#pane-side [data-active="true"]');
     if (selectedRow) {
-      const titledInRow = selectedRow.querySelectorAll("[title]");
-      for (const el of titledInRow) {
-        const found = extractPhoneFromText(el.getAttribute("title"));
+      const firstTitleEl = selectedRow.querySelector('span[dir="auto"][title], [title]');
+      if (firstTitleEl) {
+        const titleVal = (firstTitleEl.getAttribute("title") || "").trim();
+        const found = extractPhoneFromText(titleVal);
         if (found) return found;
       }
-      const fromRow = extractPhoneFromText(selectedRow.innerText || "");
-      if (fromRow) return fromRow;
     }
 
     // 4. Fallback for saved contacts (e.g. "Md. Rezaul Islam"): extract real phone from message data-id="..._8801XXXXXXXXX@c.us_..."
@@ -1867,8 +1881,18 @@
     for (const h of sideHeaders) {
       if (h.closest("#pane-side") || h.closest("#main") || h.closest("#jp-wa-sync-widget")) continue;
       if (/contact info|business info/i.test(h.innerText || "")) {
-        const container = h.parentElement?.parentElement || h.parentElement;
-        if (container) {
+        // Walk up ONLY while the ancestor stays strictly inside the right-hand Contact Info drawer
+        let container = h.parentElement;
+        while (
+          container &&
+          container.parentElement &&
+          container.parentElement.id !== "app" &&
+          !container.parentElement.querySelector("#main") &&
+          !container.parentElement.querySelector("#pane-side")
+        ) {
+          container = container.parentElement;
+        }
+        if (container && !container.querySelector("#main") && !container.querySelector("#pane-side")) {
           const found = extractPhoneFromText(container.innerText || "");
           if (found) return found;
         }
@@ -1876,7 +1900,15 @@
     }
     const infoSections = document.querySelectorAll('#app section, #app [data-animate-drawer-right="true"], #app aside');
     for (const sec of infoSections) {
-      if (sec.closest("#pane-side") || sec.closest("#main") || sec.closest("#jp-wa-sync-widget")) continue;
+      if (
+        sec.closest("#pane-side") ||
+        sec.closest("#main") ||
+        sec.closest("#jp-wa-sync-widget") ||
+        sec.querySelector("#main") ||
+        sec.querySelector("#pane-side")
+      ) {
+        continue;
+      }
       const text = sec.innerText || "";
       if (/contact info|business info|about and phone number|media, links and docs/i.test(text)) {
         const found = extractPhoneFromText(text);
@@ -2003,8 +2035,9 @@
 
     const rows = document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]');
     for (const row of rows) {
-      const rowText = row.innerText || "";
-      const phone = extractPhoneFromText(rowText);
+      const firstTitleEl = row.querySelector('span[dir="auto"][title], [title]');
+      const titleText = firstTitleEl ? firstTitleEl.getAttribute("title") || firstTitleEl.textContent || "" : "";
+      const phone = extractPhoneFromText(titleText);
       if (!phone) continue;
 
       const tail = normalizePhoneTail(phone);

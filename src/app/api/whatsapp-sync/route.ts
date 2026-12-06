@@ -804,9 +804,13 @@ export async function POST(req: NextRequest) {
     if (typeof body?.quickNote === "string") {
       existingRequest.quickNote = body.quickNote.trim();
     }
-    if (body?.payment !== undefined && body.payment !== "") {
-      const num = Number(body.payment);
-      if (!isNaN(num)) existingRequest.payment = num;
+    if (body?.payment !== undefined) {
+      if (body.payment === "" || body.payment === null) {
+        existingRequest.payment = 0;
+      } else {
+        const num = Number(body.payment);
+        if (!isNaN(num)) existingRequest.payment = num;
+      }
     }
     if (body?.price !== undefined && body.price !== "") {
       const num = Number(body.price);
