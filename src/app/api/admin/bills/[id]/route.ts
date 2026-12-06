@@ -4,8 +4,9 @@ import Bill from "@/models/Bill";
 import User from "@/models/User";
 import { getToken } from "next-auth/jwt";
 
-const formatBDPhoneForBill = (phone: string): string => {
+const formatSingleBillPhone = (phone: string): string => {
   const trimmed = String(phone || "").trim();
+  if (!trimmed) return "";
   if (trimmed.startsWith("@")) {
     return trimmed.replace(/\s+/g, "");
   }
@@ -19,12 +20,20 @@ const formatBDPhoneForBill = (phone: string): string => {
   return clean || trimmed;
 };
 
+const formatBDPhoneForBill = (phone: string): string => {
+  const parts = String(phone || "")
+    .split(",")
+    .map((p) => formatSingleBillPhone(p))
+    .filter(Boolean);
+  return parts.join(", ");
+};
+
 const formatBDPhoneForUser = (phone: string): string => {
-  const trimmed = String(phone || "").trim();
-  if (trimmed.startsWith("@")) {
-    return trimmed.replace(/\s+/g, "");
+  const first = String(phone || "").split(",")[0]?.trim() || "";
+  if (first.startsWith("@")) {
+    return first.replace(/\s+/g, "");
   }
-  const clean = trimmed.replace(/[^\d]/g, "");
+  const clean = first.replace(/[^\d]/g, "");
   if (clean.length === 13 && clean.startsWith("880")) {
     return clean.slice(2);
   }
@@ -34,7 +43,7 @@ const formatBDPhoneForUser = (phone: string): string => {
   if (clean.length === 10 && clean.startsWith("1")) {
     return `0${clean}`;
   }
-  return clean || trimmed;
+  return clean || first;
 };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

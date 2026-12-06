@@ -216,6 +216,28 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "UPDATE_BILL_ON_WEBSITE") {
+        const result = await callApi("/api/whatsapp-sync", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "update_bill",
+            ...(message.payload || {}),
+          }),
+        });
+
+        if (result.ok && result.data?.ok) {
+          await appendLog({
+            direction: "WA → Edit Bill",
+            phone: message.payload?.clientPhone || "",
+            status: `Updated #${result.data?.bill?.invoiceNo || ""}`,
+            leadName: message.payload?.clientName || "",
+          });
+        }
+
+        sendResponse(result);
+        return;
+      }
+
       if (message.type === "RECORD_BILL_PAYMENT") {
         const result = await callApi("/api/whatsapp-sync", {
           method: "POST",

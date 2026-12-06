@@ -662,6 +662,9 @@
               <button type="button" class="jp-bill-send-link" data-url="${bill.shareUrl}" data-inv="${bill.invoiceNo}" data-total="${bill.gTotal}" data-paid="${bill.cashIn}" data-due="${bill.currentBillDue}" data-cur="${cur}" style="flex:1;background:#0284c7;color:#fff;border:none;border-radius:6px;padding:5px;font-size:10px;font-weight:700;cursor:pointer;">
                 📤 Send Link
               </button>
+              <button type="button" class="jp-bill-edit-btn" data-id="${bill._id}" style="background:#4f46e5;color:#fff;border:none;border-radius:6px;padding:5px 7px;font-size:10px;font-weight:700;cursor:pointer;">
+                ✏️ Edit
+              </button>
               ${
                 isDue
                   ? `<button type="button" class="jp-bill-pay-toggle" data-id="${bill._id}" style="flex:1;background:#16a34a;color:#fff;border:none;border-radius:6px;padding:5px;font-size:10px;font-weight:700;cursor:pointer;">
@@ -746,6 +749,17 @@
       });
     });
 
+    drawer.querySelectorAll(".jp-bill-edit-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const foundBill = (activeBillSummary?.bills || []).find((b) => String(b._id) === String(id));
+        if (foundBill) {
+          drawer.remove();
+          toggleCreateBillDrawer(foundBill);
+        }
+      });
+    });
+
     drawer.querySelectorAll(".jp-bill-pay-toggle").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-id");
@@ -798,20 +812,35 @@
     });
   }
 
-  function toggleCreateBillDrawer() {
+  function toggleCreateBillDrawer(existingBill = null) {
     const existing = document.getElementById("jp-wa-create-bill-drawer");
     if (existing) {
       existing.remove();
-      return;
+      if (!existingBill) return;
     }
     closeAllDrawers("jp-wa-create-bill-drawer");
 
+    const isEdit = !!(existingBill && existingBill._id);
     const cleanPhone =
       lastActivePhone && !lastActivePhone.startsWith("__name__:")
         ? formatCopyableContact(lastActivePhone)
         : "";
-    const defaultName = activeLead?.name || getActiveChatDisplayName() || cleanPhone || "";
-    const defaultEmail = activeLead?.email || "";
+    const defaultName = isEdit
+      ? existingBill.clientName || ""
+      : activeLead?.name || getActiveChatDisplayName() || cleanPhone || "";
+    const defaultBiz = isEdit ? existingBill.businessName || "" : "";
+    const defaultPhone = isEdit ? existingBill.clientPhone || cleanPhone : cleanPhone;
+    const defaultEmail = isEdit ? existingBill.clientEmail || "" : activeLead?.email || "";
+    const defaultAddress = isEdit ? existingBill.clientAddress || "Bangladesh" : "Bangladesh";
+    const defaultCurrency = isEdit ? existingBill.currency || "BDT" : "BDT";
+    const defaultService = isEdit ? Number(existingBill.serviceCharge || 0) : 0;
+    const defaultDiscType = isEdit ? existingBill.discountType || "fixed" : "fixed";
+    const defaultDiscVal = isEdit ? Number(existingBill.discountValue || 0) : 0;
+    const defaultPrevDue = isEdit ? Number(existingBill.prevDue || 0) : 0;
+    const defaultCashIn = isEdit ? Number(existingBill.cashIn || 0) : 0;
+    const defaultRenewDate = isEdit ? existingBill.renewDate || "" : "";
+    const defaultRenewFee = isEdit ? Number(existingBill.renewFee || 0) : 0;
+    const defaultNote = isEdit ? existingBill.adminNote || "" : "";
     const defaultPrice = Number(activeLead?.price || 3500);
 
     const drawer = document.createElement("div");
@@ -841,7 +870,7 @@
 
     drawer.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
-        <strong style="color:#38bdf8;font-size:13px;">🧾 Create New Invoice (Manage Bills)</strong>
+        <strong style="color:#38bdf8;font-size:13px;">${isEdit ? `✏️ Edit Invoice #${existingBill.invoiceNo}` : "🧾 Create New Invoice (Manage Bills)"}</strong>
         <button id="jp-close-create-bill" type="button" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:15px;">✕</button>
       </div>
 
@@ -853,31 +882,31 @@
           </div>
           <div>
             <label style="${lblStyle}">Business Name</label>
-            <input id="jp-cb-biz" type="text" placeholder="Optional" style="${inpStyle}" />
+            <input id="jp-cb-biz" type="text" value="${defaultBiz.replace(/"/g, "&quot;")}" placeholder="Optional" style="${inpStyle}" />
           </div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <div>
-            <label style="${lblStyle}">WhatsApp # / @username *</label>
-            <input id="jp-cb-phone" type="text" value="${cleanPhone.replace(/"/g, "&quot;")}" placeholder="017... or @user" style="${inpStyle}" />
+            <label style="${lblStyle}">WhatsApp # / @user (comma for multiple) *</label>
+            <input id="jp-cb-phone" type="text" value="${defaultPhone.replace(/"/g, "&quot;")}" placeholder="017..., @username" style="${inpStyle}" />
           </div>
           <div>
-            <label style="${lblStyle}">Client Email</label>
-            <input id="jp-cb-email" type="email" value="${defaultEmail.replace(/"/g, "&quot;")}" placeholder="client@gmail.com" style="${inpStyle}" />
+            <label style="${lblStyle}">Client Email(s) (comma for multiple)</label>
+            <input id="jp-cb-email" type="text" value="${defaultEmail.replace(/"/g, "&quot;")}" placeholder="a@gmail.com, b@gmail.com" style="${inpStyle}" />
           </div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 90px;gap:6px;">
           <div>
             <label style="${lblStyle}">Client Address</label>
-            <input id="jp-cb-addr" type="text" value="Bangladesh" placeholder="Billing address" style="${inpStyle}" />
+            <input id="jp-cb-addr" type="text" value="${defaultAddress.replace(/"/g, "&quot;")}" placeholder="Billing address" style="${inpStyle}" />
           </div>
           <div>
             <label style="${lblStyle}">Currency</label>
             <select id="jp-cb-currency" style="${inpStyle}">
-              <option value="BDT">BDT (৳)</option>
-              <option value="USD">USD ($)</option>
+              <option value="BDT" ${defaultCurrency === "BDT" ? "selected" : ""}>BDT (৳)</option>
+              <option value="USD" ${defaultCurrency === "USD" ? "selected" : ""}>USD ($)</option>
             </select>
           </div>
         </div>
@@ -893,29 +922,29 @@
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
           <div>
             <label style="${lblStyle}">Maintenance</label>
-            <input id="jp-cb-service" type="number" min="0" value="0" style="${inpStyle}" />
+            <input id="jp-cb-service" type="number" min="0" value="${defaultService}" style="${inpStyle}" />
           </div>
           <div>
             <label style="${lblStyle}">Discount Type</label>
             <select id="jp-cb-disc-type" style="${inpStyle}">
-              <option value="fixed">Fixed</option>
-              <option value="percentage">Percent %</option>
+              <option value="fixed" ${defaultDiscType === "fixed" ? "selected" : ""}>Fixed</option>
+              <option value="percentage" ${defaultDiscType === "percentage" ? "selected" : ""}>Percent %</option>
             </select>
           </div>
           <div>
             <label style="${lblStyle}">Discount Val</label>
-            <input id="jp-cb-disc-val" type="number" min="0" value="0" style="${inpStyle}" />
+            <input id="jp-cb-disc-val" type="number" min="0" value="${defaultDiscVal}" style="${inpStyle}" />
           </div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
           <div>
             <label style="${lblStyle}">Prev Due</label>
-            <input id="jp-cb-prevdue" type="number" min="0" value="0" style="${inpStyle}" />
+            <input id="jp-cb-prevdue" type="number" min="0" value="${defaultPrevDue}" style="${inpStyle}" />
           </div>
           <div>
             <label style="${lblStyle}">Cash In / Paid</label>
-            <input id="jp-cb-cashin" type="number" min="0" value="0" style="${inpStyle}" />
+            <input id="jp-cb-cashin" type="number" min="0" value="${defaultCashIn}" style="${inpStyle}" />
           </div>
           <div>
             <label style="${lblStyle}">Pay Method</label>
@@ -932,17 +961,17 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <div>
             <label style="${lblStyle}">Renew Date (Optional)</label>
-            <input id="jp-cb-renewdate" type="date" style="${inpStyle}" />
+            <input id="jp-cb-renewdate" type="date" value="${defaultRenewDate}" style="${inpStyle}" />
           </div>
           <div>
             <label style="${lblStyle}">Renewal Fee</label>
-            <input id="jp-cb-renewfee" type="number" min="0" value="0" style="${inpStyle}" />
+            <input id="jp-cb-renewfee" type="number" min="0" value="${defaultRenewFee}" style="${inpStyle}" />
           </div>
         </div>
 
         <div>
           <label style="${lblStyle}">Internal Admin Note (Hidden from Client)</label>
-          <textarea id="jp-cb-note" rows="2" placeholder="Optional internal note..." style="${inpStyle}resize:vertical;"></textarea>
+          <textarea id="jp-cb-note" rows="2" placeholder="Optional internal note..." style="${inpStyle}resize:vertical;">${defaultNote.replace(/</g, "&lt;")}</textarea>
         </div>
 
         <div id="jp-cb-summary" style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:7px 9px;display:flex;justify-content:space-between;align-items:center;font-size:11px;">
@@ -952,12 +981,12 @@
         </div>
 
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;cursor:pointer;">
-          <input id="jp-cb-autopaste" type="checkbox" checked />
+          <input id="jp-cb-autopaste" type="checkbox" ${isEdit ? "" : "checked"} />
           Save করেই Invoice Link ও পেমেন্ট তথ্য চ্যাটে পেস্ট করো
         </label>
 
-        <button id="jp-cb-submit" type="button" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px;font-weight:700;font-size:12px;cursor:pointer;">
-          ✓ Create & Save Invoice
+        <button id="jp-cb-submit" type="button" style="background:${isEdit ? "#4f46e5" : "#2563eb"};color:#fff;border:none;border-radius:8px;padding:8px;font-weight:700;font-size:12px;cursor:pointer;">
+          ${isEdit ? "✓ Update Invoice" : "✓ Create & Save Invoice"}
         </button>
       </div>
     `;
@@ -1014,7 +1043,11 @@
       recalcSummary();
     }
 
-    addItemRow("E-Commerce Website Package", 1, defaultPrice);
+    if (isEdit && Array.isArray(existingBill.items) && existingBill.items.length > 0) {
+      existingBill.items.forEach((it) => addItemRow(it.description || "", it.quantity || 1, it.price || 0));
+    } else {
+      addItemRow("E-Commerce Website Package", 1, defaultPrice);
+    }
 
     drawer.querySelector("#jp-cb-add-item").addEventListener("click", () => addItemRow("", 1, 0));
     ["#jp-cb-currency", "#jp-cb-service", "#jp-cb-disc-type", "#jp-cb-disc-val", "#jp-cb-prevdue", "#jp-cb-cashin"].forEach(
@@ -1057,11 +1090,12 @@
 
       const btn = drawer.querySelector("#jp-cb-submit");
       btn.disabled = true;
-      btn.textContent = "Creating Invoice...";
+      btn.textContent = isEdit ? "Updating Invoice..." : "Creating Invoice...";
 
       const res = await chrome.runtime.sendMessage({
-        type: "CREATE_BILL_ON_WEBSITE",
+        type: isEdit ? "UPDATE_BILL_ON_WEBSITE" : "CREATE_BILL_ON_WEBSITE",
         payload: {
+          ...(isEdit ? { billId: existingBill._id, activePhone: lastActivePhone } : {}),
           clientName,
           businessName,
           clientPhone,
@@ -1088,7 +1122,7 @@
           updateBillsButton();
         }
         drawer.remove();
-        showToast(`✓ Invoice #${b.invoiceNo} created in Manage Bills!`);
+        showToast(isEdit ? `✓ Invoice #${b.invoiceNo} updated!` : `✓ Invoice #${b.invoiceNo} created in Manage Bills!`);
 
         if (autoPaste) {
           const cur = b.currency === "USD" ? "$" : "৳";
@@ -1100,8 +1134,8 @@
         }
       } else {
         btn.disabled = false;
-        btn.textContent = "✓ Create & Save Invoice";
-        showToast(res?.data?.message || "Failed to create invoice", true);
+        btn.textContent = isEdit ? "✓ Update Invoice" : "✓ Create & Save Invoice";
+        showToast(res?.data?.message || (isEdit ? "Failed to update invoice" : "Failed to create invoice"), true);
       }
     });
   }

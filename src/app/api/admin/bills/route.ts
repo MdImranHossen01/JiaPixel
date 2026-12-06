@@ -6,8 +6,9 @@ import User from "@/models/User";
 import { getToken } from "next-auth/jwt";
 import { recordLedgerEntry, resolvePaymentAccountCode } from "@/lib/ledger-utils";
 
-const formatBDPhoneForBill = (phone: string): string => {
+const formatSingleBillPhone = (phone: string): string => {
   const trimmed = String(phone || "").trim();
+  if (!trimmed) return "";
   if (trimmed.startsWith("@")) {
     return trimmed.replace(/\s+/g, "");
   }
@@ -21,12 +22,20 @@ const formatBDPhoneForBill = (phone: string): string => {
   return clean || trimmed;
 };
 
+const formatBDPhoneForBill = (phone: string): string => {
+  const parts = String(phone || "")
+    .split(",")
+    .map((p) => formatSingleBillPhone(p))
+    .filter(Boolean);
+  return parts.join(", ");
+};
+
 const formatBDPhoneForUser = (phone: string): string => {
-  const trimmed = String(phone || "").trim();
-  if (trimmed.startsWith("@")) {
-    return trimmed.replace(/\s+/g, "");
+  const first = String(phone || "").split(",")[0]?.trim() || "";
+  if (first.startsWith("@")) {
+    return first.replace(/\s+/g, "");
   }
-  const clean = trimmed.replace(/[^\d]/g, "");
+  const clean = first.replace(/[^\d]/g, "");
   if (clean.length === 13 && clean.startsWith("880")) {
     return clean.slice(2);
   }
@@ -36,7 +45,7 @@ const formatBDPhoneForUser = (phone: string): string => {
   if (clean.length === 10 && clean.startsWith("1")) {
     return `0${clean}`;
   }
-  return clean || trimmed;
+  return clean || first;
 };
 
 export async function GET(req: NextRequest) {
@@ -141,13 +150,14 @@ export async function POST(req: NextRequest) {
     const formattedBillPhone = formatBDPhoneForBill(clientPhone);
     const formattedUserPhone = formatBDPhoneForUser(clientPhone);
 
-    // Ensure user exists in database when clientEmail is present
-    if (clientEmail) {
-      const userExists = await User.findOne({ email: clientEmail });
+    // Ensure user exists in database when clientEmail is present (use primary email if comma-separated)
+    const primaryEmail = String(clientEmail || "").split(",")[0]?.trim().toLowerCase() || "";
+    if (primaryEmail && primaryEmail.includes("@")) {
+      const userExists = await User.findOne({ email: primaryEmail });
       if (!userExists) {
         await User.create({
           name: clientName,
-          email: clientEmail,
+          email: primaryEmail,
           phone: formattedUserPhone,
           role: "user",
         });

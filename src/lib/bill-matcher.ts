@@ -4,6 +4,18 @@ export interface MatchedBillItem {
   _id: string;
   invoiceNo: string;
   clientName: string;
+  businessName?: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  clientAddress?: string;
+  items?: { description: string; quantity: number; price: number; link?: string }[];
+  serviceCharge?: number;
+  discountType?: string;
+  discountValue?: number;
+  prevDue?: number;
+  renewDate?: string;
+  renewFee?: number;
+  adminNote?: string;
   date: string;
   gTotal: number;
   cashIn: number;
@@ -67,9 +79,11 @@ export function extractContactKeys(fields: {
   }
 
   if (fields.email) {
-    const cleanEmail = String(fields.email).trim().toLowerCase();
-    if (cleanEmail && cleanEmail.includes("@")) {
-      emails.add(cleanEmail);
+    const emailParts = String(fields.email).split(/[,;\n]+/).map((p) => p.trim().toLowerCase()).filter(Boolean);
+    for (const cleanEmail of emailParts) {
+      if (cleanEmail.includes("@")) {
+        emails.add(cleanEmail);
+      }
     }
   }
 
@@ -92,6 +106,25 @@ function formatBillItem(bill: any, baseUrl = "https://www.jiapixel.com"): Matche
     _id: String(bill._id),
     invoiceNo: String(bill.invoiceNo || ""),
     clientName: String(bill.clientName || ""),
+    businessName: bill.businessName ? String(bill.businessName) : "",
+    clientEmail: bill.clientEmail ? String(bill.clientEmail) : "",
+    clientPhone: bill.clientPhone ? String(bill.clientPhone) : "",
+    clientAddress: bill.clientAddress ? String(bill.clientAddress) : "",
+    items: Array.isArray(bill.items)
+      ? bill.items.map((it: any) => ({
+          description: String(it.description || ""),
+          quantity: Number(it.quantity || 1),
+          price: Number(it.price || 0),
+          link: it.link ? String(it.link) : undefined,
+        }))
+      : [],
+    serviceCharge: Number(bill.serviceCharge || 0),
+    discountType: String(bill.discountType || "fixed"),
+    discountValue: Number(bill.discountValue || 0),
+    prevDue: Number(bill.prevDue || 0),
+    renewDate: bill.renewDate ? new Date(bill.renewDate).toISOString().slice(0, 10) : "",
+    renewFee: Number(bill.renewFee || 0),
+    adminNote: bill.adminNote ? String(bill.adminNote) : "",
     date: bill.date ? new Date(bill.date).toISOString() : new Date(bill.createdAt || Date.now()).toISOString(),
     gTotal,
     cashIn,
@@ -143,7 +176,7 @@ export async function findBillsForContact(
     orConditions.push({ clientPhone: { $regex: new RegExp(escapeRegex(handle), "i") } });
   }
   for (const email of emails) {
-    orConditions.push({ clientEmail: { $regex: new RegExp(`^${escapeRegex(email)}$`, "i") } });
+    orConditions.push({ clientEmail: { $regex: new RegExp(escapeRegex(email), "i") } });
   }
 
   if (orConditions.length === 0) {
@@ -156,7 +189,9 @@ export async function findBillsForContact(
   })
     .sort({ date: -1, createdAt: -1 })
     .limit(20)
-    .select("_id invoiceNo clientName clientPhone clientEmail date total gTotal cashIn currentBillDue status currency createdAt")
+    .select(
+      "_id invoiceNo clientName businessName clientPhone clientEmail clientAddress items serviceCharge discountType discountValue prevDue renewDate renewFee adminNote date total gTotal cashIn currentBillDue status currency createdAt"
+    )
     .lean();
 
   return summarizeBills(bills, baseUrl);
@@ -195,7 +230,7 @@ export async function attachBillSummariesToLeads<T extends Record<string, any>>(
     orConditions.push({ clientPhone: { $regex: new RegExp(escapeRegex(handle), "i") } });
   });
   allEmails.forEach((email) => {
-    orConditions.push({ clientEmail: { $regex: new RegExp(`^${escapeRegex(email)}$`, "i") } });
+    orConditions.push({ clientEmail: { $regex: new RegExp(escapeRegex(email), "i") } });
   });
 
   if (orConditions.length === 0) return leads;

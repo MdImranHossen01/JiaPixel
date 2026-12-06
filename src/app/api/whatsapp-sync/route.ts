@@ -273,32 +273,42 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const formatBillPhone = (p: string) => {
-        if (p.startsWith("@")) return p.replace(/\s+/g, "");
-        const clean = p.replace(/[^\d]/g, "");
+      const formatSingleBillPhone = (p: string) => {
+        const t = String(p || "").trim();
+        if (!t) return "";
+        if (t.startsWith("@")) return t.replace(/\s+/g, "");
+        const clean = t.replace(/[^\d]/g, "");
         if (clean.length === 11 && clean.startsWith("0")) return `88${clean}`;
         if (clean.length === 10 && clean.startsWith("1")) return `880${clean}`;
-        return clean || p;
+        return clean || t;
       };
+      const formatBillPhone = (p: string) =>
+        String(p || "")
+          .split(",")
+          .map(formatSingleBillPhone)
+          .filter(Boolean)
+          .join(", ");
       const formatUserPhone = (p: string) => {
-        if (p.startsWith("@")) return p.replace(/\s+/g, "");
-        const clean = p.replace(/[^\d]/g, "");
+        const first = String(p || "").split(",")[0]?.trim() || "";
+        if (first.startsWith("@")) return first.replace(/\s+/g, "");
+        const clean = first.replace(/[^\d]/g, "");
         if (clean.length === 13 && clean.startsWith("880")) return clean.slice(2);
         if (clean.length === 11 && clean.startsWith("0")) return clean;
         if (clean.length === 10 && clean.startsWith("1")) return `0${clean}`;
-        return clean || p;
+        return clean || first;
       };
 
       const formattedBillPhone = formatBillPhone(rawPhone);
       const formattedUserPhone = formatUserPhone(rawPhone);
 
-      if (clientEmail) {
+      const primaryEmail = String(clientEmail || "").split(",")[0]?.trim().toLowerCase() || "";
+      if (primaryEmail && primaryEmail.includes("@")) {
         try {
-          const userExists = await User.findOne({ email: clientEmail });
+          const userExists = await User.findOne({ email: primaryEmail });
           if (!userExists) {
             await User.create({
               name: clientName,
-              email: clientEmail,
+              email: primaryEmail,
               phone: formattedUserPhone,
               role: "user",
             });
@@ -434,6 +444,128 @@ export async function POST(req: NextRequest) {
           billSummary,
         },
         { status: 201, headers: corsHeaders }
+      );
+    }
+
+    // ── Action: Update an Existing Client Invoice/Bill directly from WhatsApp Extension ──
+    if (body?.action === "update_bill") {
+      const billId = String(body?.billId || "").trim();
+      if (!billId) {
+        return NextResponse.json(
+          { ok: false, message: "billId is required" },
+          { status: 400, headers: corsHeaders }
+        );
+      }
+
+      const bill: any = await Bill.findById(billId);
+      if (!bill) {
+        return NextResponse.json(
+          { ok: false, message: "Invoice/Bill not found" },
+          { status: 404, headers: corsHeaders }
+        );
+      }
+
+      const clientName = String(body?.clientName || bill.clientName || "").trim();
+      const businessName = String(body?.businessName ?? bill.businessName ?? "").trim();
+      const clientEmail = String(body?.clientEmail ?? bill.clientEmail ?? "").trim();
+      const rawPhone = String(body?.clientPhone || bill.clientPhone || "").trim();
+      const clientAddress = String(body?.clientAddress || bill.clientAddress || "Bangladesh").trim();
+      const currency = body?.currency === "USD" ? "USD" : "BDT";
+      const adminNote = String(body?.adminNote ?? bill.adminNote ?? "").trim();
+      const rawItems = Array.isArray(body?.items) ? body.items : bill.items || [];
+
+      const items = rawItems
+        .map((it: any) => ({
+          description: String(it?.description || "").trim(),
+          quantity: Math.max(1, Number(it?.quantity || 1)),
+          price: Math.max(0, Number(it?.price || 0)),
+          link: String(it?.link || "").trim() || undefined,
+        }))
+        .filter((it: any) => it.description.length > 0);
+
+      if (!clientName || !rawPhone || items.length === 0) {
+        return NextResponse.json(
+          { ok: false, message: "Client name, WhatsApp contact, and at least one item are required" },
+          { status: 400, headers: corsHeaders }
+        );
+      }
+
+      const formatSingleBillPhone = (p: string) => {
+        const t = String(p || "").trim();
+        if (!t) return "";
+        if (t.startsWith("@")) return t.replace(/\s+/g, "");
+        const clean = t.replace(/[^\d]/g, "");
+        if (clean.length === 11 && clean.startsWith("0")) return `88${clean}`;
+        if (clean.length === 10 && clean.startsWith("1")) return `880${clean}`;
+        return clean || t;
+      };
+      const formattedBillPhone = rawPhone
+        .split(",")
+        .map(formatSingleBillPhone)
+        .filter(Boolean)
+        .join(", ");
+
+      const subtotal = items.reduce((s: number, it: any) => s + it.quantity * it.price, 0);
+      const serviceCharge = Math.max(0, Number(body?.serviceCharge ?? bill.serviceCharge ?? 0));
+      const discountType = body?.discountType === "percentage" ? "percentage" : "fixed";
+      const discountValue = Math.max(0, Number(body?.discountValue ?? bill.discountValue ?? 0));
+      const discount =
+        discountType === "percentage"
+          ? Math.round(((subtotal + serviceCharge) * discountValue) / 100)
+          : Math.min(subtotal + serviceCharge, discountValue);
+      const total = Math.max(0, subtotal + serviceCharge - discount);
+      const prevDue = Math.max(0, Number(body?.prevDue ?? bill.prevDue ?? 0));
+      const gTotal = total + prevDue;
+      const cashIn = Math.max(0, Number(body?.cashIn ?? bill.cashIn ?? 0));
+      const currentBillDue = Math.max(0, gTotal - cashIn);
+
+      bill.clientName = clientName;
+      bill.businessName = businessName || undefined;
+      bill.clientEmail = clientEmail;
+      bill.clientPhone = formattedBillPhone;
+      bill.clientAddress = clientAddress;
+      bill.currency = currency;
+      bill.items = items;
+      bill.subtotal = subtotal;
+      bill.serviceCharge = serviceCharge;
+      bill.discountType = discountType;
+      bill.discountValue = discountValue;
+      bill.discount = discount;
+      bill.total = total;
+      bill.prevDue = prevDue;
+      bill.gTotal = gTotal;
+      bill.cashIn = cashIn;
+      bill.currentBillDue = currentBillDue;
+      if (bill.status !== "Fraud") {
+        bill.status = currentBillDue <= 0 ? "Paid" : "Due";
+      }
+      bill.renewDate = body?.renewDate ? new Date(body.renewDate) : undefined;
+      bill.renewFee = Math.max(0, Number(body?.renewFee ?? bill.renewFee ?? 0));
+      bill.adminNote = adminNote;
+
+      await bill.save();
+
+      const billSummary = await findBillsForContact({
+        phone: String(body?.activePhone || formattedBillPhone),
+        email: clientEmail || undefined,
+      });
+
+      return NextResponse.json(
+        {
+          ok: true,
+          bill: {
+            _id: bill._id,
+            invoiceNo: bill.invoiceNo,
+            gTotal: bill.gTotal,
+            cashIn: bill.cashIn,
+            currentBillDue: bill.currentBillDue,
+            status: bill.status,
+            currency: bill.currency,
+            shareUrl: `https://www.jiapixel.com/bills/${bill.invoiceNo}`,
+          },
+          billSummary,
+        },
+        { headers: corsHeaders }
       );
     }
 

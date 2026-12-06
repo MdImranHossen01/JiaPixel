@@ -1168,26 +1168,34 @@ export default function ManageBillsClient() {
                           {bill.clientEmail}
                         </div>
                       )}
-                      <div className="text-xs flex items-center gap-1.5 mt-0.5">
-                        <span 
-                          onClick={() => {
-                            setSearchTerm(bill.clientPhone);
-                            toast.success(`Filtering bills for: ${bill.clientPhone}`);
-                          }}
-                          className="text-muted-foreground cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium"
-                          title="Click to filter by this phone number"
-                        >
-                          WhatsApp: {bill.clientPhone}
-                        </span>
-                        <a 
-                          href={`https://wa.me/${cleanWhatsApp(bill.clientPhone)}`} 
-                          target="_blank" 
-                          rel="noopener noreferrer" 
-                          className="text-blue-600 dark:text-blue-400 hover:underline font-semibold text-[11px]"
-                          title="Open WhatsApp chat"
-                        >
-                          (Open Link)
-                        </a>
+                      <div className="text-xs flex items-center flex-wrap gap-1.5 mt-0.5">
+                        {String(bill.clientPhone || "")
+                          .split(",")
+                          .map((p: string) => p.trim())
+                          .filter(Boolean)
+                          .map((contact: string, cIdx: number) => (
+                            <span key={cIdx} className="inline-flex items-center gap-1">
+                              <span
+                                onClick={() => {
+                                  setSearchTerm(contact);
+                                  toast.success(`Filtering bills for: ${contact}`);
+                                }}
+                                className="text-muted-foreground cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium"
+                                title="Click to filter by this contact"
+                              >
+                                {cIdx === 0 ? "WhatsApp: " : ""}{contact}
+                              </span>
+                              <a
+                                href={`https://wa.me/${cleanWhatsApp(contact)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-blue-600 dark:text-blue-400 hover:underline font-semibold text-[11px]"
+                                title={`Open WhatsApp chat (${contact})`}
+                              >
+                                (Open)
+                              </a>
+                            </span>
+                          ))}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -1424,8 +1432,8 @@ export default function ManageBillsClient() {
                   <Mail className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="clientEmail"
-                    type="email"
-                    placeholder="Enter client's email for login association"
+                    type="text"
+                    placeholder="Enter client email(s), comma-separated (e.g. a@gmail.com, b@gmail.com)"
                     value={clientEmail}
                     onChange={(e) => handleEmailChange(e.target.value)}
                     onBlur={() => setTimeout(() => setShowSuggestionsFor(null), 250)}
@@ -1456,7 +1464,7 @@ export default function ManageBillsClient() {
                   <Phone className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="clientPhone"
-                    placeholder="Enter WhatsApp number or @username (e.g. 8801919011101 or @user)"
+                    placeholder="e.g. 01712345678, @username (multiple comma-separated)"
                     value={clientPhone}
                     onChange={(e) => handlePhoneChange(e.target.value)}
                     onBlur={() => setTimeout(() => setShowSuggestionsFor(null), 250)}
