@@ -103,6 +103,12 @@ export default function BillViewClient({ invoiceNo }: { invoiceNo: string }) {
 
   const cleanWhatsApp = (num?: string) => num ? num.replace(/[^\d]/g, "") : "";
   const getCurrencySymbol = (curr?: string) => curr === "USD" ? "$" : "৳";
+  const formatRenewalDate = (dateVal: string | Date) => {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return String(dateVal);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return `${d.getDate()}-${months[d.getMonth()]}-${d.getFullYear()}`;
+  };
 
   const printInvoice = () => {
     const printContent = document.getElementById("invoice-print-area")?.innerHTML;
@@ -339,8 +345,8 @@ export default function BillViewClient({ invoiceNo }: { invoiceNo: string }) {
 
         {bill.renewDate && (
           <div className="mt-12 border-t pt-6 text-center text-xs text-gray-500 flex flex-col gap-1">
-            <p className="text-blue-600 font-bold uppercase tracking-wider">
-              Next Renewal Date: {new Date(bill.renewDate).toLocaleDateString()}
+            <p className="text-blue-600 font-bold tracking-wider">
+              <span className="uppercase">Next Renewal Date:</span> {formatRenewalDate(bill.renewDate)}
             </p>
             {bill.renewFee && bill.renewFee > 0 ? (
               <p className="text-gray-600 font-semibold">

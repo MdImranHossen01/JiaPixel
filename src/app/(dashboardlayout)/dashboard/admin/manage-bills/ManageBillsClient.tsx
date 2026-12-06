@@ -419,6 +419,13 @@ export default function ManageBillsClient() {
   const currencySymbol = currency === "USD" ? "$" : "৳";
 
   const getCurrencySymbol = (curr?: string) => curr === "USD" ? "$" : "৳";
+  const formatRenewalDate = (dateVal: string | Date) => {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return String(dateVal);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return `${d.getDate()}-${months[d.getMonth()]}-${d.getFullYear()}`;
+  };
+
   const cleanWhatsApp = (num?: string) => {
     const trimmed = String(num || "").trim();
     if (!trimmed) return "";
@@ -1240,7 +1247,7 @@ export default function ManageBillsClient() {
                         <div className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-1 text-sm font-semibold">
                             <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                            <span>{new Date(bill.renewDate).toLocaleDateString()}</span>
+                            <span>{formatRenewalDate(bill.renewDate)}</span>
                           </div>
                           {bill.renewFee > 0 && (
                             <span className="text-xs text-muted-foreground font-semibold pl-4.5">
@@ -1969,8 +1976,8 @@ export default function ManageBillsClient() {
 
             {selectedBill?.renewDate && (
               <div className="mt-12 border-t pt-6 text-center text-xs text-gray-500 flex flex-col gap-1">
-                <p className="text-blue-600 font-bold uppercase tracking-wider">
-                  Next Renewal Date: {new Date(selectedBill.renewDate).toLocaleDateString()}
+                <p className="text-blue-600 font-bold tracking-wider">
+                  <span className="uppercase">Next Renewal Date:</span> {formatRenewalDate(selectedBill.renewDate)}
                 </p>
                 {selectedBill.renewFee > 0 && (
                   <p className="text-gray-600 font-semibold">
