@@ -540,7 +540,8 @@ export async function generatePaymentReceiptPDF(
   paymentAmount?: number,
   customReceiptDate?: string | Date,
   txId?: string,
-  isInitialBill?: boolean
+  isInitialBill?: boolean,
+  options?: { renderInCurrentTab?: boolean; installmentIndex?: number }
 ) {
   const brandName = settings?.brandName || process.env.NEXT_PUBLIC_STORE_NAME || 'Jia Pixel';
   const brandEmail = settings?.contact?.email || 'contact@jiapixel.com';
@@ -574,7 +575,14 @@ export async function generatePaymentReceiptPDF(
     remainingDue = grandTotal;
   } else if (payments.length > 0) {
     let matchedIdx = -1;
-    if (txId) {
+    if (
+      options?.installmentIndex !== undefined &&
+      options.installmentIndex >= 0 &&
+      options.installmentIndex < payments.length
+    ) {
+      matchedIdx = options.installmentIndex;
+    }
+    if (matchedIdx === -1 && txId) {
       matchedIdx = payments.findIndex((p) => p._id?.toString() === txId.toString());
     }
     if (matchedIdx === -1 && paymentAmount !== undefined && paymentAmount > 0) {
@@ -871,6 +879,13 @@ export async function generatePaymentReceiptPDF(
   </script>
 </body>
 </html>`;
+
+  if (options?.renderInCurrentTab) {
+    document.open();
+    document.write(htmlContent);
+    document.close();
+    return;
+  }
 
   const printWindow = window.open('', '_blank');
   if (printWindow) {

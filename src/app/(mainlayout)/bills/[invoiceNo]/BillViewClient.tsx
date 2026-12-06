@@ -73,7 +73,9 @@ export default function BillViewClient({ invoiceNo }: { invoiceNo: string }) {
         {},
         Number(targetPay.amount || 0),
         targetPay.date || bill.date,
-        targetPay._id
+        targetPay._id,
+        false,
+        { renderInCurrentTab: true, installmentIndex: instIndex }
       );
     }
   }, [bill]);
