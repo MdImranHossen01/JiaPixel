@@ -132,8 +132,8 @@
         const txt = (btn.textContent || "").trim().toLowerCase();
         const aria = (btn.getAttribute("aria-label") || "").trim().toLowerCase();
         if (aria.includes("list") || aria.includes("label")) return true;
-        if (/^\d+\s+selected$/i.test(txt)) return true;
-        if (txt === "add to list" || txt === "lists" || txt === "labels") return true;
+        if (/\d+\s+selected/i.test(txt)) return true;
+        if (txt.includes("add to list") || txt === "lists" || txt === "labels") return true;
         if (txt && mapLabelToStatus(txt)) return true;
         return false;
       }) || null
@@ -202,11 +202,12 @@
         await sleep(350);
       }
 
-      // Find the checkbox rows inside the opened Lists/Labels menu
+      // Find the opened Lists/Labels menu/popover (never scanning #pane-side or #main)
       const menuRoot =
         document.querySelector('[role="dialog"]') ||
         document.querySelector('[role="menu"]') ||
-        document.querySelector('[data-animate-dropdown-item="true"]')?.closest("div")?.parentElement ||
+        document.querySelector('[role="listbox"]') ||
+        document.querySelector('[data-animate-dropdown-item="true"]')?.closest("ul, [role='menu'], [role='listbox'], div")?.parentElement ||
         document.body;
 
       // Match either exact label name OR the status's display label (e.g. "Ordered", "Processing", "Client")
@@ -220,35 +221,57 @@
       }
 
       const candidates = Array.from(
-        menuRoot.querySelectorAll('li, [role="listitem"], [role="menuitemcheckbox"], [role="option"], label, [data-animate-dropdown-item="true"], div')
+        menuRoot.querySelectorAll('li, [role="listitem"], [role="menuitemcheckbox"], [role="menuitem"], [role="option"], label, [data-animate-dropdown-item="true"], div')
       );
 
       let clickedLabel = false;
+      const processedTargets = new Set();
+
       for (const el of candidates) {
-        // Avoid matching huge parent containers
+        if (el.closest("#pane-side") || el.closest("#main") || el.closest("#jp-wa-sync-widget")) continue;
         if (el.children.length > 6) continue;
+
         const txt = (el.textContent || "").trim().toLowerCase();
-        if (!txt) continue;
+        if (!txt || txt.length > 50) continue;
 
-        const checkbox =
-          el.querySelector('input[type="checkbox"], [role="checkbox"]') ||
-          el.closest("li, [role='listitem'], [role='menuitemcheckbox']")?.querySelector('input[type="checkbox"], [role="checkbox"]');
+        const isTarget = acceptableNames.has(txt);
+        const isOtherStatus = !isTarget && !!mapLabelToStatus(txt);
+        if (!isTarget && !isOtherStatus) continue;
 
-        if (!checkbox) continue;
+        // Walk up a couple levels to find the checkbox/row associated with this label text
+        let rowContainer =
+          el.closest('li, [role="listitem"], [role="menuitemcheckbox"], [role="menuitem"], [role="option"], label, [data-animate-dropdown-item="true"]') ||
+          el;
+        let checkbox = rowContainer.querySelector('input[type="checkbox"], [role="checkbox"]');
+        if (!checkbox && rowContainer.parentElement && rowContainer.parentElement.children.length <= 6) {
+          const parentCb = rowContainer.parentElement.querySelector('input[type="checkbox"], [role="checkbox"]');
+          if (parentCb) {
+            rowContainer = rowContainer.parentElement;
+            checkbox = parentCb;
+          }
+        }
+        const clickTarget = checkbox || rowContainer;
+
+        // Prevent double-clicking the same row/checkbox (which would check then immediately uncheck!)
+        if (processedTargets.has(clickTarget) || processedTargets.has(rowContainer)) continue;
+        processedTargets.add(clickTarget);
+        processedTargets.add(rowContainer);
 
         const isChecked =
-          checkbox.checked === true ||
-          checkbox.getAttribute("aria-checked") === "true" ||
-          el.getAttribute("aria-checked") === "true";
+          checkbox?.checked === true ||
+          checkbox?.getAttribute("aria-checked") === "true" ||
+          rowContainer.getAttribute("aria-checked") === "true" ||
+          rowContainer.getAttribute("aria-selected") === "true" ||
+          !!rowContainer.querySelector('[data-icon*="check"], [data-testid*="check"]');
 
-        if (acceptableNames.has(txt)) {
+        if (isTarget) {
           if (!isChecked) {
-            checkbox.click();
+            clickTarget.click();
           }
           clickedLabel = true;
-        } else if (isChecked && mapLabelToStatus(txt)) {
-          // Uncheck all previous conflicting status labels so only the active status remains checked
-          checkbox.click();
+        } else if (isOtherStatus && isChecked) {
+          // Uncheck previous conflicting status labels so only the active status remains checked
+          clickTarget.click();
         }
       }
 
