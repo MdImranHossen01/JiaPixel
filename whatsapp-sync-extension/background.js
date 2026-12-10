@@ -22,10 +22,15 @@ const DEFAULT_CONFIG = {
     "paid": "paid",
     "canceled": "canceled"
   },
+  quickRepliesVersion: 6,
   quickReplies: [
     {
       label: "Demo Link",
-      text: "আসসালামু আলাইকুম! আমাদের ই-কমার্স ওয়েবসাইটের লাইভ ডেমো দেখুন: https://www.janopriyo.shop — যেকোনো প্রশ্ন থাকলে জানাবেন।"
+      text: "আসসালামু আলাইকুম! আমাদের ই-কমার্স ওয়েবসাইটের লাইভ ডেমোগুলো দেখুন:\n\n🌐 https://janopriyo.com/\n🌐 https://www.hutbuzzmart.com/\n🌐 https://gentsity.shop/\n🌐 https://swapnobaz.com/\n🌐 https://elyjen.shop/\n🌐 https://dhakafairprice.com/\n🌐 https://www.trishnaelectronics.com/\n\nযেকোনো প্রশ্ন থাকলে জানাবেন।"
+    },
+    {
+      label: "Features List",
+      text: "📦 *প্যাকেজে যা যা সম্পূর্ণ ফ্রি অন্তর্ভুক্ত থাকছে:*\n\n✅ *১. হাই-স্পিড Cloud Hosting ও SSL (প্রথম ৬ মাস ফ্রি)*\nপিক সিজনেও সুপার-ফাস্ট স্পিড বজায় রাখতে প্রথম ৬ মাস প্রিমিয়াম ক্লাউড হোস্টিং ও SSL সার্টিফিকেট সম্পূর্ণ ফ্রি।\n\n✅ *২. ফ্রি DNS সেটআপ*\nআপনি চাইলে নিজের পছন্দমতো ডোমেইন (.com, .shop, .com.bd ইত্যাদি) নিজে কিনতে পারবেন। অথবা আমাদের কাছ থেকেও সম্পূর্ণ মার্কেট প্রাইসে ডোমেইন কিনতে পারবেন। ডোমেইন কানেকশন ও DNS সেটআপ আমরা সম্পূর্ণ ফ্রিতে করে দেব।\n\n✅ *৩. AI Chatbot Integration*\n২৪/৭ গ্রাহকসেবার জন্য স্মার্ট AI Virtual Sales Assistant।\n\n✅ *৪. Unlimited Product Upload*\nযত খুশি প্রোডাক্ট, ক্যাটাগরি ও ভ্যারিয়েন্ট আপলোড করার সুবিধা।\n\n✅ *৫. Unlimited Order Management*\nকোনো মাসিক অর্ডার লিমিট বা অতিরিক্ত ট্রানজ্যাকশন ফি ছাড়াই আনলিমিটেড অর্ডার প্রসেসিং।\n\n✅ *৬. Push Notification + PWA App*\nমোবাইল ও ডেস্কটপে নতুন অর্ডারের ইনস্ট্যান্ট রিয়েল-টাইম পুশ নোটিফিকেশন।\n\n✅ *৭. POS Counter Billing & Printing*\nPOS কাউন্টার বিলিং, ৮০মিমি থার্মাল রিসিট ও বারকোড স্টিকার প্রিন্টিং সুবিধা।\n\n✅ *৮. Advanced Server-Side Tracking*\nFacebook CAPI, TikTok CAPI এবং Meta Pixel ইন্টিগ্রেশন ও ট্র্যাকিং কনফিগারেশন।\n\n✅ *৯. Courier & Payment Gateway Integration*\nPathao, RedX, Steadfast এবং bKash, Nagad ও SSLCommerz ইন্টিগ্রেশন।\n\n✅ *১০. Double-Entry Accounting & Business Reports*\nলাভ-ক্ষতি, সেলস, পারচেজ ও এক্সপেন্সসহ মোট ৮ ধরনের বিজনেস রিপোর্ট।\n\n✅ *১১. Step-by-Step Video Tutorial*\nসম্পূর্ণ প্ল্যাটফর্ম পরিচালনার জন্য বিস্তারিত ভিডিও টিউটোরিয়াল সিরিজ।\n\n✅ *১২. Lifetime Technical Support*\nJiaPixel Cloud Infrastructure-এ লাইফটাইম ফ্রি মেইনটেন্যান্স ও বাগ-ফিক্সিং সাপোর্ট।\n\n🎯 *একটি সম্পূর্ণ ই-কমার্স বিজনেস পরিচালনার জন্য প্রয়োজনীয় সবকিছু এক প্যাকেজেই!*"
     },
     {
       label: "Price",
@@ -37,28 +42,56 @@ const DEFAULT_CONFIG = {
     },
     {
       label: "Info Needed",
-      text: "ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n১. শপের নাম ও লোগো\n২. জিমেইল ও মোবাইল নম্বর\n৩. ফেসবুক পেজ লিংক (যদি থাকে)"
+      text: "ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n১. শপের নাম ও লোগো\n২. শপের ঠিকানা (Address)\n৩. জিমেইল ও মোবাইল নম্বর\n৪. ফেসবুক পেজ লিংক (যদি থাকে)"
     },
     {
       label: "Site Ready",
-      text: "আলহামদুলিল্লাহ! আপনার ওয়েবসাইট রেডি হয়ে গেছে। চেক করে কোনো পরিবর্তন লাগলে জানাবেন!"
+      text: "আপনার ওয়েবসাইট রেডি হয়ে গেছে। আপনার ইমেইল দিয়ে লগইন করে চেক করুন — এখন লগইন করতে পাসওয়ার্ড লাগবে না। লগইন করার পর সেটিংস থেকে আপনার নিজের পাসওয়ার্ড সেট করে নেবেন।"
+    },
+    {
+      label: "Browser Extension",
+      text: "আপনার ওয়েবসাইটের ব্রাউজার এক্সটেনশন নিচের লিংক থেকে ডাউনলোড করে ভিডিও দেখে ব্যবহার করুন:\n\n🔗 https://drive.google.com/file/d/19NCeANpTL5vI-yCjmAOIhSpwtt_hKqYE/view"
+    },
+    {
+      label: "Google Meet",
+      text: "এই গুগল মিট লিংকে জয়েন করুন:\n\n🔗 https://meet.google.com/juu-sgxp-ajy"
+    },
+    {
+      label: "Video Guidelines",
+      text: "ওয়েবসাইট পরিচালনার গাইডলাইন বুঝতে নিচের ভিডিওগুলো দেখুন:\n\n🎥 https://www.youtube.com/playlist?list=PLY4tuu-5ESSw\n\nআরও কয়েকটি ভিডিও তৈরি করে খুব শীঘ্রই এই প্লেলিস্টে যুক্ত করে দেব।"
+    },
+    {
+      label: "Domain & DNS",
+      text: "আপনার ডোমেইন কেনা থাকলে অথবা নিজে কিনে নিলে আপনার ডোমেইনের Custom DNS / Nameserver-এ নিচের ২টি অ্যাড করে দিন:\n\n🔹 alina.ns.cloudflare.com\n🔹 brodie.ns.cloudflare.com\n\nঅথবা নিজে কিনতে না পারলে আমাদের সহযোগিতা নিতে পারেন। সেক্ষেত্রে ডোমেইন চার্জ মার্কেট প্রাইসে:\n• .shop ডোমেইন — ২০০ টাকা (১ বছর)\n• .com ডোমেইন — ১,৫০০ টাকা (১ বছর)\n\nআমরা মার্কেট প্রাইসে ডোমেইন কিনে ওয়েবসাইট লাইভ করে আপনার অ্যাকাউন্টে ট্রান্সফার করে দেব।"
     }
   ]
 };
 
 async function getConfig() {
   const stored = await chrome.storage.local.get(["config"]);
+  const storedVersion = stored.config?.quickRepliesVersion || 1;
+  const shouldMigrateQuickReplies = storedVersion < DEFAULT_CONFIG.quickRepliesVersion;
+
+  let resolvedQuickReplies =
+    Array.isArray(stored.config?.quickReplies) && stored.config.quickReplies.length > 0
+      ? stored.config.quickReplies
+      : DEFAULT_CONFIG.quickReplies;
+
+  if (shouldMigrateQuickReplies) {
+    const defaultLabels = new Set(DEFAULT_CONFIG.quickReplies.map((d) => d.label));
+    const customReplies = resolvedQuickReplies.filter((qr) => qr && !defaultLabels.has(qr.label));
+    resolvedQuickReplies = [...DEFAULT_CONFIG.quickReplies, ...customReplies];
+  }
+
   const merged = {
     ...DEFAULT_CONFIG,
     ...(stored.config || {}),
+    quickRepliesVersion: DEFAULT_CONFIG.quickRepliesVersion,
     labelToStatus: {
       ...DEFAULT_CONFIG.labelToStatus,
       ...(stored.config?.labelToStatus || {}),
     },
-    quickReplies:
-      Array.isArray(stored.config?.quickReplies) && stored.config.quickReplies.length > 0
-        ? stored.config.quickReplies
-        : DEFAULT_CONFIG.quickReplies,
+    quickReplies: resolvedQuickReplies,
   };
   // Migrate older saved mapping (Lead used to map to "requested")
   if (merged.labelToStatus.lead === "requested") {
@@ -70,6 +103,9 @@ async function getConfig() {
       ? DEFAULT_CONFIG.quickReplies.find((d) => d.label === "Payment") || qr
       : qr
   );
+  if (shouldMigrateQuickReplies && stored.config) {
+    await chrome.storage.local.set({ config: merged });
+  }
   return merged;
 }
 
