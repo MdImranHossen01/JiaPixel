@@ -22,8 +22,12 @@ const DEFAULT_CONFIG = {
     "paid": "paid",
     "canceled": "canceled"
   },
-  quickRepliesVersion: 8,
+  quickRepliesVersion: 9,
   quickReplies: [
+    {
+      label: "Greeting (Hi Reply)",
+      text: "আসসালামু আলাইকুম! আপনার বিজনেসের জন্য কি ই-কমার্স ওয়েবসাইট নিতে চাচ্ছেন? জানালে আমি আমাদের লাইভ ডেমো ও বিস্তারিত পাঠিয়ে দিচ্ছি।"
+    },
     {
       label: "Demo Link",
       text: "আসসালামু আলাইকুম! আমাদের ই-কমার্স ওয়েবসাইটের লাইভ ডেমোগুলো দেখুন:\n\n🌐 https://janopriyo.com/\n🌐 https://www.hutbuzzmart.com/\n🌐 https://gentsity.shop/\n🌐 https://swapnobaz.com/\n🌐 https://elyjen.shop/\n🌐 https://dhakafairprice.com/\n🌐 https://www.trishnaelectronics.com/\n\nযেকোনো প্রশ্ন থাকলে জানাবেন।"

@@ -718,7 +718,7 @@ const ManageRequestsClient = () => {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 md:space-y-4 -mx-[14px] md:mx-0">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold">Landing Page Requests</h1>
@@ -985,9 +985,378 @@ const ManageRequestsClient = () => {
         })}
       </div>
 
+      {/* Mobile Card View (< md) */}
+      <div className="md:hidden space-y-2">
+        {requests.length === 0 ? (
+          <div className="bg-card rounded-lg border border-border p-10 text-center text-muted-foreground flex flex-col items-center gap-2">
+            <Clock className="w-8 h-8 opacity-25" />
+            <p className="text-sm">No requests found matching your criteria.</p>
+          </div>
+        ) : (
+          requests.map((request) => (
+            <div
+              key={`mobile-${request._id}`}
+              className="bg-card rounded-xl border border-border shadow-sm p-3 space-y-2.5"
+            >
+              {/* Card Header: Name + Duplicate/Repeat + Price + Actions */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                  <span
+                    className={`font-bold text-sm leading-tight ${
+                      request.isDuplicate
+                        ? "text-destructive font-extrabold"
+                        : request.isRepeat
+                        ? "text-amber-600 dark:text-amber-400 font-extrabold"
+                        : "text-foreground"
+                    }`}
+                  >
+                    {request.name}
+                  </span>
+                  {request.isDuplicate ? (
+                    <Badge
+                      variant="destructive"
+                      onClick={() => {
+                        setSearchTerm(request.phone);
+                        setUseDateRange(false);
+                        updateQueryParams({ search: request.phone, useDateRange: "false", page: "1" });
+                      }}
+                      className="text-[10px] px-1.5 py-0 h-4 font-bold cursor-pointer shrink-0"
+                    >
+                      Duplicate{request.repeatCount && request.repeatCount > 1 ? ` (${request.repeatCount})` : ""}
+                    </Badge>
+                  ) : request.isRepeat ? (
+                    <Badge
+                      onClick={() => {
+                        setSearchTerm(request.phone);
+                        setUseDateRange(false);
+                        updateQueryParams({ search: request.phone, useDateRange: "false", page: "1" });
+                      }}
+                      className="bg-amber-500 text-black hover:bg-amber-600 border-none text-[10px] px-1.5 py-0 h-4 font-bold cursor-pointer shrink-0"
+                    >
+                      Repeat{request.repeatCount && request.repeatCount > 1 ? ` (${request.repeatCount})` : ""}
+                    </Badge>
+                  ) : null}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {request.price ? (
+                    <Badge
+                      variant="secondary"
+                      className={`text-[11px] font-bold px-1.5 py-0.5 rounded border ${
+                        request.price > 5000
+                          ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                      }`}
+                    >
+                      ৳{request.price.toLocaleString()}
+                    </Badge>
+                  ) : null}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" className="h-7 w-7 p-0">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem
+                        onClick={() => {
+                          copyToClipboard(request.phone, "Phone number");
+                          window.location.href = `tel:${(request.phone || "").replace(/[^0-9+]/g, "")}`;
+                        }}
+                        className="gap-2"
+                      >
+                        <Phone className="w-4 h-4 text-green-500" /> Call &amp; Copy
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => window.open(`mailto:${request.email}`)} className="gap-2">
+                        <Mail className="w-4 h-4 text-blue-500" /> Email
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => openNoteModal(request, "quickNote")} className="gap-2">
+                        <StickyNote className="w-4 h-4 text-amber-600" />
+                        {request.quickNote?.trim() ? "Edit Admin Note" : "Add Admin Note"}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleEditClick(request)} className="gap-2">
+                        <Edit className="w-4 h-4 text-amber-500" /> Edit Details
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => handleDelete(request._id)} className="gap-2 text-destructive">
+                        <Trash2 className="w-4 h-4" /> Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+
+              {/* Project Title / Proposal Link */}
+              {request.projectTitle ? (
+                <div className="text-xs font-medium">
+                  {request.proposalUrl ? (
+                    <a
+                      href={request.proposalUrl.startsWith('http') ? request.proposalUrl : `https://${request.proposalUrl}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline inline-flex items-center gap-1"
+                    >
+                      {request.projectTitle}
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">{request.projectTitle}</span>
+                  )}
+                </div>
+              ) : request.proposalUrl ? (
+                <div className="text-xs font-medium">
+                  <a
+                    href={request.proposalUrl.startsWith('http') ? request.proposalUrl : `https://${request.proposalUrl}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline inline-flex items-center gap-1"
+                  >
+                    Credential Link
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
+              ) : null}
+
+              {/* Contact Info: Phone (Tap = Copy + Open Call Dialer), Email, Payment */}
+              <div className="space-y-1 text-xs text-muted-foreground">
+                <div className="flex flex-col gap-1">
+                  {(request.phone || "")
+                    .split(/[,/\n;]+/)
+                    .map((p) => p.trim())
+                    .filter(Boolean)
+                    .map((phoneItem, idx) => {
+                      const telClean = phoneItem.replace(/[^0-9+]/g, "");
+                      return (
+                        <div key={`m-${phoneItem}-${idx}`} className="flex items-center justify-between gap-2 bg-muted/40 rounded-lg px-2 py-1.5">
+                          {telClean ? (
+                            <a
+                              href={`tel:${telClean}`}
+                              onClick={() => copyToClipboard(phoneItem, "Phone number")}
+                              className="inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary active:text-primary min-w-0"
+                            >
+                              <Phone className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="truncate">{phoneItem}</span>
+                            </a>
+                          ) : (
+                            <span
+                              onClick={() => copyToClipboard(phoneItem, "Phone number")}
+                              className="inline-flex items-center gap-1.5 font-semibold text-foreground cursor-pointer min-w-0"
+                            >
+                              <Phone className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="truncate">{phoneItem}</span>
+                            </span>
+                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(phoneItem, "Phone number")}
+                              title={`Copy ${phoneItem}`}
+                              className="inline-flex items-center justify-center p-1.5 rounded-md bg-background border border-border text-muted-foreground hover:text-primary"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const trimmed = phoneItem.trim();
+                                if (trimmed.startsWith('@')) {
+                                  const username = trimmed.slice(1).trim();
+                                  if (!username) return;
+                                  navigator.clipboard?.writeText(trimmed).catch(() => {});
+                                  toast.success(`Copied ${trimmed} — opening WhatsApp`);
+                                  window.open(`https://wa.me/${encodeURIComponent(username)}`, '_blank');
+                                  return;
+                                }
+                                const cleanNum = trimmed.replace(/[^0-9]/g, '');
+                                if (!cleanNum) return;
+                                const waNum = cleanNum.startsWith('0') ? `88${cleanNum}` : cleanNum;
+                                window.open(`https://wa.me/${waNum}`, '_blank');
+                              }}
+                              title={`Open ${phoneItem} in WhatsApp`}
+                              className="inline-flex items-center justify-center p-1.5 rounded-md bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 text-green-600"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+
+                {request.email && (
+                  <div
+                    onClick={() => copyToClipboard(request.email, "Email")}
+                    className="flex items-center gap-1.5 hover:text-primary cursor-pointer pt-0.5"
+                  >
+                    <Mail className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{request.email}</span>
+                  </div>
+                )}
+
+                {request.paymentNumber && (
+                  <div
+                    onClick={() => copyToClipboard(request.paymentNumber!, "Payment details")}
+                    className="flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-500 cursor-pointer"
+                  >
+                    <Wallet className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{request.paymentNumber}</span>
+                  </div>
+                )}
+
+                {/* Dates Row */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-500 font-medium">
+                    <Calendar className="w-3 h-3 shrink-0" />
+                    {new Date(request.createdAt).toLocaleDateString("en-GB")} •{" "}
+                    {new Date(request.createdAt).toLocaleTimeString("en-US", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: true,
+                    })}
+                  </span>
+                  <span className={`inline-flex items-center gap-1 ${isOldContact(request.lastContacted) ? 'text-red-500 font-medium' : 'text-muted-foreground'}`}>
+                    <Clock className="w-3 h-3 shrink-0" />
+                    {request.lastContacted
+                      ? new Date(request.lastContacted).toLocaleDateString("en-GB")
+                      : "Never contacted"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Bill Summary */}
+              {request.billSummary && request.billSummary.count > 0 && (
+                <div className="p-2 rounded-lg bg-muted/60 border border-border text-[11px] flex items-center justify-between gap-2 flex-wrap">
+                  <a
+                    href={`/bills/${encodeURIComponent(request.billSummary.latestInvoiceNo || "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-primary hover:underline inline-flex items-center gap-1"
+                  >
+                    <FileText className="w-3 h-3 shrink-0" />
+                    {request.billSummary.count} {request.billSummary.count === 1 ? "Invoice" : "Invoices"}
+                  </a>
+                  <div className="flex items-center gap-2 font-semibold">
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      Paid: ৳{request.billSummary.totalPaid.toLocaleString()}
+                    </span>
+                    {request.billSummary.totalDue > 0 ? (
+                      <span className="text-destructive font-bold">
+                        Due: ৳{request.billSummary.totalDue.toLocaleString()}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-600 dark:text-emerald-400">✓ Full Paid</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Status & Source Dropdowns */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="space-y-1">
+                  <Select
+                    value={request.status}
+                    onValueChange={(val) => {
+                      if (val === "confirm") openConfirmModal(request);
+                      else handleStatusChange(request._id, val);
+                    }}
+                  >
+                    <SelectTrigger className={`h-8 w-full text-xs font-semibold ${statusOptions.find(o => o.value === request.status)?.color} text-white border-none`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {statusOptions.map(opt => (
+                        <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {request.purchaseEventSent && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      FB Purchase Sent
+                    </span>
+                  )}
+                </div>
+
+                <Select
+                  value={request.source}
+                  onValueChange={(val) => handleUpdateField(request._id, { source: val })}
+                >
+                  <SelectTrigger className="h-8 w-full text-xs px-2 bg-transparent border-border focus:ring-0">
+                    <SelectValue className="truncate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sourceOptions.map(opt => (
+                      <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                    {!sourceOptions.find(opt => opt.value === request.source) && (
+                      <SelectItem value={request.source} className="text-xs">
+                        {request.source.replace(/-/g, ' ')}
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Admin Note */}
+              {request.quickNote?.trim() && (
+                <button
+                  type="button"
+                  onClick={() => openNoteModal(request, "quickNote")}
+                  className="w-full text-left rounded-lg border border-amber-300 bg-amber-50/90 dark:border-amber-700/60 dark:bg-amber-950/40 px-2.5 py-1.5 text-[11px] font-medium leading-snug text-amber-900 dark:text-amber-200 whitespace-pre-wrap break-words"
+                >
+                  {request.quickNote}
+                </button>
+              )}
+
+              {/* Bottom Toggles & Credential Row */}
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/70">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-medium text-muted-foreground">Free:</span>
+                    <Switch
+                      checked={request.freeOffered}
+                      onCheckedChange={(val) => handleUpdateField(request._id, { freeOffered: val })}
+                      className="scale-75 origin-left m-0 !bg-red-500 peer-checked:!bg-green-500"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-medium text-muted-foreground">Today:</span>
+                    <Switch
+                      checked={request.contactedToday}
+                      onCheckedChange={(val) => {
+                        const updates: any = { contactedToday: val };
+                        if (val) updates.lastContacted = new Date().toISOString();
+                        handleUpdateField(request._id, updates);
+                      }}
+                      className="scale-75 origin-left m-0 !bg-red-500 peer-checked:!bg-green-500"
+                    />
+                  </div>
+                </div>
+
+                <Button
+                  variant={request.credential ? "ghost" : "outline"}
+                  size="sm"
+                  className={`h-7 px-2 text-xs gap-1 ${request.credential ? "text-primary" : "border-dashed"}`}
+                  onClick={() => openNoteModal(request, "credential")}
+                >
+                  {request.credential ? <Eye className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  Cred.
+                </Button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Table View (>= md) */}
       <div
         ref={tableRef}
-        className="bg-card rounded-lg border border-border shadow-sm overflow-x-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-600 scrollbar-track-transparent"
+        className="hidden md:block bg-card rounded-lg border border-border shadow-sm overflow-x-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-600 scrollbar-track-transparent"
       >
         <Table className="w-full">
           <TableHeader className="bg-muted/50">
