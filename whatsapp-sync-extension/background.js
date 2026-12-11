@@ -22,7 +22,7 @@ const DEFAULT_CONFIG = {
     "paid": "paid",
     "canceled": "canceled"
   },
-  quickRepliesVersion: 6,
+  quickRepliesVersion: 8,
   quickReplies: [
     {
       label: "Demo Link",
@@ -53,12 +53,20 @@ const DEFAULT_CONFIG = {
       text: "আপনার ওয়েবসাইটের ব্রাউজার এক্সটেনশন নিচের লিংক থেকে ডাউনলোড করে ভিডিও দেখে ব্যবহার করুন:\n\n🔗 https://drive.google.com/file/d/19NCeANpTL5vI-yCjmAOIhSpwtt_hKqYE/view"
     },
     {
+      label: "Multi-Tenant Extension",
+      text: "আপনার মাল্টি-টেন্যান্ট ওয়েবসাইটের ব্রাউজার এক্সটেনশন নিচের লিংক থেকে ডাউনলোড করে ভিডিও দেখে ব্যবহার করুন:\n\n🔗 https://drive.google.com/file/d/1XRN6a9QtOjtqi0NqghCcUqRiRLzC4e5c/view?usp=drive_link"
+    },
+    {
       label: "Google Meet",
       text: "এই গুগল মিট লিংকে জয়েন করুন:\n\n🔗 https://meet.google.com/juu-sgxp-ajy"
     },
     {
       label: "Video Guidelines",
       text: "ওয়েবসাইট পরিচালনার গাইডলাইন বুঝতে নিচের ভিডিওগুলো দেখুন:\n\n🎥 https://www.youtube.com/playlist?list=PLY4tuu-5ESSw\n\nআরও কয়েকটি ভিডিও তৈরি করে খুব শীঘ্রই এই প্লেলিস্টে যুক্ত করে দেব।"
+    },
+    {
+      label: "Multi-Tenant Tutorials",
+      text: "মাল্টি-টেন্যান্ট ওয়েবসাইট পরিচালনার গাইডলাইন বুঝতে নিচের ভিডিও টিউটোরিয়ালগুলো দেখুন:\n\n🎥 ১. https://youtu.be/rYllyKc-Hao\n🎥 ২. https://youtu.be/gycHq72Cl80\n🎥 ৩. https://youtu.be/iaUWaFUd3Dk"
     },
     {
       label: "Domain & DNS",

@@ -27,9 +27,14 @@ export async function GET(req: NextRequest) {
   const startDateStr = searchParams.get("startDate");
   const endDateStr = searchParams.get("endDate");
 
-  // Reset contactedToday if it's a new day
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
+  // Bangladesh Standard Time (UTC+6) offset in ms
+  const BST_OFFSET_MS = 6 * 60 * 60 * 1000;
+
+  // Reset contactedToday if it's a new day in BST (Asia/Dhaka)
+  const nowBst = new Date(Date.now() + BST_OFFSET_MS);
+  const todayStart = new Date(
+    Date.UTC(nowBst.getUTCFullYear(), nowBst.getUTCMonth(), nowBst.getUTCDate(), 0, 0, 0, 0) - BST_OFFSET_MS
+  );
 
   try {
     // Perform the auto-reset
@@ -44,27 +49,25 @@ export async function GET(req: NextRequest) {
     const filterDateRange = searchParams.get("filterDateRange") !== "false";
 
     if (filterDateRange) {
-      // Parse and apply date range filters
+      // Parse and apply date range filters in Bangladesh Time (UTC+6)
       let start: Date;
       let end: Date;
 
       if (startDateStr) {
         const [y, m, d] = startDateStr.split("-").map(Number);
-        start = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
+        start = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0) - BST_OFFSET_MS);
       } else {
-        const now = new Date();
-        start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
+        start = new Date(Date.UTC(nowBst.getUTCFullYear(), nowBst.getUTCMonth(), 1, 0, 0, 0, 0) - BST_OFFSET_MS);
       }
 
       if (endDateStr) {
         const [y, m, d] = endDateStr.split("-").map(Number);
-        end = new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
+        end = new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999) - BST_OFFSET_MS);
       } else {
-        const now = new Date();
-        const year = now.getUTCFullYear();
-        const month = now.getUTCMonth();
+        const year = nowBst.getUTCFullYear();
+        const month = nowBst.getUTCMonth();
         const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-        end = new Date(Date.UTC(year, month, lastDay, 23, 59, 59, 999));
+        end = new Date(Date.UTC(year, month, lastDay, 23, 59, 59, 999) - BST_OFFSET_MS);
       }
 
       andConditions.push({
@@ -196,7 +199,68 @@ export async function GET(req: NextRequest) {
       .lean();
 
     const origin = req.nextUrl.origin || "https://www.jiapixel.com";
-    const requests = await attachBillSummariesToLeads(rawRequests, origin);
+    const requestsWithBills = await attachBillSummariesToLeads(rawRequests, origin);
+
+    // Compute Duplicate & Repeat flags by normalized phone number (single DB query)
+    const normalizePhoneKey = (p?: string) => {
+      const digits = String(p || "").replace(/\D/g, "");
+      if (!digits) return "";
+      return digits.length >= 11 ? digits.slice(-11) : digits;
+    };
+
+    const phoneKeys = Array.from(
+      new Set(
+        requestsWithBills
+          .map((r: any) => normalizePhoneKey(r.phone))
+          .filter(Boolean)
+      )
+    );
+
+    const groupedByPhone = new Map<string, Array<{ _id: string; source?: string; price?: number; createdAt?: Date }>>();
+    if (phoneKeys.length > 0) {
+      const phoneRegexes = phoneKeys.map((k) => new RegExp(`${k}$`));
+      const matchingDocs = await LandingRequest.find({
+        phone: { $in: phoneRegexes },
+      })
+        .select("_id phone source price createdAt")
+        .lean();
+
+      for (const doc of matchingDocs as any[]) {
+        const key = normalizePhoneKey(doc.phone);
+        if (!key) continue;
+        if (!groupedByPhone.has(key)) groupedByPhone.set(key, []);
+        groupedByPhone.get(key)!.push({
+          _id: String(doc._id),
+          source: doc.source,
+          price: doc.price,
+          createdAt: doc.createdAt,
+        });
+      }
+    }
+
+    const requests = requestsWithBills.map((r: any) => {
+      const key = normalizePhoneKey(r.phone);
+      const group = key ? groupedByPhone.get(key) || [] : [];
+      const selfId = String(r._id);
+      const others = group.filter((o) => o._id !== selfId);
+
+      if (others.length === 0) {
+        return { ...r, isRepeat: false, isDuplicate: false, repeatCount: 1 };
+      }
+
+      const isDuplicate = others.some((o) => {
+        const sameSource = (o.source || "") === (r.source || "");
+        const samePrice = Number(o.price || 0) === Number(r.price || 0);
+        return sameSource && samePrice;
+      });
+
+      return {
+        ...r,
+        isRepeat: true,
+        isDuplicate,
+        repeatCount: others.length + 1,
+      };
+    });
 
     return NextResponse.json({
       requests,

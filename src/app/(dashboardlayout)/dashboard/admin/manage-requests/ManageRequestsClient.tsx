@@ -99,6 +99,9 @@ interface LandingRequest {
   renewDate?: string;
   purchaseEventSent?: boolean;
   purchaseEventSentAt?: string;
+  isRepeat?: boolean;
+  isDuplicate?: boolean;
+  repeatCount?: number;
   billSummary?: {
     count: number;
     totalBilled: number;
@@ -1013,7 +1016,45 @@ const ManageRequestsClient = () => {
                   <TableCell className="bg-card border-r border-border py-2">
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-sm">{request.name}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          <span
+                            className={`font-bold text-sm ${
+                              request.isDuplicate
+                                ? "text-destructive font-extrabold"
+                                : request.isRepeat
+                                ? "text-amber-600 dark:text-amber-400 font-extrabold"
+                                : ""
+                            }`}
+                          >
+                            {request.name}
+                          </span>
+                          {request.isDuplicate ? (
+                            <Badge
+                              variant="destructive"
+                              onClick={() => {
+                                setSearchTerm(request.phone);
+                                setUseDateRange(false);
+                                updateQueryParams({ search: request.phone, useDateRange: "false", page: "1" });
+                              }}
+                              title="Duplicate request from same phone — click to view all"
+                              className="text-[10px] px-1.5 py-0 h-4 font-bold cursor-pointer shrink-0"
+                            >
+                              Duplicate{request.repeatCount && request.repeatCount > 1 ? ` (${request.repeatCount})` : ""}
+                            </Badge>
+                          ) : request.isRepeat ? (
+                            <Badge
+                              onClick={() => {
+                                setSearchTerm(request.phone);
+                                setUseDateRange(false);
+                                updateQueryParams({ search: request.phone, useDateRange: "false", page: "1" });
+                              }}
+                              title="Repeat customer with previous request(s) — click to view all"
+                              className="bg-amber-500 text-black hover:bg-amber-600 border-none text-[10px] px-1.5 py-0 h-4 font-bold cursor-pointer shrink-0"
+                            >
+                              Repeat{request.repeatCount && request.repeatCount > 1 ? ` (${request.repeatCount})` : ""}
+                            </Badge>
+                          ) : null}
+                        </div>
                         {request.price ? (
                           <Badge
                             variant="secondary"
