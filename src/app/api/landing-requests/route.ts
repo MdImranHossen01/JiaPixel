@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const page = parseInt(searchParams.get("page") || "1");
-  const limit = 20;
+  const limit = 50;
   const skip = (page - 1) * limit;
   const search = searchParams.get("search") || "";
   const status = searchParams.get("status") || "";
