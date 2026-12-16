@@ -70,9 +70,10 @@ async function handleIncomingChannelMessage(params: {
   customerPhone?: string;
   text: string;
   mediaUrl?: string;
+  mediaType?: 'image' | 'file' | 'audio' | 'video';
   externalMessageId?: string;
 }) {
-  const { settings, channel, externalId, customerName, customerPhone, text, mediaUrl, externalMessageId } = params;
+  const { settings, channel, externalId, customerName, customerPhone, text, mediaUrl, mediaType, externalMessageId } = params;
   const mc = settings?.messagingConfig || {};
 
   if (externalMessageId) {
@@ -139,7 +140,7 @@ async function handleIncomingChannelMessage(params: {
     senderName: conversation.customerName,
     text,
     mediaUrl,
-    mediaType: mediaUrl ? 'image' : undefined,
+    mediaType: mediaUrl ? (mediaType || 'image') : undefined,
     externalMessageId,
   });
 
@@ -239,13 +240,25 @@ export async function POST(req: NextRequest) {
             const senderId = event?.sender?.id;
             if (!senderId || !event?.message) continue;
             const text = event.message.text || '';
-            const attachmentUrl = event.message.attachments?.[0]?.payload?.url;
+            const firstAtt = event.message.attachments?.[0];
+            const attachmentUrl = firstAtt?.payload?.url;
+            const rawAttType = String(firstAtt?.type || '').toLowerCase();
+            const attachmentType: 'image' | 'file' | 'audio' | 'video' | undefined = attachmentUrl
+              ? rawAttType === 'video'
+                ? 'video'
+                : rawAttType === 'audio'
+                ? 'audio'
+                : rawAttType === 'image'
+                ? 'image'
+                : 'file'
+              : undefined;
             await handleIncomingChannelMessage({
               settings,
               channel: 'messenger',
               externalId: senderId,
               text,
               mediaUrl: attachmentUrl,
+              mediaType: attachmentType,
               externalMessageId: event.message.mid,
             });
           }
@@ -430,13 +443,25 @@ export async function POST(req: NextRequest) {
           const senderId = event?.sender?.id;
           if (!senderId || !event?.message) continue;
           const text = event.message.text || '';
-          const attachmentUrl = event.message.attachments?.[0]?.payload?.url;
+          const firstAtt = event.message.attachments?.[0];
+          const attachmentUrl = firstAtt?.payload?.url;
+          const rawAttType = String(firstAtt?.type || '').toLowerCase();
+          const attachmentType: 'image' | 'file' | 'audio' | 'video' | undefined = attachmentUrl
+            ? rawAttType === 'video'
+              ? 'video'
+              : rawAttType === 'audio'
+              ? 'audio'
+              : rawAttType === 'image'
+              ? 'image'
+              : 'file'
+            : undefined;
           await handleIncomingChannelMessage({
             settings,
             channel: 'instagram',
             externalId: senderId,
             text,
             mediaUrl: attachmentUrl,
+            mediaType: attachmentType,
             externalMessageId: event.message.mid,
           });
         }

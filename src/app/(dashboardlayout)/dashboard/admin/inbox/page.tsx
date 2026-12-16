@@ -79,6 +79,7 @@ interface MessageItem {
   senderName?: string;
   text: string;
   mediaUrl?: string;
+  mediaType?: 'image' | 'file' | 'audio' | 'video';
   createdAt: string;
 }
 
@@ -568,6 +569,13 @@ export default function JiaPixelUnifiedInboxPage() {
                   return [updated, ...rest];
                 }
                 if (incomingConv) {
+                  const ch = incomingConv.channel as keyof typeof counts;
+                  setCounts((c) => ({
+                    ...c,
+                    all: c.all + 1,
+                    unread: incomingMsg?.sender === 'customer' ? c.unread + 1 : c.unread,
+                    ...(ch && ch in c ? { [ch]: (c[ch] || 0) + 1 } : {}),
+                  }));
                   return [incomingConv, ...prev];
                 }
                 return prev;
@@ -590,6 +598,11 @@ export default function JiaPixelUnifiedInboxPage() {
       if (ws) ws.close();
     };
   }, [config?.pusherKey, config?.pusherCluster, fetchConversations]);
+
+  useEffect(() => {
+    setPendingFile(null);
+    setMediaUrl('');
+  }, [activeConv?._id]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1447,16 +1460,27 @@ export default function JiaPixelUnifiedInboxPage() {
                             </div>
                           )}
                           {m.mediaUrl && (
-                            <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="block">
-                              <Image
-                                src={m.mediaUrl}
-                                alt="Chat attachment"
-                                width={220}
-                                height={220}
-                                unoptimized
-                                className="rounded-lg max-h-48 w-auto object-cover border border-border/30"
-                              />
-                            </a>
+                            !m.mediaType || m.mediaType === 'image' ? (
+                              <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="block">
+                                <Image
+                                  src={m.mediaUrl}
+                                  alt="Chat attachment"
+                                  width={220}
+                                  height={220}
+                                  unoptimized
+                                  className="rounded-lg max-h-48 w-auto object-cover border border-border/30"
+                                />
+                              </a>
+                            ) : (
+                              <a
+                                href={m.mediaUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-border/40 bg-background/20 px-2.5 py-1.5 text-[11px] font-semibold underline"
+                              >
+                                📎 Open {m.mediaType === 'video' ? 'Video' : m.mediaType === 'audio' ? 'Audio' : 'File'} ↗
+                              </a>
+                            )
                           )}
                           {m.text && <div>{m.text}</div>}
                           <div className="text-[9px] opacity-70 text-right">
