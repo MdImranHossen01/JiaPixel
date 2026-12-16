@@ -3,6 +3,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { useSession } from 'next-auth/react';
 import { Headset, X, Send, Loader2, Bot, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +17,27 @@ interface ChatMsg {
   createdAt?: string;
 }
 
+function playVisitorReplyChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(740, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1046, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.28);
+  } catch {
+    // ignore autoplay restriction
+  }
+}
+
 interface StorefrontLiveChatWidgetProps {
   brandName?: string;
   welcomeMessage?: string;
@@ -27,12 +49,14 @@ interface StorefrontLiveChatWidgetProps {
 
 export function StorefrontLiveChatWidget({
   brandName = 'Support',
-  welcomeMessage = 'আসসালামু আলাইকুম! কীভাবে সাহায্য করতে পারি?',
+  welcomeMessage = 'Hello! Welcome to Jia Pixel. How can we help you today?',
   pusherKey = '',
   pusherCluster = 'ap2',
   supportOnline = true,
   side = 'right',
 }: StorefrontLiveChatWidgetProps) {
+  const { data: session } = useSession();
+  const loggedInUser = session?.user as any;
   const [open, setOpen] = useState(false);
   const [sessionId, setSessionId] = useState('');
   const [messages, setMessages] = useState<ChatMsg[]>([]);
@@ -41,6 +65,7 @@ export function StorefrontLiveChatWidget({
   const [uploading, setUploading] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [loadedHistory, setLoadedHistory] = useState(false);
   const [livePusherKey, setLivePusherKey] = useState(pusherKey);
@@ -49,24 +74,42 @@ export function StorefrontLiveChatWidget({
   const [showScrollPrompt, setShowScrollPrompt] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [isAdminTyping, setIsAdminTyping] = useState(false);
+  const [hasOpenedOnce, setHasOpenedOnce] = useState(false);
+  const [unreadReplies, setUnreadReplies] = useState(0);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openRef = useRef(false);
+  const origTitleRef = useRef<string>('');
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    let sid = localStorage.getItem('store_live_chat_sid');
-    if (!sid) {
-      sid = `web_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      localStorage.setItem('store_live_chat_sid', sid);
+    const uid = loggedInUser?.id || loggedInUser?._id;
+    const uEmail = loggedInUser?.email ? String(loggedInUser.email).trim().toLowerCase() : '';
+    const uPhone = loggedInUser?.phone ? String(loggedInUser.phone).trim() : '';
+    if (uid || uEmail || uPhone) {
+      const userSid = `user_${String(uid || uPhone || uEmail).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      setSessionId((prev) => {
+        if (prev && prev !== userSid) setLoadedHistory(false);
+        return userSid;
+      });
+      if (loggedInUser?.name) setCustomerName(String(loggedInUser.name));
+      if (uEmail) setCustomerEmail(uEmail);
+      if (uPhone) setCustomerPhone(uPhone);
+    } else {
+      let sid = localStorage.getItem('store_live_chat_sid');
+      if (!sid) {
+        sid = `web_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        localStorage.setItem('store_live_chat_sid', sid);
+      }
+      setSessionId(sid);
+      setCustomerName(localStorage.getItem('store_live_chat_name') || '');
+      setCustomerPhone(localStorage.getItem('store_live_chat_phone') || '');
     }
-    setSessionId(sid);
-    setCustomerName(localStorage.getItem('store_live_chat_name') || '');
-    setCustomerPhone(localStorage.getItem('store_live_chat_phone') || '');
     if (sessionStorage.getItem('store_live_chat_prompt_dismissed') === '1') {
       setPromptDismissed(true);
     }
-  }, []);
+  }, [loggedInUser?.id, loggedInUser?._id, loggedInUser?.email, loggedInUser?.name, loggedInUser?.phone]);
 
   // Show proactive "Hi! Need any help?" bubble once visitor scrolls down (zero API calls)
   useEffect(() => {
@@ -90,8 +133,39 @@ export function StorefrontLiveChatWidget({
 
   const handleOpenChat = () => {
     setOpen(true);
+    setHasOpenedOnce(true);
+    setUnreadReplies(0);
+    if (origTitleRef.current && typeof document !== 'undefined') {
+      document.title = origTitleRef.current;
+    }
     if (showScrollPrompt) dismissPrompt();
   };
+
+  useEffect(() => {
+    openRef.current = open;
+    if (open) {
+      setHasOpenedOnce(true);
+      setUnreadReplies(0);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!origTitleRef.current) origTitleRef.current = document.title;
+    if (unreadReplies > 0 && document.hidden) {
+      document.title = `(${unreadReplies}) New Reply! • ${origTitleRef.current}`;
+    } else if (origTitleRef.current) {
+      document.title = origTitleRef.current;
+    }
+    const onVis = () => {
+      if (!document.hidden && origTitleRef.current) {
+        document.title = origTitleRef.current;
+        if (openRef.current) setUnreadReplies(0);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [unreadReplies]);
 
   // Load history only when user actually opens the chat box (zero API calls until opened!)
   useEffect(() => {
@@ -108,9 +182,9 @@ export function StorefrontLiveChatWidget({
       .catch(() => setLoadedHistory(true));
   }, [open, sessionId, loadedHistory]);
 
-  // Native zero-dependency Pusher WebSocket listener when chat is open & Pusher key is configured
+  // Native zero-dependency Pusher WebSocket listener once chat is opened (stays active if minimized for live reply alerts)
   useEffect(() => {
-    if (!open || !sessionId || !livePusherKey) return;
+    if (!hasOpenedOnce || !sessionId || !livePusherKey) return;
     let ws: WebSocket | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -147,6 +221,10 @@ export function StorefrontLiveChatWidget({
                   createdAt: payload.createdAt || new Date().toISOString(),
                 },
               ]);
+              playVisitorReplyChime();
+              if (!openRef.current || (typeof document !== 'undefined' && document.hidden)) {
+                setUnreadReplies((n) => n + 1);
+              }
             }
           }
         } catch {
@@ -168,7 +246,7 @@ export function StorefrontLiveChatWidget({
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       if (ws) ws.close();
     };
-  }, [open, sessionId, livePusherKey, livePusherCluster]);
+  }, [hasOpenedOnce, sessionId, livePusherKey, livePusherCluster]);
 
   useEffect(() => {
     if (open) {
@@ -223,6 +301,7 @@ export function StorefrontLiveChatWidget({
           mediaUrl: img || undefined,
           customerName: customerName.trim() || undefined,
           customerPhone: customerPhone.trim() || undefined,
+          customerEmail: customerEmail.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -240,8 +319,8 @@ export function StorefrontLiveChatWidget({
     <div
       className={
         side === 'left'
-          ? 'fixed bottom-20 left-3 md:bottom-6 md:left-5 z-50'
-          : 'fixed bottom-14 right-2 md:bottom-14 md:right-4 z-50'
+          ? 'fixed bottom-20 left-3 md:bottom-4 md:left-3 z-50'
+          : 'fixed bottom-[60px] right-3 z-50'
       }
     >
       {open ? (
@@ -273,8 +352,8 @@ export function StorefrontLiveChatWidget({
             </button>
           </div>
 
-          {/* Optional quick visitor info */}
-          {messages.length === 0 && (
+          {/* Optional quick visitor info (hidden for logged-in users and once admin replies) */}
+          {!loggedInUser && !messages.some((m) => m.sender === 'admin') && (
             <div className="px-3 py-2 border-b border-border bg-muted/40 grid grid-cols-2 gap-2">
               <Input
                 value={customerName}
@@ -428,7 +507,7 @@ export function StorefrontLiveChatWidget({
                 onClick={handleOpenChat}
                 className="cursor-pointer hover:text-primary transition-colors"
               >
-                Hi! Need any help? 👋
+                Hi! Need any help?
               </button>
               <button
                 type="button"
@@ -460,10 +539,16 @@ export function StorefrontLiveChatWidget({
             <button
               type="button"
               onClick={handleOpenChat}
-              className="relative h-12 w-12 rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-105 transition-transform flex items-center justify-center cursor-pointer"
+              className="relative h-10 w-10 rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-105 transition-transform flex items-center justify-center cursor-pointer"
               aria-label={isSupportOnline ? 'Customer Support Online - Open Live Chat' : 'Customer Support Offline - Leave a Message'}
             >
-              <Headset className="h-6 w-6" />
+              <Headset className="h-5 w-5" />
+              {/* Unread Reply Counter Badge (when minimized) */}
+              {unreadReplies > 0 && (
+                <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center shadow">
+                  {unreadReplies > 9 ? '9+' : unreadReplies}
+                </span>
+              )}
               {/* Green / Red Status Light */}
               <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center">
                 {isSupportOnline && (

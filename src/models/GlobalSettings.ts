@@ -66,7 +66,7 @@ const GlobalSettingsSchema: Schema<IGlobalSettings> = new Schema(
         whatsapp: false,
         aiAutoReply: false,
         fbCommentAutoReply: false,
-        welcomeMessage: 'আসসালামু আলাইকুম! Jia Pixel-এ স্বাগতম। কীভাবে সাহায্য করতে পারি?',
+        welcomeMessage: 'Hello! Welcome to Jia Pixel. How can we help you today?',
         fbCommentKeywords: 'price,dam,দাম,কত,order,অর্ডার,inbox,website',
         fbCommentPublicReply: 'ধন্যবাদ! আপনার ইনবক্সে বিস্তারিত পাঠানো হয়েছে।',
         fbCommentPrivateReply: 'আসসালামু আলাইকুম! আমাদের পোস্টে কমেন্ট করার জন্য ধন্যবাদ। আপনার ওয়েবসাইট/প্রজেক্ট সম্পর্কে বিস্তারিত জানাবেন?',

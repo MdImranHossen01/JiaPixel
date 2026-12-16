@@ -21,10 +21,15 @@ const getCachedMessagingPublic = unstable_cache(
         .lean();
       const mc = settings?.messagingConfig;
       if (!mc) return null;
+      const rawWelcome = String(mc.welcomeMessage || '').trim();
+      const welcomeMessage =
+        !rawWelcome || rawWelcome.includes('আসসালামু আলাইকুম')
+          ? 'Hello! Welcome to Jia Pixel. How can we help you today?'
+          : rawWelcome;
       return {
         enabled: Boolean(mc.enabled),
         websiteLiveChat: Boolean(mc.websiteLiveChat),
-        welcomeMessage: mc.welcomeMessage || '',
+        welcomeMessage,
         pusherKey: mc.pusherKey || '',
         pusherCluster: mc.pusherCluster || 'ap2',
         supportOnline: mc.supportOnline !== false,

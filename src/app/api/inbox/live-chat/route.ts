@@ -4,6 +4,9 @@ import connectDB from '@/lib/db';
 import GlobalSettings from '@/models/GlobalSettings';
 import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
+import User from '@/models/User';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { extractBdPhoneFromText, generateAiAutoReply, normalizeBdPhone, triggerPusherEvent } from '@/lib/messaging';
 
 export async function GET(req: NextRequest) {
@@ -48,8 +51,46 @@ export async function POST(req: NextRequest) {
     const sessionId = String(body?.sessionId || '').trim().slice(0, 120);
     const text = String(body?.text || '').trim().slice(0, 2000);
     const mediaUrl = body?.mediaUrl ? String(body.mediaUrl).trim().slice(0, 500) : undefined;
-    const customerName = String(body?.customerName || '').trim().slice(0, 80);
-    const rawCustomerPhone = String(body?.customerPhone || '').trim().slice(0, 30);
+    let customerName = String(body?.customerName || '').trim().slice(0, 80);
+    let customerEmail = String(body?.customerEmail || '').trim().toLowerCase().slice(0, 120);
+    let rawCustomerPhone = String(body?.customerPhone || '').trim().slice(0, 30);
+    let customerAddress = '';
+
+    await connectDB();
+
+    // Auto-enrich from authenticated session/User profile when logged in (supports email-only or phone-only login)
+    try {
+      const session: any = await getServerSession(authOptions);
+      const sUser = session?.user;
+      if (sUser) {
+        const sId = sUser.id || sUser._id;
+        const sEmail = sUser.email ? String(sUser.email).trim().toLowerCase() : '';
+        const sPhone = sUser.phone ? String(sUser.phone).trim() : '';
+        if (!customerEmail && sEmail) customerEmail = sEmail;
+        if (!customerName && sUser.name) customerName = String(sUser.name).trim();
+        if (!rawCustomerPhone && sPhone) rawCustomerPhone = sPhone;
+
+        const userLookup = sId
+          ? { _id: sId }
+          : sEmail
+          ? { email: sEmail }
+          : sPhone
+          ? { phone: sPhone }
+          : null;
+        if (userLookup) {
+          const dbUser: any = await User.findOne(userLookup).select('name email phone address').lean();
+          if (dbUser) {
+            if (!customerName && dbUser.name) customerName = String(dbUser.name).trim();
+            if (!customerEmail && dbUser.email) customerEmail = String(dbUser.email).trim().toLowerCase();
+            if (!rawCustomerPhone && dbUser.phone) rawCustomerPhone = String(dbUser.phone).trim();
+            if (dbUser.address) customerAddress = String(dbUser.address).trim();
+          }
+        }
+      }
+    } catch {
+      // non-blocking for guest visitors
+    }
+
     const normalizedInputPhone = rawCustomerPhone ? normalizeBdPhone(rawCustomerPhone) : '';
     const detectedPhone =
       (/^01[3-9]\d{8}$/.test(normalizedInputPhone) ? normalizedInputPhone : '') ||
@@ -60,7 +101,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'sessionId and text or mediaUrl are required' }, { status: 400 });
     }
 
-    await connectDB();
     const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
     const mc = settings?.messagingConfig || {};
     if (!mc.enabled || !mc.websiteLiveChat) {
@@ -78,6 +118,8 @@ export async function POST(req: NextRequest) {
         externalId: sessionId,
         customerName: customerName || `Visitor #${sessionId.slice(-4).toUpperCase()}`,
         customerPhone: detectedPhone || undefined,
+        customerEmail: customerEmail || undefined,
+        customerAddress: customerAddress || undefined,
         status: 'open',
         unreadCount: 1,
         lastMessageText: text || '[Image]',
@@ -86,6 +128,8 @@ export async function POST(req: NextRequest) {
       });
     } else {
       if (customerName) conversation.customerName = customerName;
+      if (customerEmail && !conversation.customerEmail) conversation.customerEmail = customerEmail;
+      if (customerAddress && !conversation.customerAddress) conversation.customerAddress = customerAddress;
       if (detectedPhone && (!conversation.customerPhone || normalizedInputPhone)) {
         conversation.customerPhone = detectedPhone;
       }

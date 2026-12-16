@@ -294,7 +294,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
                   type="text"
                   value={mc.welcomeMessage || ''}
                   onChange={(e) => updateMc({ welcomeMessage: e.target.value })}
-                  placeholder="আসসালামু আলাইকুম! কীভাবে সাহায্য করতে পারি?"
+                  placeholder="Hello! Welcome to Jia Pixel. How can we help you today?"
                   className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
                 />
               </div>

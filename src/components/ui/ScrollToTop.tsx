@@ -44,13 +44,13 @@ export const ScrollToTop = () => {
     return (
         <div
             className={cn(
-                "fixed bottom-2 right-2 md:right-4 z-50 transition-all duration-300 transform",
+                "fixed bottom-3 right-3 z-50 transition-all duration-300 transform",
                 isVisible ? "translate-y-0 opacity-100" : "translate-y-10 opacity-0 pointer-events-none"
             )}
         >
             <button
                 onClick={scrollToTop}
-                className="relative flex items-center justify-center w-9 h-9 bg-background rounded-full shadow-lg hover:shadow-xl transition-shadow group"
+                className="relative flex items-center justify-center w-10 h-10 bg-background rounded-full shadow-lg hover:shadow-xl transition-shadow group cursor-pointer"
                 aria-label="Scroll to top"
             >
                 {/* Progress Circle Background */}
@@ -83,7 +83,7 @@ export const ScrollToTop = () => {
 
                 {/* Arrow Icon */}
                 <ArrowUp
-                    size={14}
+                    size={16}
                     className="text-foreground group-hover:text-primary transition-colors z-10"
                 />
             </button>

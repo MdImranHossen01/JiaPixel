@@ -203,6 +203,9 @@ export default function JiaPixelUnifiedInboxPage() {
   const [addressDraft, setAddressDraft] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [notifPerm, setNotifPerm] = useState<string>('default');
+  const bgUnreadRef = useRef<number>(0);
+  const origAdminTitleRef = useRef<string>('');
   const [clientRequests, setClientRequests] = useState<any[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [syncLead, setSyncLead] = useState<any>(null);
@@ -263,8 +266,38 @@ export default function JiaPixelUnifiedInboxPage() {
         setSoundEnabled(false);
         soundEnabledRef.current = false;
       }
+      if ('Notification' in window) {
+        setNotifPerm(Notification.permission);
+      }
+      origAdminTitleRef.current = document.title;
+      const resetTitle = () => {
+        if (!document.hidden) {
+          bgUnreadRef.current = 0;
+          if (origAdminTitleRef.current) document.title = origAdminTitleRef.current;
+        }
+      };
+      document.addEventListener('visibilitychange', resetTitle);
+      window.addEventListener('focus', resetTitle);
+      return () => {
+        document.removeEventListener('visibilitychange', resetTitle);
+        window.removeEventListener('focus', resetTitle);
+      };
     }
   }, []);
+
+  const requestDesktopNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      toast.error('Browser notifications not supported');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    setNotifPerm(perm);
+    if (perm === 'granted') {
+      toast.success('Desktop notifications enabled!');
+    } else {
+      toast.info('Please allow notifications in browser settings');
+    }
+  };
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -435,8 +468,30 @@ export default function JiaPixelUnifiedInboxPage() {
                 setPhoneDraft((prev) => (prev ? prev : incomingConv.customerPhone || ''));
               }
             }
-            if (incomingMsg?.sender === 'customer' && soundEnabledRef.current) {
-              playInboxChime();
+            if (incomingMsg?.sender === 'customer') {
+              if (soundEnabledRef.current) {
+                playInboxChime();
+              }
+              if (typeof document !== 'undefined' && document.hidden) {
+                bgUnreadRef.current += 1;
+                const baseTitle = origAdminTitleRef.current || 'Unified Inbox';
+                document.title = `(${bgUnreadRef.current}) New Message • ${baseTitle}`;
+                if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+                  try {
+                    const senderTitle = incomingConv ? getConversationDisplayName(incomingConv) : (incomingMsg.senderName || 'Customer');
+                    const n = new Notification(`New message from ${senderTitle}`, {
+                      body: incomingMsg.text || 'Sent an attachment',
+                      tag: convId || 'unified-inbox',
+                    });
+                    n.onclick = () => {
+                      window.focus();
+                      n.close();
+                    };
+                  } catch {
+                    // ignore notification error
+                  }
+                }
+              }
             }
             if (convId) {
               setConversations((prev) => {
@@ -932,6 +987,11 @@ export default function JiaPixelUnifiedInboxPage() {
             {soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-primary" /> : <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />}
             {soundEnabled ? 'Sound ON' : 'Muted'}
           </Button>
+          {notifPerm === 'default' && (
+            <Button variant="outline" size="sm" onClick={requestDesktopNotifications} className="h-8 gap-1.5 text-xs border-primary/40 text-primary">
+              Enable Desktop Alerts
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={handleToggleSettings} className="h-8 gap-1.5 text-xs">
             <Settings className="h-3.5 w-3.5" />
             {showSettings ? 'Hide Controls' : 'Channel Controls'}
