@@ -572,7 +572,11 @@ export default function JiaPixelUnifiedInboxPage() {
         toast.error(data.message || 'Failed to send reply');
         return;
       }
-      if (data.message) setMessages((prev) => [...prev, data.message]);
+      if (data.message) {
+        setMessages((prev) =>
+          prev.some((m) => m._id === data.message._id) ? prev : [...prev, data.message]
+        );
+      }
       if (data.conversation) {
         setActiveConv(data.conversation);
         setConversations((prev) =>

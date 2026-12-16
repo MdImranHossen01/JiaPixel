@@ -23,14 +23,19 @@ export async function GET(req: NextRequest) {
       externalId: sessionId,
     }).lean();
 
-    if (!conversation) return NextResponse.json({ messages: [] });
+    const pusherMeta = {
+      pusherKey: mc.pusherKey || '',
+      pusherCluster: mc.pusherCluster || 'ap2',
+    };
+
+    if (!conversation) return NextResponse.json({ messages: [], ...pusherMeta });
 
     const messages = await ChatMessage.find({ conversationId: conversation._id })
       .sort({ createdAt: 1 })
       .limit(100)
       .lean();
 
-    return NextResponse.json({ messages, conversationId: String(conversation._id) });
+    return NextResponse.json({ messages, conversationId: String(conversation._id), ...pusherMeta });
   } catch (error: any) {
     return NextResponse.json({ message: error?.message || 'Failed to load chat' }, { status: 500 });
   }

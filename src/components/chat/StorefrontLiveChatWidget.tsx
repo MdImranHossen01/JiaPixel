@@ -39,6 +39,8 @@ export function StorefrontLiveChatWidget({
   const [customerPhone, setCustomerPhone] = useState('');
   const [sending, setSending] = useState(false);
   const [loadedHistory, setLoadedHistory] = useState(false);
+  const [livePusherKey, setLivePusherKey] = useState(pusherKey);
+  const [livePusherCluster, setLivePusherCluster] = useState(pusherCluster || 'ap2');
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -61,6 +63,8 @@ export function StorefrontLiveChatWidget({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.messages) setMessages(d.messages);
+        if (d?.pusherKey) setLivePusherKey(d.pusherKey);
+        if (d?.pusherCluster) setLivePusherCluster(d.pusherCluster);
         setLoadedHistory(true);
       })
       .catch(() => setLoadedHistory(true));
@@ -68,14 +72,14 @@ export function StorefrontLiveChatWidget({
 
   // Native zero-dependency Pusher WebSocket listener when chat is open & Pusher key is configured
   useEffect(() => {
-    if (!open || !sessionId || !pusherKey) return;
+    if (!open || !sessionId || !livePusherKey) return;
     let ws: WebSocket | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
 
     try {
-      const cluster = pusherCluster || 'ap2';
+      const cluster = livePusherCluster || 'ap2';
       ws = new WebSocket(
-        `wss://ws-${cluster}.pusher.com/app/${encodeURIComponent(pusherKey)}?protocol=7&client=js&version=8.4.0&flash=false`
+        `wss://ws-${cluster}.pusher.com/app/${encodeURIComponent(livePusherKey)}?protocol=7&client=js&version=8.4.0&flash=false`
       );
       ws.onmessage = (evt) => {
         try {
@@ -119,7 +123,7 @@ export function StorefrontLiveChatWidget({
       if (pingTimer) clearInterval(pingTimer);
       if (ws) ws.close();
     };
-  }, [open, sessionId, pusherKey, pusherCluster]);
+  }, [open, sessionId, livePusherKey, livePusherCluster]);
 
   useEffect(() => {
     if (open) {
