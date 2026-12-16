@@ -17,6 +17,8 @@ import {
   Menu,
   X,
   User,
+  Pin,
+  PinOff,
 } from 'lucide-react';
 import Logo from '@/app/(mainlayout)/components/Logo';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -109,11 +111,13 @@ function NavGroupItem({
   pathname,
   searchParams,
   onNavigate,
+  isCompactDesktop,
 }: {
   group: NavGroup;
   pathname: string;
   searchParams: ReturnType<typeof useSearchParams> | null;
   onNavigate: () => void;
+  isCompactDesktop: boolean;
 }) {
   const allSubUrls = group.items.map((item) => item.href);
   const isParentActive = group.items.some((item) =>
@@ -140,7 +144,10 @@ function NavGroupItem({
         <CollapsibleTrigger asChild>
           <button
             type="button"
+            title={isCompactDesktop ? group.title : undefined}
             className={`flex items-center w-full h-10 rounded-xl px-3 transition-all duration-200 select-none cursor-pointer ${
+              isCompactDesktop ? 'md:w-10 md:px-0 md:justify-center md:mx-auto' : ''
+            } ${
               isParentActive
                 ? '!bg-primary !text-white font-bold shadow-md shadow-primary/30'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -155,6 +162,8 @@ function NavGroupItem({
             )}
             <span
               className={`text-sm tracking-tight ml-2.5 truncate ${
+                isCompactDesktop ? 'md:hidden' : ''
+              } ${
                 isParentActive
                   ? '!text-white font-bold'
                   : 'text-slate-200 font-medium'
@@ -164,12 +173,14 @@ function NavGroupItem({
             </span>
             <ChevronRight
               className={`ml-auto h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 group-data-open/collapsible:rotate-90 ${
+                isCompactDesktop ? 'md:hidden' : ''
+              } ${
                 isParentActive ? '!text-white opacity-90' : 'text-slate-400 opacity-70'
               }`}
             />
           </button>
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsibleContent className={isCompactDesktop ? 'md:hidden' : ''}>
           <div className="ml-4 pl-2.5 border-l border-slate-800/80 my-1 space-y-1">
             {group.items.map((subItem) => {
               const isSubActive = isUrlActive(subItem.href, pathname, searchParams, allSubUrls);
@@ -206,10 +217,12 @@ function NavMainList({
   navGroups,
   pathname,
   onNavigate,
+  isCompactDesktop,
 }: {
   navGroups: NavGroup[];
   pathname: string;
   onNavigate: () => void;
+  isCompactDesktop: boolean;
 }) {
   const searchParams = useSearchParams();
   return (
@@ -221,18 +234,28 @@ function NavMainList({
           pathname={pathname}
           searchParams={searchParams}
           onNavigate={onNavigate}
+          isCompactDesktop={isCompactDesktop}
         />
       ))}
     </>
   );
 }
 
-const LeftSideNav = () => {
+interface LeftSideNavProps {
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+}
+
+const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session, status } = useSession();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [mounted, setMounted] = useState(false);
+
+  const isCompactDesktop = !isPinned && !isHovered;
+  const isFloatingExpanded = !isPinned && isHovered;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -348,17 +371,17 @@ const LeftSideNav = () => {
 
   if (!mounted || status === 'loading') {
     return (
-      <div className="w-64 bg-[#0a152e] text-slate-100 border-r border-slate-800/80 h-full flex flex-col">
-        <div className="h-16 px-4 flex items-center border-b border-slate-800/80 bg-[#0a152e]">
-          <div className="h-7 w-32 bg-slate-800 rounded animate-pulse" />
+      <div className={`hidden md:flex md:fixed md:inset-y-0 md:left-0 z-40 ${isPinned ? 'w-64' : 'w-14'} bg-[#0a152e] text-slate-100 border-r border-slate-800/80 h-full flex-col`}>
+        <div className="h-16 px-3 flex items-center justify-center border-b border-slate-800/80 bg-[#0a152e]">
+          <div className="h-7 w-7 bg-slate-800 rounded animate-pulse" />
         </div>
-        <div className="p-3 space-y-2 flex-1">
+        <div className="p-2 space-y-2 flex-1">
           {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="h-10 bg-slate-800/50 rounded-xl animate-pulse" />
           ))}
         </div>
         <div className="border-t border-slate-800/80 p-3 bg-[#081024]">
-          <div className="h-9 bg-slate-800/50 rounded-lg animate-pulse" />
+          <div className="h-8 bg-slate-800/50 rounded-lg animate-pulse" />
         </div>
       </div>
     );
@@ -385,26 +408,53 @@ const LeftSideNav = () => {
 
       {/* Sidebar Container */}
       <div
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
         className={`
-          fixed md:static inset-y-0 left-0 z-40
-          w-64 bg-[#0a152e] text-slate-100 border-r border-slate-800/80 h-full
-          transform transition-transform duration-300 ease-in-out
+          fixed inset-y-0 left-0
+          w-64 ${isCompactDesktop ? 'md:w-14' : 'md:w-64'}
+          ${isFloatingExpanded ? 'z-50 md:shadow-2xl md:shadow-black/40' : 'z-40'}
+          bg-[#0a152e] text-slate-100 border-r border-slate-800/80 h-full
+          transform transition-[transform,width,box-shadow] duration-200 ease-out
           flex flex-col pt-16 md:pt-0
           ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
         `}
       >
         {/* Brand / Logo Header */}
-        <div className="hidden md:flex h-16 px-4 items-center border-b border-slate-800/80 bg-[#0a152e]">
+        <div
+          className={`hidden md:flex h-16 items-center border-b border-slate-800/80 bg-[#0a152e] ${
+            isCompactDesktop ? 'justify-center px-1.5' : 'justify-between px-4'
+          }`}
+        >
           <Logo
-            className="flex items-center gap-2"
+            showText={!isCompactDesktop}
+            className={
+              isCompactDesktop
+                ? 'flex items-center justify-center md:!flex-none md:!justify-center'
+                : 'flex items-center gap-2 min-w-0'
+            }
             imageClassName="!size-7 shrink-0"
             mainTextClassName="text-primary font-extrabold text-2xl"
             subTextClassName="text-white text-base font-semibold"
           />
+          {!isCompactDesktop && onTogglePin && (
+            <button
+              type="button"
+              onClick={onTogglePin}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors shrink-0 cursor-pointer"
+              title={isPinned ? 'Unpin sidebar (auto-hide on hover)' : 'Pin sidebar open'}
+            >
+              {isPinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+            </button>
+          )}
         </div>
 
         {/* Scrollable Navigation Groups */}
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1.5 sidebar-scrollbar bg-[#0a152e]">
+        <nav
+          className={`flex-1 overflow-y-auto space-y-1.5 sidebar-scrollbar bg-[#0a152e] ${
+            isCompactDesktop ? 'p-3 md:px-1.5 md:py-3' : 'p-3'
+          }`}
+        >
           <React.Suspense
             fallback={navGroups.map((group) => (
               <NavGroupItem
@@ -413,6 +463,7 @@ const LeftSideNav = () => {
                 pathname={pathname}
                 searchParams={null}
                 onNavigate={() => setIsMobileMenuOpen(false)}
+                isCompactDesktop={isCompactDesktop}
               />
             ))}
           >
@@ -420,20 +471,29 @@ const LeftSideNav = () => {
               navGroups={navGroups}
               pathname={pathname}
               onNavigate={() => setIsMobileMenuOpen(false)}
+              isCompactDesktop={isCompactDesktop}
             />
           </React.Suspense>
         </nav>
 
         {/* User Profile Mini Footer (Swapnobaz style) */}
-        <div className="border-t border-slate-800/80 p-3 bg-[#081024]">
+        <div
+          className={`border-t border-slate-800/80 p-3 bg-[#081024] ${
+            isCompactDesktop ? 'md:px-1.5' : ''
+          }`}
+        >
           {session?.user ? (
-            <div className="flex items-center justify-between">
+            <div
+              className={`flex items-center justify-between ${
+                isCompactDesktop ? 'md:justify-center' : ''
+              }`}
+            >
               <div
                 onClick={handleViewProfile}
                 className="flex items-center gap-2.5 min-w-0 cursor-pointer group"
                 title="View Profile"
               >
-                <Avatar className="h-8 w-8 border border-slate-700">
+                <Avatar className="h-8 w-8 border border-slate-700 shrink-0">
                   <AvatarImage
                     src={session.user.image || ''}
                     alt={session.user.name || 'User'}
@@ -442,7 +502,7 @@ const LeftSideNav = () => {
                     {session.user.name ? session.user.name.slice(0, 2).toUpperCase() : 'JP'}
                   </AvatarFallback>
                 </Avatar>
-                <div className="min-w-0">
+                <div className={`min-w-0 ${isCompactDesktop ? 'md:hidden' : ''}`}>
                   <p className="text-xs font-bold text-slate-100 truncate group-hover:text-primary transition-colors">
                     {session.user.name || 'User'}
                   </p>
@@ -452,7 +512,7 @@ const LeftSideNav = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className={`flex items-center gap-1 ${isCompactDesktop ? 'md:hidden' : ''}`}>
                 <button
                   onClick={handleViewProfile}
                   className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-lg transition-colors"
@@ -476,8 +536,8 @@ const LeftSideNav = () => {
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="w-full flex items-center justify-center space-x-1.5 px-3 py-2 text-xs font-bold bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors shadow-sm"
               >
-                <User className="w-3.5 h-3.5" />
-                <span>Login</span>
+                <User className="w-3.5 h-3.5 shrink-0" />
+                <span className={isCompactDesktop ? 'md:hidden' : ''}>Login</span>
               </Link>
             </div>
           )}

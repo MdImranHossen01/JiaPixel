@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useState } from 'react';
 import LeftSideNav from './components/LeftSideNav';
 
 export default function DashboardLayout({
@@ -6,16 +8,20 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const [isPinned, setIsPinned] = useState(false);
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       <div className="flex">
-        {/* Sidebar */}
-        <div className="md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-40">
-          <LeftSideNav />
-        </div>
+        {/* Sidebar (icon-rail by default on desktop, floating overlay on hover, or pinned 256px) */}
+        <LeftSideNav isPinned={isPinned} onTogglePin={() => setIsPinned((prev) => !prev)} />
 
         {/* Main content */}
-        <div className="md:pl-64 flex flex-col flex-1 w-full min-w-0 pt-16 md:pt-0">
+        <div
+          className={`flex flex-col flex-1 w-full min-w-0 pt-16 md:pt-0 transition-[padding] duration-200 ease-out ${
+            isPinned ? 'md:pl-64' : 'md:pl-14'
+          }`}
+        >
           {/* Page content */}
           <main className="flex-1 w-full max-w-full overflow-x-hidden">
             <div className="w-full p-4">
