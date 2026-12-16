@@ -1,0 +1,221 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import crypto from 'crypto';
+import { decrypt } from '@/lib/encryption';
+import type { IChatConversation } from '@/models/ChatConversation';
+
+export function safeDecrypt(val?: string | null): string {
+  if (!val) return '';
+  try {
+    return decrypt(val) || '';
+  } catch {
+    return val;
+  }
+}
+
+export async function triggerPusherEvent(
+  messagingConfig: any,
+  channel: string,
+  eventName: string,
+  payload: Record<string, any>
+): Promise<boolean> {
+  try {
+    const appId = messagingConfig?.pusherAppId?.trim();
+    const key = messagingConfig?.pusherKey?.trim();
+    const secret = safeDecrypt(messagingConfig?.pusherSecret)?.trim();
+    const cluster = (messagingConfig?.pusherCluster || 'ap2').trim();
+
+    if (!appId || !key || !secret) return false;
+
+    const bodyStr = JSON.stringify({
+      name: eventName,
+      channels: [channel],
+      data: JSON.stringify(payload),
+    });
+
+    const bodyMd5 = crypto.createHash('md5').update(bodyStr).digest('hex');
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const path = `/apps/${appId}/events`;
+
+    const queryParams = [
+      `auth_key=${key}`,
+      `auth_timestamp=${timestamp}`,
+      `auth_version=1.0`,
+      `body_md5=${bodyMd5}`,
+    ].join('&');
+
+    const stringToSign = `POST\n${path}\n${queryParams}`;
+    const signature = crypto
+      .createHmac('sha256', secret)
+      .update(stringToSign)
+      .digest('hex');
+
+    const url = `https://api-${cluster}.pusher.com${path}?${queryParams}&auth_signature=${signature}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: bodyStr,
+    });
+
+    return res.ok;
+  } catch (err) {
+    console.error('[Pusher Trigger Error]', err);
+    return false;
+  }
+}
+
+export async function sendChannelMessage(
+  messagingConfig: any,
+  conversation: Pick<IChatConversation, 'channel' | 'externalId'>,
+  text: string,
+  mediaUrl?: string
+): Promise<{ ok: boolean; externalMessageId?: string; error?: string }> {
+  const { channel, externalId } = conversation;
+
+  if (channel === 'website') {
+    await triggerPusherEvent(messagingConfig, `website-chat-${externalId}`, 'new-message', {
+      text,
+      mediaUrl,
+      sender: 'admin',
+      createdAt: new Date().toISOString(),
+    });
+    return { ok: true };
+  }
+
+  if (channel === 'messenger' || channel === 'instagram') {
+    const pageToken = safeDecrypt(messagingConfig?.metaPageAccessToken)?.trim();
+    if (!pageToken) {
+      return { ok: false, error: 'Meta Page Access Token is not configured.' };
+    }
+
+    const messagePayload = mediaUrl
+      ? { attachment: { type: 'image', payload: { url: mediaUrl, is_reusable: true } } }
+      : { text };
+
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipient: { id: externalId },
+          messaging_type: 'RESPONSE',
+          message: messagePayload,
+        }),
+      }
+    );
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data?.error?.message || `Meta API HTTP ${res.status}` };
+    }
+
+    if (mediaUrl && text) {
+      await fetch(
+        `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recipient: { id: externalId },
+            messaging_type: 'RESPONSE',
+            message: { text },
+          }),
+        }
+      ).catch(() => {});
+    }
+
+    return { ok: true, externalMessageId: data?.message_id };
+  }
+
+  if (channel === 'whatsapp') {
+    const waToken = safeDecrypt(messagingConfig?.whatsappAccessToken)?.trim();
+    const phoneNumberId = messagingConfig?.whatsappPhoneNumberId?.trim();
+    if (!waToken || !phoneNumberId) {
+      return { ok: false, error: 'WhatsApp Phone Number ID or Access Token is not configured.' };
+    }
+
+    const bodyPayload: any = mediaUrl
+      ? {
+          messaging_product: 'whatsapp',
+          to: externalId,
+          type: 'image',
+          image: { link: mediaUrl, ...(text ? { caption: text } : {}) },
+        }
+      : {
+          messaging_product: 'whatsapp',
+          to: externalId,
+          type: 'text',
+          text: { preview_url: true, body: text },
+        };
+
+    const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${waToken}`,
+      },
+      body: JSON.stringify(bodyPayload),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data?.error?.message || `WhatsApp API HTTP ${res.status}` };
+    }
+
+    return { ok: true, externalMessageId: data?.messages?.[0]?.id };
+  }
+
+  return { ok: false, error: `Unsupported channel: ${channel}` };
+}
+
+/**
+ * Zero-dependency Gemini REST API auto-reply for Jia Pixel agency inquiries.
+ */
+export async function generateAiAutoReply(
+  settings: any,
+  incomingText: string,
+  recentHistory: { sender: string; text: string }[] = []
+): Promise<string | null> {
+  try {
+    const geminiKey =
+      safeDecrypt(settings?.aiConfig?.geminiApiKey)?.trim() ||
+      process.env.GEMINI_API_KEY ||
+      '';
+    if (!geminiKey) return null;
+
+    const historyText = recentHistory
+      .slice(-6)
+      .map((m) => `${m.sender === 'customer' ? 'Client' : 'Assistant'}: ${m.text}`)
+      .join('\n');
+
+    const customInstructions = settings?.messagingConfig?.aiSystemPrompt?.trim() || '';
+
+    const prompt = `You are a polite, concise digital agency assistant for "Jia Pixel" (jiapixel.com) — a web development & e-commerce agency in Bangladesh.
+Reply in the same language the client uses (Bengali, Banglish, or English). Keep replies under 3-4 short sentences.
+${customInstructions ? `Extra Instructions: ${customInstructions}` : ''}
+
+Recent Conversation:
+${historyText}
+Client: ${incomingText}
+Assistant:`;
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+        }),
+      }
+    );
+
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    return reply || null;
+  } catch (err) {
+    console.error('[JiaPixel AI Auto-Reply Error]', err);
+    return null;
+  }
+}

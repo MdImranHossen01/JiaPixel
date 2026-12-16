@@ -897,7 +897,7 @@ export default function CostPage() {
                         </div>
 
                         {/* Content Grid */}
-                        <div className="grid grid-cols-1 lg:grid-cols-[35%_65%] gap-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,35fr)_minmax(0,65fr)] gap-6">
                             {/* Category Breakdown */}
                             <div className="bg-white rounded-xl shadow border border-gray-100 overflow-hidden h-fit">
                                 <div className="p-3 border-b bg-gray-50 flex justify-between items-center">
@@ -1244,7 +1244,7 @@ export default function CostPage() {
                         </div>
 
                         {/* Content Grid */}
-                        <div className="grid grid-cols-1 lg:grid-cols-[35%_65%] gap-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,35fr)_minmax(0,65fr)] gap-6">
                             {/* Income Breakdown */}
                             <div className="bg-white rounded-xl shadow border border-gray-100 overflow-hidden h-fit">
                                 <div className="p-3 border-b bg-gray-50 flex justify-between items-center">

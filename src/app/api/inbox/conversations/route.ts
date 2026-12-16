@@ -1,0 +1,153 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { NextRequest, NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import connectDB from '@/lib/db';
+import GlobalSettings from '@/models/GlobalSettings';
+import ChatConversation from '@/models/ChatConversation';
+import ChatMessage from '@/models/ChatMessage';
+import { deleteMultipleFromR2 } from '@/lib/r2';
+
+export async function GET(req: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user || (session.user as any).role !== 'admin') {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
+    await connectDB();
+    const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
+    const mc = settings?.messagingConfig || {};
+
+    const sp = req.nextUrl.searchParams;
+    const channel = sp.get('channel') || 'all';
+    const status = sp.get('status') || 'all';
+    const label = sp.get('label')?.trim() || '';
+    const search = sp.get('search')?.trim() || '';
+
+    const query: any = {};
+    if (channel !== 'all' && channel !== 'unread') query.channel = channel;
+    if (channel === 'unread') query.unreadCount = { $gt: 0 };
+    if (status !== 'all') query.status = status;
+    if (label && label !== 'all') query.tags = label;
+    if (search) {
+      query.$or = [
+        { customerName: { $regex: search, $options: 'i' } },
+        { customerPhone: { $regex: search, $options: 'i' } },
+        { externalId: { $regex: search, $options: 'i' } },
+        { lastMessageText: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const [conversations, unreadTotal, websiteCount, messengerCount, instagramCount, whatsappCount] =
+      await Promise.all([
+        ChatConversation.find(query).sort({ lastMessageAt: -1 }).limit(100).lean(),
+        ChatConversation.countDocuments({ unreadCount: { $gt: 0 } }),
+        ChatConversation.countDocuments({ channel: 'website' }),
+        ChatConversation.countDocuments({ channel: 'messenger' }),
+        ChatConversation.countDocuments({ channel: 'instagram' }),
+        ChatConversation.countDocuments({ channel: 'whatsapp' }),
+      ]);
+
+    return NextResponse.json({
+      conversations,
+      counts: {
+        all: websiteCount + messengerCount + instagramCount + whatsappCount,
+        unread: unreadTotal,
+        website: websiteCount,
+        messenger: messengerCount,
+        instagram: instagramCount,
+        whatsapp: whatsappCount,
+      },
+      config: {
+        enabled: Boolean(mc.enabled),
+        websiteLiveChat: Boolean(mc.websiteLiveChat),
+        messenger: Boolean(mc.messenger),
+        instagram: Boolean(mc.instagram),
+        whatsapp: Boolean(mc.whatsapp),
+        aiAutoReply: Boolean(mc.aiAutoReply),
+        fbCommentAutoReply: Boolean(mc.fbCommentAutoReply),
+        pusherKey: mc.pusherKey || '',
+        pusherCluster: mc.pusherCluster || 'ap2',
+        quickReplies: Array.isArray(mc.quickReplies) ? mc.quickReplies : [],
+      },
+    });
+  } catch (error: any) {
+    return NextResponse.json({ message: error?.message || 'Failed to load conversations' }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user || (session.user as any).role !== 'admin') {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const { conversationId, status, tags, notes, aiPaused, markRead, customerName, customerPhone } = body || {};
+    if (!conversationId) {
+      return NextResponse.json({ message: 'conversationId is required' }, { status: 400 });
+    }
+
+    await connectDB();
+    const update: any = {};
+    if (status && ['open', 'pending', 'resolved'].includes(status)) update.status = status;
+    if (Array.isArray(tags)) update.tags = tags.map((t: any) => String(t).trim()).filter(Boolean);
+    if (typeof notes === 'string') update.notes = notes;
+    if (typeof aiPaused === 'boolean') update.aiPaused = aiPaused;
+    if (markRead) update.unreadCount = 0;
+    if (typeof customerName === 'string' && customerName.trim()) update.customerName = customerName.trim();
+    if (typeof customerPhone === 'string') update.customerPhone = customerPhone.trim();
+
+    const updated = await ChatConversation.findByIdAndUpdate(
+      conversationId,
+      { $set: update },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      return NextResponse.json({ message: 'Conversation not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({ conversation: updated });
+  } catch (error: any) {
+    return NextResponse.json({ message: error?.message || 'Failed to update conversation' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user || (session.user as any).role !== 'admin') {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
+    const conversationId = req.nextUrl.searchParams.get('conversationId')?.trim();
+    if (!conversationId) {
+      return NextResponse.json({ message: 'conversationId is required' }, { status: 400 });
+    }
+
+    await connectDB();
+
+    const msgs = await ChatMessage.find({ conversationId, mediaUrl: { $exists: true, $ne: '' } })
+      .select('mediaUrl')
+      .lean();
+    const r2Urls = msgs
+      .map((m: any) => String(m.mediaUrl || ''))
+      .filter((u) => u.includes('chat-media/'));
+    if (r2Urls.length > 0) {
+      await deleteMultipleFromR2(r2Urls).catch(() => {});
+    }
+
+    await ChatMessage.deleteMany({ conversationId });
+    const deleted = await ChatConversation.findByIdAndDelete(conversationId);
+    if (!deleted) {
+      return NextResponse.json({ message: 'Conversation not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true, deletedMediaCount: r2Urls.length });
+  } catch (error: any) {
+    return NextResponse.json({ message: error?.message || 'Failed to delete conversation' }, { status: 500 });
+  }
+}

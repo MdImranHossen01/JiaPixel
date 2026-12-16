@@ -281,6 +281,7 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       icon: LayoutDashboard,
       items: [
         { name: 'Admin Dashboard', href: '/dashboard/admin' },
+        { name: 'Unified Inbox', href: '/dashboard/admin/inbox' },
         { name: 'Client Portal', href: '/dashboard/client' },
         { name: 'My Orders', href: '/dashboard/my-orders' },
         { name: 'My Transactions', href: '/dashboard/client/transactions' },

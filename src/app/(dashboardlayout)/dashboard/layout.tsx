@@ -23,8 +23,8 @@ export default function DashboardLayout({
           }`}
         >
           {/* Page content */}
-          <main className="flex-1 w-full max-w-full overflow-x-hidden">
-            <div className="w-full p-4">
+          <main className="flex-1 w-full max-w-full min-w-0 overflow-x-hidden">
+            <div className="w-full min-w-0 p-4">
               {children}
             </div>
           </main>
