@@ -37,6 +37,31 @@ export async function GET(req: NextRequest) {
   }
 }
 
+async function fetchMetaSenderName(
+  channel: ChatChannel,
+  senderId: string,
+  pageToken: string
+): Promise<string | undefined> {
+  if (!pageToken || !senderId) return undefined;
+  try {
+    const fields =
+      channel === 'instagram' ? 'name,username' : 'first_name,last_name,name';
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(senderId)}?fields=${fields}&access_token=${encodeURIComponent(pageToken)}`,
+      { signal: AbortSignal.timeout(3000) }
+    );
+    if (!res.ok) return undefined;
+    const data = await res.json();
+    const fullName =
+      String(data?.name || '').trim() ||
+      [data?.first_name, data?.last_name].filter(Boolean).join(' ').trim() ||
+      (data?.username ? `@${String(data.username).trim()}` : '');
+    return fullName || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function handleIncomingChannelMessage(params: {
   settings: any;
   channel: ChatChannel;
@@ -63,11 +88,28 @@ async function handleIncomingChannelMessage(params: {
     '';
 
   let conversation = await ChatConversation.findOne({ channel, externalId });
+
+  let resolvedName = customerName?.trim() || '';
+  const needsProfileLookup =
+    !resolvedName &&
+    (channel === 'messenger' || channel === 'instagram') &&
+    (!conversation ||
+      !conversation.customerName ||
+      conversation.customerName.endsWith('User'));
+
+  if (needsProfileLookup) {
+    const pageToken = safeDecrypt(mc.metaPageAccessToken)?.trim();
+    if (pageToken) {
+      const fetchedName = await fetchMetaSenderName(channel, externalId, pageToken);
+      if (fetchedName) resolvedName = fetchedName;
+    }
+  }
+
   if (!conversation) {
     conversation = await ChatConversation.create({
       channel,
       externalId,
-      customerName: customerName || `${channel.toUpperCase()} User`,
+      customerName: resolvedName || `${channel.toUpperCase()} User`,
       customerPhone: detectedPhone || undefined,
       status: 'open',
       unreadCount: 1,
@@ -76,8 +118,8 @@ async function handleIncomingChannelMessage(params: {
       lastMessageAt: new Date(),
     });
   } else {
-    if (customerName && conversation.customerName.endsWith('User')) {
-      conversation.customerName = customerName;
+    if (resolvedName && (!conversation.customerName || conversation.customerName.endsWith('User'))) {
+      conversation.customerName = resolvedName;
     }
     if (detectedPhone && !conversation.customerPhone) {
       conversation.customerPhone = detectedPhone;
