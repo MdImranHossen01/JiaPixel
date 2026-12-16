@@ -316,7 +316,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
                     <Label className="text-[11px] text-muted-foreground">FB Comment Trigger Keywords (comma separated)</Label>
                     <input
                       type="text"
-                      value={mc.fbCommentKeywords || 'price,dam,দাম,কত,order,অর্ডার,inbox'}
+                      value={mc.fbCommentKeywords || 'price,dam,দাম,কত,koto,order,অর্ডার,inbox,ইনবক্স,website,ওয়েবসাইট,nite chai,নিতে চাই,agrohi,আগ্রহী,demo,ডেমো,demo din,ডেমো দিন,feature,feature jante chai,details,বিস্তারিত,kivabe,কীভাবে,eta kivabe somvob,interested,pp,pm,info,package,প্যাকেজ'}
                       onChange={(e) => updateMc({ fbCommentKeywords: e.target.value })}
                       className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
                     />
@@ -337,7 +337,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
                       type="text"
                       value={mc.fbCommentPrivateReply || ''}
                       onChange={(e) => updateMc({ fbCommentPrivateReply: e.target.value })}
-                      placeholder="আসসালামু আলাইকুম! কোন প্রোডাক্টটি সম্পর্কে জানতে চান?"
+                      placeholder="বিস্তারিত জানতে আমাদের ওয়েবসাইট ভিজিট করুন: https://www.jiapixel.com/ecommerce-website-for-small-business-in-bangladesh — আমাদের অফার সম্পর্কে কোনো প্রশ্ন থাকলে জানাতে পারেন।"
                       className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
                     />
                   </div>

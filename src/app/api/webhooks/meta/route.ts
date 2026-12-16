@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
 
         if (mc.fbCommentAutoReply && Array.isArray(entry?.changes)) {
           const pageToken = safeDecrypt(mc.metaPageAccessToken)?.trim();
-          const keywords = String(mc.fbCommentKeywords || 'price,dam,দাম,কত,order,অর্ডার,inbox,website')
+          const keywords = String(mc.fbCommentKeywords || 'price,dam,দাম,কত,koto,order,অর্ডার,inbox,ইনবক্স,website,ওয়েবসাইট,nite chai,নিতে চাই,agrohi,আগ্রহী,demo,ডেমো,demo din,ডেমো দিন,feature,feature jante chai,details,বিস্তারিত,kivabe,কীভাবে,eta kivabe somvob,interested,pp,pm,info,package,প্যাকেজ')
             .split(',')
             .map((k) => k.trim().toLowerCase())
             .filter(Boolean);
@@ -227,6 +227,37 @@ export async function POST(req: NextRequest) {
             const matched = keywords.length === 0 || keywords.some((k) => commentText.includes(k));
             if (!matched || !pageToken) continue;
 
+            // Fetch the Facebook post caption so the private inbox reply is 100% relevant to the exact post
+            let postCaption = '';
+            if (val?.post_id && mc.aiAutoReply) {
+              try {
+                const postRes = await fetch(
+                  `https://graph.facebook.com/v21.0/${encodeURIComponent(val.post_id)}?fields=message&access_token=${encodeURIComponent(pageToken)}`
+                );
+                if (postRes.ok) {
+                  const postData = await postRes.json();
+                  postCaption = String(postData?.message || '').trim().slice(0, 1200);
+                }
+              } catch {
+                // non-blocking fallback to static reply
+              }
+            }
+
+            let privateReplyText = String(mc.fbCommentPrivateReply || '').trim();
+            if (mc.aiAutoReply) {
+              try {
+                const promptText = postCaption
+                  ? `A customer commented "${String(val.message).trim()}" on our Facebook post.\n\nFacebook Post Content:\n${postCaption}\n\nWrite a helpful, friendly private inbox DM reply specifically relevant to this post and the customer's comment. Reply in the same language (Bengali/English) as the customer, keep it concise (2-4 lines), and invite them to reply or share their WhatsApp/phone number.`
+                  : `A customer commented "${String(val.message).trim()}" on our Facebook post. Write a short, friendly private inbox DM reply addressing their comment in the same language.`;
+                const aiDm = await generateAiAutoReply(settings, promptText, []);
+                if (aiDm && aiDm.trim()) {
+                  privateReplyText = aiDm.trim();
+                }
+              } catch {
+                // fallback to static fbCommentPrivateReply
+              }
+            }
+
             if (mc.fbCommentPublicReply) {
               await fetch(
                 `https://graph.facebook.com/v21.0/${val.comment_id}/comments?access_token=${encodeURIComponent(pageToken)}`,
@@ -238,7 +269,7 @@ export async function POST(req: NextRequest) {
               ).catch(() => {});
             }
 
-            if (mc.fbCommentPrivateReply) {
+            if (privateReplyText) {
               await fetch(
                 `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
                 {
@@ -246,7 +277,7 @@ export async function POST(req: NextRequest) {
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     recipient: { comment_id: val.comment_id },
-                    message: { text: mc.fbCommentPrivateReply },
+                    message: { text: privateReplyText },
                   }),
                 }
               ).catch(() => {});
