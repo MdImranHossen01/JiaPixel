@@ -264,6 +264,8 @@ export default function JiaPixelUnifiedInboxPage() {
   const [notifPerm, setNotifPerm] = useState<string>('default');
   const bgUnreadRef = useRef<number>(0);
   const origAdminTitleRef = useRef<string>('');
+  const knownConvIdsRef = useRef<Set<string>>(new Set());
+  const channelFilterRef = useRef<ChannelFilter>('all');
   const [clientRequests, setClientRequests] = useState<any[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [syncLead, setSyncLead] = useState<any>(null);
@@ -552,6 +554,17 @@ export default function JiaPixelUnifiedInboxPage() {
               }
             }
             if (convId) {
+              const isBrandNewConv = Boolean(incomingConv && !knownConvIdsRef.current.has(convId));
+              if (isBrandNewConv && incomingConv) {
+                knownConvIdsRef.current.add(convId);
+                const ch = incomingConv.channel as keyof typeof counts;
+                setCounts((c) => ({
+                  ...c,
+                  all: c.all + 1,
+                  unread: incomingMsg?.sender === 'customer' ? c.unread + 1 : c.unread,
+                  ...(ch && ch in c ? { [ch]: (c[ch] || 0) + 1 } : {}),
+                }));
+              }
               setConversations((prev) => {
                 const idx = prev.findIndex((c) => c._id === convId);
                 if (idx !== -1) {
@@ -568,14 +581,12 @@ export default function JiaPixelUnifiedInboxPage() {
                   const rest = prev.filter((c) => c._id !== convId);
                   return [updated, ...rest];
                 }
-                if (incomingConv) {
-                  const ch = incomingConv.channel as keyof typeof counts;
-                  setCounts((c) => ({
-                    ...c,
-                    all: c.all + 1,
-                    unread: incomingMsg?.sender === 'customer' ? c.unread + 1 : c.unread,
-                    ...(ch && ch in c ? { [ch]: (c[ch] || 0) + 1 } : {}),
-                  }));
+                if (
+                  incomingConv &&
+                  (channelFilterRef.current === 'all' ||
+                    channelFilterRef.current === 'unread' ||
+                    channelFilterRef.current === incomingConv.channel)
+                ) {
                   return [incomingConv, ...prev];
                 }
                 return prev;
@@ -598,6 +609,14 @@ export default function JiaPixelUnifiedInboxPage() {
       if (ws) ws.close();
     };
   }, [config?.pusherKey, config?.pusherCluster, fetchConversations]);
+
+  useEffect(() => {
+    knownConvIdsRef.current = new Set(conversations.map((c) => c._id));
+  }, [conversations]);
+
+  useEffect(() => {
+    channelFilterRef.current = channelFilter;
+  }, [channelFilter]);
 
   useEffect(() => {
     setPendingFile(null);
