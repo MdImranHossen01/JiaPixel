@@ -107,13 +107,71 @@ export async function triggerPusherEvent(
   }
 }
 
+export interface DirectFilePayload {
+  buffer: Buffer;
+  fileName: string;
+  mimeType: string;
+  mediaType: 'image' | 'file' | 'audio' | 'video';
+}
+
 export async function sendChannelMessage(
   messagingConfig: any,
-  conversation: Pick<IChatConversation, 'channel' | 'externalId'>,
+  conversation: Pick<IChatConversation, 'channel' | 'externalId' | 'commentId'>,
   text: string,
-  mediaUrl?: string
+  mediaUrl?: string,
+  options?: { commentReplyMode?: 'public' | 'private'; directFile?: DirectFilePayload }
 ): Promise<{ ok: boolean; externalMessageId?: string; error?: string }> {
   const { channel, externalId } = conversation;
+
+  if (channel === 'fb_comment') {
+    const pageToken = safeDecrypt(messagingConfig?.metaPageAccessToken)?.trim();
+    if (!pageToken) {
+      return { ok: false, error: 'Meta Page Access Token is not configured.' };
+    }
+    const targetCommentId = conversation.commentId || externalId;
+    if (!targetCommentId) {
+      return { ok: false, error: 'Comment ID is missing for this conversation.' };
+    }
+
+    if (options?.commentReplyMode === 'private') {
+      const messagePayload = mediaUrl
+        ? { attachment: { type: 'image', payload: { url: mediaUrl, is_reusable: true } } }
+        : { text };
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recipient: { comment_id: targetCommentId },
+            message: messagePayload,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error?.message || `Meta Private Reply HTTP ${res.status}` };
+      }
+      return { ok: true, externalMessageId: data?.message_id };
+    }
+
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(targetCommentId)}/comments?access_token=${encodeURIComponent(pageToken)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(text ? { message: text } : {}),
+          ...(mediaUrl ? { attachment_url: mediaUrl } : {}),
+        }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data?.error?.message || `Meta Comment Reply HTTP ${res.status}` };
+    }
+    return { ok: true, externalMessageId: data?.id };
+  }
 
   if (channel === 'website') {
     await triggerPusherEvent(messagingConfig, `website-chat-${externalId}`, 'new-message', {
@@ -129,6 +187,54 @@ export async function sendChannelMessage(
     const pageToken = safeDecrypt(messagingConfig?.metaPageAccessToken)?.trim();
     if (!pageToken) {
       return { ok: false, error: 'Meta Page Access Token is not configured.' };
+    }
+
+    let data: any = {};
+    if (options?.directFile) {
+      const df = options.directFile;
+      const fd = new FormData();
+      fd.append('recipient', JSON.stringify({ id: externalId }));
+      fd.append('messaging_type', 'RESPONSE');
+      fd.append(
+        'message',
+        JSON.stringify({
+          attachment: {
+            type: df.mediaType,
+            payload: { is_reusable: true },
+          },
+        })
+      );
+      fd.append(
+        'filedata',
+        new Blob([new Uint8Array(df.buffer)], { type: df.mimeType || 'application/octet-stream' }),
+        df.fileName || 'attachment'
+      );
+
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
+        { method: 'POST', body: fd }
+      );
+      data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error?.message || `Meta File API HTTP ${res.status}` };
+      }
+
+      if (text) {
+        await fetch(
+          `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              recipient: { id: externalId },
+              messaging_type: 'RESPONSE',
+              message: { text },
+            }),
+          }
+        ).catch(() => {});
+      }
+
+      return { ok: true, externalMessageId: data?.message_id };
     }
 
     const messagePayload = mediaUrl
@@ -148,7 +254,7 @@ export async function sendChannelMessage(
       }
     );
 
-    const data = await res.json().catch(() => ({}));
+    data = await res.json().catch(() => ({}));
     if (!res.ok) {
       return { ok: false, error: data?.error?.message || `Meta API HTTP ${res.status}` };
     }
@@ -176,6 +282,73 @@ export async function sendChannelMessage(
     const phoneNumberId = messagingConfig?.whatsappPhoneNumberId?.trim();
     if (!waToken || !phoneNumberId) {
       return { ok: false, error: 'WhatsApp Phone Number ID or Access Token is not configured.' };
+    }
+
+    if (options?.directFile) {
+      const df = options.directFile;
+      const uploadFd = new FormData();
+      uploadFd.append('messaging_product', 'whatsapp');
+      uploadFd.append('type', df.mimeType || 'application/octet-stream');
+      uploadFd.append(
+        'file',
+        new Blob([new Uint8Array(df.buffer)], { type: df.mimeType || 'application/octet-stream' }),
+        df.fileName || 'attachment'
+      );
+
+      const uploadRes = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/media`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${waToken}` },
+        body: uploadFd,
+      });
+      const uploadData = await uploadRes.json().catch(() => ({}));
+      if (!uploadRes.ok || !uploadData?.id) {
+        return { ok: false, error: uploadData?.error?.message || `WhatsApp Media Upload HTTP ${uploadRes.status}` };
+      }
+
+      const waType = df.mediaType === 'file' ? 'document' : df.mediaType;
+      const mediaObj: any = { id: uploadData.id };
+      if (waType === 'document') {
+        mediaObj.filename = df.fileName || 'file';
+        if (text) mediaObj.caption = text;
+      } else if ((waType === 'image' || waType === 'video') && text) {
+        mediaObj.caption = text;
+      }
+
+      const sendRes = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${waToken}`,
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: externalId,
+          type: waType,
+          [waType]: mediaObj,
+        }),
+      });
+      const sendData = await sendRes.json().catch(() => ({}));
+      if (!sendRes.ok) {
+        return { ok: false, error: sendData?.error?.message || `WhatsApp API HTTP ${sendRes.status}` };
+      }
+
+      if (waType === 'audio' && text) {
+        await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${waToken}`,
+          },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            to: externalId,
+            type: 'text',
+            text: { preview_url: true, body: text },
+          }),
+        }).catch(() => {});
+      }
+
+      return { ok: true, externalMessageId: sendData?.messages?.[0]?.id };
     }
 
     const bodyPayload: any = mediaUrl

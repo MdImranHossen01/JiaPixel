@@ -47,12 +47,15 @@ import { toast } from 'sonner';
 import Swal from 'sweetalert2';
 import { UnifiedMessagingConfigCard } from '@/components/admin/UnifiedMessagingConfigCard';
 
-type ChannelFilter = 'all' | 'unread' | 'website' | 'messenger' | 'instagram' | 'whatsapp' | 'archived';
+type ChannelFilter = 'all' | 'unread' | 'website' | 'messenger' | 'fb_comment' | 'instagram' | 'whatsapp' | 'archived';
 
 interface ConversationItem {
   _id: string;
-  channel: 'website' | 'messenger' | 'instagram' | 'whatsapp';
+  channel: 'website' | 'messenger' | 'instagram' | 'whatsapp' | 'fb_comment';
   externalId: string;
+  postId?: string;
+  postMessage?: string;
+  commentId?: string;
   customerName: string;
   customerPhone?: string;
   customerEmail?: string;
@@ -203,6 +206,8 @@ function ChannelBadge({ channel }: { channel: string }) {
       ? 'WhatsApp'
       : channel === 'messenger'
       ? 'Messenger'
+      : channel === 'fb_comment'
+      ? 'FB Comment'
       : channel === 'instagram'
       ? 'Instagram'
       : 'Website';
@@ -222,8 +227,10 @@ export default function JiaPixelUnifiedInboxPage() {
     messenger: 0,
     instagram: 0,
     whatsapp: 0,
+    fb_comment: 0,
     archived: 0,
   });
+  const [commentReplyMode, setCommentReplyMode] = useState<'public' | 'private'>('public');
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [config, setConfig] = useState<any>(null);
   const [settingsState, setSettingsState] = useState<any>({ messagingConfig: {} });
@@ -241,6 +248,7 @@ export default function JiaPixelUnifiedInboxPage() {
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [sending, setSending] = useState(false);
   const [pusherConnected, setPusherConnected] = useState(false);
@@ -822,19 +830,35 @@ export default function JiaPixelUnifiedInboxPage() {
 
   const handleSendReply = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!activeConv || (!replyText.trim() && !mediaUrl.trim()) || sending) return;
+    if (!activeConv || (!replyText.trim() && !mediaUrl.trim() && !pendingFile) || sending) return;
 
     setSending(true);
     try {
-      const res = await fetch('/api/inbox/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          conversationId: activeConv._id,
-          text: replyText.trim(),
-          mediaUrl: mediaUrl.trim() || undefined,
-        }),
-      });
+      let res: Response;
+      if (pendingFile) {
+        const fd = new FormData();
+        fd.append('conversationId', activeConv._id);
+        fd.append('text', replyText.trim());
+        if (activeConv.channel === 'fb_comment') {
+          fd.append('replyMode', commentReplyMode);
+        }
+        fd.append('file', pendingFile);
+        res = await fetch('/api/inbox/messages', {
+          method: 'POST',
+          body: fd,
+        });
+      } else {
+        res = await fetch('/api/inbox/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            conversationId: activeConv._id,
+            text: replyText.trim(),
+            mediaUrl: mediaUrl.trim() || undefined,
+            replyMode: activeConv.channel === 'fb_comment' ? commentReplyMode : undefined,
+          }),
+        });
+      }
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.message || 'Failed to send reply');
@@ -853,6 +877,7 @@ export default function JiaPixelUnifiedInboxPage() {
       }
       setReplyText('');
       setMediaUrl('');
+      setPendingFile(null);
     } catch {
       toast.error('Failed to send reply');
     } finally {
@@ -864,6 +889,26 @@ export default function JiaPixelUnifiedInboxPage() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+
+    const MAX_BYTES = 4 * 1024 * 1024; // 4 MB strict limit
+    if (file.size > MAX_BYTES) {
+      toast.error('File must be 4 MB or smaller!');
+      return;
+    }
+
+    // Messenger / Instagram / WhatsApp: send directly to Meta without touching R2
+    if (activeConv && ['messenger', 'instagram', 'whatsapp'].includes(activeConv.channel)) {
+      setMediaUrl('');
+      setPendingFile(file);
+      toast.success(`Attached "${file.name}" (direct to Meta — no R2)`);
+      return;
+    }
+
+    if (!file.type.startsWith('image/')) {
+      toast.error('Only JPG, PNG, WebP, or GIF images are allowed on this channel');
+      return;
+    }
+
     setUploadingImage(true);
     try {
       const fd = new FormData();
@@ -871,6 +916,7 @@ export default function JiaPixelUnifiedInboxPage() {
       const res = await fetch('/api/inbox/upload', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Image upload failed');
+      setPendingFile(null);
       setMediaUrl(data.url);
       toast.success('Image uploaded to R2 (chat-media/)');
     } catch (err: any) {
@@ -1157,6 +1203,7 @@ export default function JiaPixelUnifiedInboxPage() {
                   { id: 'unread', label: `Unread (${counts.unread})` },
                   { id: 'website', label: `Web (${counts.website})` },
                   { id: 'messenger', label: `FB (${counts.messenger})` },
+                  { id: 'fb_comment', label: `Comments (${counts.fb_comment || 0})` },
                   { id: 'instagram', label: `IG (${counts.instagram})` },
                   { id: 'whatsapp', label: `WA (${counts.whatsapp})` },
                   { id: 'archived', label: `Archived (${counts.archived || 0})` },
@@ -1351,6 +1398,27 @@ export default function JiaPixelUnifiedInboxPage() {
                 </div>
               </div>
 
+              {activeConv.channel === 'fb_comment' && (
+                <div className="px-3 py-2 border-b border-border bg-muted/40 flex items-start justify-between gap-2 text-[11px]">
+                  <div className="min-w-0">
+                    <span className="font-bold text-foreground">Facebook Post / Ad Comment</span>
+                    {activeConv.postMessage && (
+                      <p className="text-muted-foreground line-clamp-2 mt-0.5">{activeConv.postMessage}</p>
+                    )}
+                  </div>
+                  {activeConv.postId && (
+                    <a
+                      href={`https://www.facebook.com/${activeConv.postId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 text-primary hover:underline font-semibold"
+                    >
+                      View Post ↗
+                    </a>
+                  )}
+                </div>
+              )}
+
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-background/50">
                 {loadingMsgs ? (
                   <div className="text-center py-8">
@@ -1370,7 +1438,12 @@ export default function JiaPixelUnifiedInboxPage() {
                         >
                           {m.sender === 'ai' && (
                             <div className="flex items-center gap-1 text-[10px] font-bold opacity-85">
-                              <Bot className="h-3 w-3" /> AI Auto-Reply
+                              <Bot className="h-3 w-3" /> {m.senderName || 'AI Auto-Reply'}
+                            </div>
+                          )}
+                          {m.sender === 'admin' && activeConv.channel === 'fb_comment' && m.senderName && (
+                            <div className="text-[10px] font-bold opacity-85">
+                              {m.senderName}
                             </div>
                           )}
                           {m.mediaUrl && (
@@ -1398,6 +1471,33 @@ export default function JiaPixelUnifiedInboxPage() {
               </div>
 
               <div className="p-2.5 border-t border-border bg-card space-y-2">
+                {activeConv.channel === 'fb_comment' && (
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="text-muted-foreground font-semibold">Reply as:</span>
+                    <button
+                      type="button"
+                      onClick={() => setCommentReplyMode('public')}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        commentReplyMode === 'public'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Public Comment Reply
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCommentReplyMode('private')}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        commentReplyMode === 'private'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Private Inbox (DM)
+                    </button>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-1">
                   {templates.map((qr) => (
                     <span
@@ -1473,11 +1573,37 @@ export default function JiaPixelUnifiedInboxPage() {
                     </Button>
                   </div>
                 )}
+                {pendingFile && (
+                  <div className="flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 p-1.5">
+                    <span className="text-xs font-bold text-primary shrink-0">📎</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold text-foreground truncate">{pendingFile.name}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {(pendingFile.size / (1024 * 1024) >= 1
+                          ? `${(pendingFile.size / (1024 * 1024)).toFixed(2)} MB`
+                          : `${Math.max(1, Math.round(pendingFile.size / 1024))} KB`)} • Direct to Meta (No R2)
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setPendingFile(null)}
+                      className="h-6 w-6 shrink-0"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                )}
                 <form onSubmit={handleSendReply} className="flex items-center gap-2">
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept={
+                      activeConv && ['messenger', 'instagram', 'whatsapp'].includes(activeConv.channel)
+                        ? 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar,.mp3,.wav,.ogg,.mp4,.mov'
+                        : 'image/jpeg,image/png,image/webp,image/gif'
+                    }
                     onChange={handleImageFileSelect}
                     className="hidden"
                   />
@@ -1488,7 +1614,11 @@ export default function JiaPixelUnifiedInboxPage() {
                     disabled={uploadingImage || sending}
                     onClick={() => fileInputRef.current?.click()}
                     className="h-9 w-9 shrink-0"
-                    title="Upload Image to R2 (chat-media/)"
+                    title={
+                      activeConv && ['messenger', 'instagram', 'whatsapp'].includes(activeConv.channel)
+                        ? 'Attach image or file (max 4 MB — sent directly to Meta, no R2)'
+                        : 'Upload Image (max 4 MB)'
+                    }
                   >
                     {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
                   </Button>
@@ -1521,7 +1651,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     className="flex-1 min-h-[36px] max-h-28 resize-y rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
                     disabled={sending}
                   />
-                  <Button type="submit" size="sm" disabled={sending || (!replyText.trim() && !mediaUrl.trim())} className="h-9 px-3 gap-1.5 shrink-0">
+                  <Button type="submit" size="sm" disabled={sending || (!replyText.trim() && !mediaUrl.trim() && !pendingFile)} className="h-9 px-3 gap-1.5 shrink-0">
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     Send
                   </Button>

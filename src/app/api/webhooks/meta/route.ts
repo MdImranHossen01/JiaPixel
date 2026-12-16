@@ -251,7 +251,7 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        if (mc.fbCommentAutoReply && Array.isArray(entry?.changes)) {
+        if ((mc.messenger || mc.fbCommentAutoReply) && Array.isArray(entry?.changes)) {
           const pageToken = safeDecrypt(mc.metaPageAccessToken)?.trim();
           const keywords = String(mc.fbCommentKeywords || 'price,dam,দাম,কত,koto,order,অর্ডার,inbox,ইনবক্স,website,ওয়েবসাইট,nite chai,নিতে চাই,agrohi,আগ্রহী,demo,ডেমো,demo din,ডেমো দিন,feature,feature jante chai,details,বিস্তারিত,kivabe,কীভাবে,eta kivabe somvob,interested,pp,pm,info,package,প্যাকেজ')
             .split(',')
@@ -265,32 +265,100 @@ export async function POST(req: NextRequest) {
             if (!val?.comment_id || !val?.message) continue;
             if (mc.metaPageId && val?.from?.id === mc.metaPageId) continue;
 
-            const commentText = String(val.message).toLowerCase();
-            const matched = keywords.length === 0 || keywords.some((k) => commentText.includes(k));
-            if (!matched || !pageToken) continue;
+            // Deduplicate webhook retries
+            const alreadySaved = await ChatMessage.exists({ externalMessageId: val.comment_id });
+            if (alreadySaved) continue;
 
-            // Fetch the Facebook post caption so the private inbox reply is 100% relevant to the exact post
-            let postCaption = '';
-            if (val?.post_id && mc.aiAutoReply) {
+            const rawComment = String(val.message).trim();
+            const commenterName = String(val?.from?.name || '').trim() || 'FB Commenter';
+            const postId = val?.post_id ? String(val.post_id) : '';
+            const threadExternalId = `${postId || 'post'}_${val?.from?.id || val.comment_id}`;
+            const detectedPhone = extractBdPhoneFromText(rawComment) || '';
+
+            let conversation = await ChatConversation.findOne({
+              channel: 'fb_comment',
+              externalId: threadExternalId,
+            });
+
+            // Fetch post caption once (cached on conversation.postMessage)
+            let postCaption = conversation?.postMessage || '';
+            if (!postCaption && postId && pageToken) {
               try {
                 const postRes = await fetch(
-                  `https://graph.facebook.com/v21.0/${encodeURIComponent(val.post_id)}?fields=message&access_token=${encodeURIComponent(pageToken)}`
+                  `https://graph.facebook.com/v21.0/${encodeURIComponent(postId)}?fields=message&access_token=${encodeURIComponent(pageToken)}`,
+                  { signal: AbortSignal.timeout(3000) }
                 );
                 if (postRes.ok) {
                   const postData = await postRes.json();
                   postCaption = String(postData?.message || '').trim().slice(0, 1200);
                 }
               } catch {
-                // non-blocking fallback to static reply
+                // non-blocking
               }
             }
+
+            if (!conversation) {
+              conversation = await ChatConversation.create({
+                channel: 'fb_comment',
+                externalId: threadExternalId,
+                postId: postId || undefined,
+                postMessage: postCaption ? postCaption.slice(0, 300) : undefined,
+                commentId: val.comment_id,
+                customerName: commenterName,
+                customerPhone: detectedPhone || undefined,
+                status: 'open',
+                unreadCount: 1,
+                lastMessageText: rawComment,
+                lastMessageSender: 'customer',
+                lastMessageAt: new Date(),
+              });
+            } else {
+              conversation.commentId = val.comment_id;
+              if (postId && !conversation.postId) conversation.postId = postId;
+              if (postCaption && !conversation.postMessage) {
+                conversation.postMessage = postCaption.slice(0, 300);
+              }
+              if (commenterName && conversation.customerName === 'FB Commenter') {
+                conversation.customerName = commenterName;
+              }
+              if (detectedPhone && !conversation.customerPhone) {
+                conversation.customerPhone = detectedPhone;
+              }
+              conversation.lastMessageText = rawComment;
+              conversation.lastMessageSender = 'customer';
+              conversation.lastMessageAt = new Date();
+              conversation.unreadCount = (conversation.unreadCount || 0) + 1;
+              if (conversation.status === 'resolved') conversation.status = 'open';
+              if (conversation.isArchived) conversation.isArchived = false;
+              await conversation.save();
+            }
+
+            const savedCommentMsg = await ChatMessage.create({
+              conversationId: conversation._id,
+              sender: 'customer',
+              senderName: conversation.customerName,
+              text: rawComment,
+              externalMessageId: val.comment_id,
+            });
+
+            await triggerPusherEvent(mc, 'unified-inbox', 'new-message', {
+              conversationId: String(conversation._id),
+              conversation: conversation.toObject(),
+              message: savedCommentMsg.toObject(),
+            });
+
+            if (!mc.fbCommentAutoReply || !pageToken) continue;
+
+            const commentText = rawComment.toLowerCase();
+            const matched = keywords.length === 0 || keywords.some((k) => commentText.includes(k));
+            if (!matched) continue;
 
             let privateReplyText = String(mc.fbCommentPrivateReply || '').trim();
             if (mc.aiAutoReply) {
               try {
                 const promptText = postCaption
-                  ? `A customer commented "${String(val.message).trim()}" on our Facebook post.\n\nFacebook Post Content:\n${postCaption}\n\nWrite a helpful, friendly private inbox DM reply specifically relevant to this post and the customer's comment. Reply in the same language (Bengali/English) as the customer, keep it concise (2-4 lines), and invite them to reply or share their WhatsApp/phone number.`
-                  : `A customer commented "${String(val.message).trim()}" on our Facebook post. Write a short, friendly private inbox DM reply addressing their comment in the same language.`;
+                  ? `A customer commented "${rawComment}" on our Facebook post.\n\nFacebook Post Content:\n${postCaption}\n\nWrite a helpful, friendly private inbox DM reply specifically relevant to this post and the customer's comment. Reply in the same language (Bengali/English) as the customer, keep it concise (2-4 lines), and invite them to reply or share their WhatsApp/phone number.`
+                  : `A customer commented "${rawComment}" on our Facebook post. Write a short, friendly private inbox DM reply addressing their comment in the same language.`;
                 const aiDm = await generateAiAutoReply(settings, promptText, []);
                 if (aiDm && aiDm.trim()) {
                   privateReplyText = aiDm.trim();
@@ -301,18 +369,30 @@ export async function POST(req: NextRequest) {
             }
 
             if (mc.fbCommentPublicReply) {
-              await fetch(
+              const pubRes = await fetch(
                 `https://graph.facebook.com/v21.0/${val.comment_id}/comments?access_token=${encodeURIComponent(pageToken)}`,
                 {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ message: mc.fbCommentPublicReply }),
                 }
-              ).catch(() => {});
+              ).catch(() => null);
+              if (pubRes?.ok) {
+                const pubMsg = await ChatMessage.create({
+                  conversationId: conversation._id,
+                  sender: 'ai',
+                  senderName: 'Auto-Reply (Public)',
+                  text: mc.fbCommentPublicReply,
+                });
+                await triggerPusherEvent(mc, 'unified-inbox', 'new-message', {
+                  conversationId: String(conversation._id),
+                  message: pubMsg.toObject(),
+                });
+              }
             }
 
             if (privateReplyText) {
-              await fetch(
+              const dmRes = await fetch(
                 `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
                 {
                   method: 'POST',
@@ -322,7 +402,19 @@ export async function POST(req: NextRequest) {
                     message: { text: privateReplyText },
                   }),
                 }
-              ).catch(() => {});
+              ).catch(() => null);
+              if (dmRes?.ok) {
+                const dmMsg = await ChatMessage.create({
+                  conversationId: conversation._id,
+                  sender: 'ai',
+                  senderName: 'Auto-Reply (Private DM)',
+                  text: privateReplyText,
+                });
+                await triggerPusherEvent(mc, 'unified-inbox', 'new-message', {
+                  conversationId: String(conversation._id),
+                  message: dmMsg.toObject(),
+                });
+              }
             }
           }
         }

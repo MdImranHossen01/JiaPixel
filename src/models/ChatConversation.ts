@@ -1,11 +1,14 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
 
-export type ChatChannel = 'website' | 'messenger' | 'instagram' | 'whatsapp';
+export type ChatChannel = 'website' | 'messenger' | 'instagram' | 'whatsapp' | 'fb_comment';
 export type ChatStatus = 'open' | 'pending' | 'resolved';
 
 export interface IChatConversation extends Document {
   channel: ChatChannel;
-  externalId: string; // sessionId (website), PSID (messenger), IGSID (instagram), phone (whatsapp)
+  externalId: string; // sessionId (website), PSID (messenger), IGSID (instagram), phone (whatsapp), post_user (fb_comment)
+  postId?: string;
+  postMessage?: string;
+  commentId?: string;
   customerName: string;
   customerPhone?: string;
   customerEmail?: string;
@@ -30,11 +33,14 @@ const ChatConversationSchema: Schema<IChatConversation> = new Schema(
   {
     channel: {
       type: String,
-      enum: ['website', 'messenger', 'instagram', 'whatsapp'],
+      enum: ['website', 'messenger', 'instagram', 'whatsapp', 'fb_comment'],
       required: true,
       index: true,
     },
     externalId: { type: String, required: true, trim: true },
+    postId: { type: String, trim: true },
+    postMessage: { type: String, trim: true },
+    commentId: { type: String, trim: true },
     customerName: { type: String, default: 'Visitor', trim: true },
     customerPhone: { type: String, trim: true },
     customerEmail: { type: String, trim: true },

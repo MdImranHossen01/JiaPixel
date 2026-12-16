@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
       ];
     }
 
-    const [conversations, unreadTotal, websiteCount, messengerCount, instagramCount, whatsappCount, archivedCount] =
+    const [conversations, unreadTotal, websiteCount, messengerCount, instagramCount, whatsappCount, fbCommentCount, archivedCount] =
       await Promise.all([
         ChatConversation.find(query).sort({ lastMessageAt: -1 }).limit(100).lean(),
         ChatConversation.countDocuments({ isArchived: { $ne: true }, unreadCount: { $gt: 0 } }),
@@ -67,18 +67,20 @@ export async function GET(req: NextRequest) {
         ChatConversation.countDocuments({ isArchived: { $ne: true }, channel: 'messenger' }),
         ChatConversation.countDocuments({ isArchived: { $ne: true }, channel: 'instagram' }),
         ChatConversation.countDocuments({ isArchived: { $ne: true }, channel: 'whatsapp' }),
+        ChatConversation.countDocuments({ isArchived: { $ne: true }, channel: 'fb_comment' }),
         ChatConversation.countDocuments({ isArchived: true }),
       ]);
 
     return NextResponse.json({
       conversations,
       counts: {
-        all: websiteCount + messengerCount + instagramCount + whatsappCount,
+        all: websiteCount + messengerCount + instagramCount + whatsappCount + fbCommentCount,
         unread: unreadTotal,
         website: websiteCount,
         messenger: messengerCount,
         instagram: instagramCount,
         whatsapp: whatsappCount,
+        fb_comment: fbCommentCount,
         archived: archivedCount,
       },
       config: {
