@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
     const pusherMeta = {
       pusherKey: mc.pusherKey || '',
       pusherCluster: mc.pusherCluster || 'ap2',
+      supportOnline: mc.supportOnline !== false,
     };
 
     if (!conversation) return NextResponse.json({ messages: [], ...pusherMeta });
@@ -93,6 +94,7 @@ export async function POST(req: NextRequest) {
       conversation.lastMessageAt = new Date();
       conversation.unreadCount = (conversation.unreadCount || 0) + 1;
       if (conversation.status === 'resolved') conversation.status = 'open';
+      if (conversation.isArchived) conversation.isArchived = false;
       await conversation.save();
     }
 

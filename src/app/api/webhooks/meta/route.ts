@@ -87,6 +87,7 @@ async function handleIncomingChannelMessage(params: {
     conversation.lastMessageAt = new Date();
     conversation.unreadCount = (conversation.unreadCount || 0) + 1;
     if (conversation.status === 'resolved') conversation.status = 'open';
+    if (conversation.isArchived) conversation.isArchived = false;
     await conversation.save();
   }
 

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import connectDB from '@/lib/db';
@@ -13,6 +14,26 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+
+    // Handle 1-click Support Online/Offline toggle
+    if (typeof body?.supportOnline === 'boolean') {
+      await connectDB();
+      let settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 });
+      if (!settings) {
+        settings = await GlobalSettings.create({ messagingConfig: { supportOnline: body.supportOnline } });
+      } else {
+        settings.messagingConfig = {
+          ...(settings.messagingConfig || {}),
+          supportOnline: body.supportOnline,
+        };
+        settings.markModified('messagingConfig');
+        await settings.save({ validateBeforeSave: false });
+      }
+      revalidateTag('messaging-config', 'max');
+      revalidatePath('/', 'layout');
+      return NextResponse.json({ supportOnline: body.supportOnline });
+    }
+
     const rawList = Array.isArray(body?.quickReplies) ? body.quickReplies : [];
     const cleaned = rawList
       .map((item: any) => ({

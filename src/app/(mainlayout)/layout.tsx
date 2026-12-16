@@ -27,6 +27,7 @@ const getCachedMessagingPublic = unstable_cache(
         welcomeMessage: mc.welcomeMessage || '',
         pusherKey: mc.pusherKey || '',
         pusherCluster: mc.pusherCluster || 'ap2',
+        supportOnline: mc.supportOnline !== false,
       };
     } catch {
       return null;
@@ -55,6 +56,8 @@ const Mainlayout = async ({ children }: { children: React.ReactNode }) => {
               welcomeMessage={mc?.welcomeMessage}
               pusherKey={mc?.pusherKey}
               pusherCluster={mc?.pusherCluster}
+              supportOnline={mc?.supportOnline}
+              side="right"
             />
           )}
         </main>

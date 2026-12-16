@@ -32,6 +32,13 @@ import {
   Receipt,
   CreditCard,
   Copy,
+  MoreVertical,
+  Archive,
+  ArchiveRestore,
+  User,
+  Mail,
+  Building2,
+  MapPin,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +47,7 @@ import { toast } from 'sonner';
 import Swal from 'sweetalert2';
 import { UnifiedMessagingConfigCard } from '@/components/admin/UnifiedMessagingConfigCard';
 
-type ChannelFilter = 'all' | 'unread' | 'website' | 'messenger' | 'instagram' | 'whatsapp';
+type ChannelFilter = 'all' | 'unread' | 'website' | 'messenger' | 'instagram' | 'whatsapp' | 'archived';
 
 interface ConversationItem {
   _id: string;
@@ -48,10 +55,14 @@ interface ConversationItem {
   externalId: string;
   customerName: string;
   customerPhone?: string;
+  customerEmail?: string;
+  businessName?: string;
+  customerAddress?: string;
   status: 'open' | 'pending' | 'resolved';
   tags: string[];
   notes?: string;
   aiPaused: boolean;
+  isArchived?: boolean;
   unreadCount: number;
   lastMessageText: string;
   lastMessageSender: 'customer' | 'admin' | 'ai';
@@ -97,6 +108,27 @@ const CUSTOMER_LABELS = [
 
 const SUGGESTED_TAGS = ['Interested', 'Lead', 'Ordered', 'Delivered', 'Due', 'Paid', 'Client', 'Need Followup', 'Fake'];
 
+function isGenericCustomerName(name?: string | null): boolean {
+  const n = String(name || '').trim();
+  if (!n) return true;
+  return /^(Visitor(\s+#[A-Z0-9]+)?|(WEBSITE|MESSENGER|INSTAGRAM|WHATSAPP)\s+User)$/i.test(n);
+}
+
+/**
+ * Display Priority:
+ * 1. Real Name (manual / FB / IG / WA profile name)
+ * 2. Phone Number (wins over Email if both exist)
+ * 3. Email Address
+ * 4. Fallback Visitor / Channel code
+ */
+function getConversationDisplayName(conv: Pick<ConversationItem, 'customerName' | 'customerPhone' | 'customerEmail' | 'externalId'>): string {
+  const realName = !isGenericCustomerName(conv.customerName) ? conv.customerName.trim() : '';
+  if (realName) return realName;
+  if (conv.customerPhone?.trim()) return conv.customerPhone.trim();
+  if (conv.customerEmail?.trim()) return conv.customerEmail.trim();
+  return conv.customerName?.trim() || `Visitor #${String(conv.externalId || '').slice(-4).toUpperCase()}`;
+}
+
 function playInboxChime() {
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -141,7 +173,9 @@ export default function JiaPixelUnifiedInboxPage() {
     messenger: 0,
     instagram: 0,
     whatsapp: 0,
+    archived: 0,
   });
+  const [showChatMenu, setShowChatMenu] = useState(false);
   const [config, setConfig] = useState<any>(null);
   const [settingsState, setSettingsState] = useState<any>({ messagingConfig: {} });
   const [geminiKeyInput, setGeminiKeyInput] = useState('');
@@ -152,6 +186,7 @@ export default function JiaPixelUnifiedInboxPage() {
   const [labelFilter, setLabelFilter] = useState<string>('all');
   const [customLabelInput, setCustomLabelInput] = useState('');
   const [search, setSearch] = useState('');
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [activeConv, setActiveConv] = useState<ConversationItem | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
@@ -161,7 +196,11 @@ export default function JiaPixelUnifiedInboxPage() {
   const [sending, setSending] = useState(false);
   const [pusherConnected, setPusherConnected] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
+  const [nameDraft, setNameDraft] = useState('');
+  const [businessNameDraft, setBusinessNameDraft] = useState('');
   const [phoneDraft, setPhoneDraft] = useState('');
+  const [emailDraft, setEmailDraft] = useState('');
+  const [addressDraft, setAddressDraft] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [clientRequests, setClientRequests] = useState<any[]>([]);
@@ -169,10 +208,25 @@ export default function JiaPixelUnifiedInboxPage() {
   const [syncLead, setSyncLead] = useState<any>(null);
   const [billSummary, setBillSummary] = useState<any>(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
-  const [invItemName, setInvItemName] = useState('E-Commerce Website Development');
-  const [invPrice, setInvPrice] = useState('11999');
+  const [invClientName, setInvClientName] = useState('');
+  const [invBusinessName, setInvBusinessName] = useState('');
+  const [invClientPhone, setInvClientPhone] = useState('');
+  const [invClientEmail, setInvClientEmail] = useState('');
+  const [invClientAddress, setInvClientAddress] = useState('Bangladesh');
+  const [invCurrency, setInvCurrency] = useState<'BDT' | 'USD'>('BDT');
+  const [invItems, setInvItems] = useState<{ name: string; quantity: number; price: number }[]>([
+    { name: 'E-Commerce Website Package', quantity: 1, price: 3500 },
+  ]);
+  const [invMaintenance, setInvMaintenance] = useState('0');
+  const [invDiscountType, setInvDiscountType] = useState<'fixed' | 'percentage'>('fixed');
+  const [invDiscountValue, setInvDiscountValue] = useState('0');
+  const [invPrevDue, setInvPrevDue] = useState('0');
   const [invPaid, setInvPaid] = useState('0');
   const [invMethod, setInvMethod] = useState('bKash');
+  const [invRenewDate, setInvRenewDate] = useState('');
+  const [invRenewFee, setInvRenewFee] = useState('0');
+  const [invAdminNote, setInvAdminNote] = useState('');
+  const [invPasteToChat, setInvPasteToChat] = useState(true);
   const [creatingInv, setCreatingInv] = useState(false);
   const [payBillId, setPayBillId] = useState<string | null>(null);
   const [payAmount, setPayAmount] = useState('');
@@ -188,6 +242,19 @@ export default function JiaPixelUnifiedInboxPage() {
   const activeConvIdRef = useRef<string | null>(null);
   const soundEnabledRef = useRef<boolean>(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastTypingSentRef = useRef<number>(0);
+
+  const notifyAdminTyping = (conv: ConversationItem | null) => {
+    if (!conv || conv.channel !== 'website') return;
+    const now = Date.now();
+    if (now - lastTypingSentRef.current < 3000) return;
+    lastTypingSentRef.current = now;
+    fetch('/api/inbox/typing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversationId: conv._id }),
+    }).catch(() => {});
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -255,6 +322,27 @@ export default function JiaPixelUnifiedInboxPage() {
     } catch {}
   };
 
+  const [togglingOnline, setTogglingOnline] = useState(false);
+
+  const handleToggleSupportOnline = async () => {
+    const nextOnline = !(config?.supportOnline !== false);
+    setTogglingOnline(true);
+    try {
+      const res = await fetch('/api/inbox/templates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ supportOnline: nextOnline }),
+      });
+      if (!res.ok) throw new Error('Failed to update status');
+      setConfig((prev: any) => ({ ...(prev || {}), supportOnline: nextOnline }));
+      toast.success(nextOnline ? 'Customer Support is now Online' : 'Customer Support is now Offline');
+    } catch {
+      toast.error('Failed to update online status');
+    } finally {
+      setTogglingOnline(false);
+    }
+  };
+
   const handleToggleSettings = () => {
     const next = !showSettings;
     setShowSettings(next);
@@ -287,7 +375,12 @@ export default function JiaPixelUnifiedInboxPage() {
   const openConversation = async (conv: ConversationItem) => {
     setActiveConv(conv);
     setNotesDraft(conv.notes || '');
+    setNameDraft(isGenericCustomerName(conv.customerName) ? '' : conv.customerName || '');
+    setBusinessNameDraft(conv.businessName || '');
     setPhoneDraft(conv.customerPhone || '');
+    setEmailDraft(conv.customerEmail || '');
+    setAddressDraft(conv.customerAddress || '');
+    setShowSearchSuggestions(false);
     setLoadingMsgs(true);
     try {
       const res = await fetch(`/api/inbox/messages?conversationId=${encodeURIComponent(conv._id)}`);
@@ -444,15 +537,65 @@ export default function JiaPixelUnifiedInboxPage() {
     }
   };
 
+  const openCreateInvoiceModal = () => {
+    if (!activeConv) return;
+    const preName = nameDraft.trim() || (!isGenericCustomerName(activeConv.customerName) ? activeConv.customerName : '');
+    const prePhone = (phoneDraft || activeConv.customerPhone || '').trim();
+    const preEmail = (emailDraft || activeConv.customerEmail || '').trim();
+    const preBiz = (businessNameDraft || activeConv.businessName || '').trim();
+    const preAddr = (addressDraft || activeConv.customerAddress || '').trim() || 'Bangladesh';
+    const preNote = (notesDraft || activeConv.notes || '').trim();
+    setInvClientName(preName || prePhone || '');
+    setInvBusinessName(preBiz);
+    setInvClientPhone(prePhone);
+    setInvClientEmail(preEmail);
+    setInvClientAddress(preAddr);
+    setInvCurrency('BDT');
+    setInvItems([{ name: 'E-Commerce Website Package', quantity: 1, price: 3500 }]);
+    setInvMaintenance('0');
+    setInvDiscountType('fixed');
+    setInvDiscountValue('0');
+    setInvPrevDue(String(Math.max(0, Math.round(Number(billSummary?.totalDue || 0)))));
+    setInvPaid('0');
+    setInvMethod('bKash');
+    setInvRenewDate('');
+    setInvRenewFee('0');
+    setInvAdminNote(preNote);
+    setInvPasteToChat(true);
+    setShowInvoiceModal(true);
+  };
+
+  const invSubtotal = invItems.reduce((sum, it) => sum + Math.max(1, Number(it.quantity || 1)) * Math.max(0, Number(it.price || 0)), 0);
+  const invServiceCharge = Math.max(0, Number(invMaintenance) || 0);
+  const invDiscVal = Math.max(0, Number(invDiscountValue) || 0);
+  const invDiscount =
+    invDiscountType === 'percentage'
+      ? Math.round(((invSubtotal + invServiceCharge) * invDiscVal) / 100)
+      : Math.min(invSubtotal + invServiceCharge, invDiscVal);
+  const invTotal = Math.max(0, invSubtotal + invServiceCharge - invDiscount);
+  const invGrandTotal = invTotal + Math.max(0, Number(invPrevDue) || 0);
+  const invPaidNum = Math.max(0, Number(invPaid) || 0);
+  const invDueNum = Math.max(0, invGrandTotal - invPaidNum);
+  const invCurrSymbol = invCurrency === 'USD' ? '$' : '৳';
+
   const handleCreateInvoice = async () => {
     if (!activeConv) return;
-    const phone = (phoneDraft || activeConv.customerPhone || '').trim();
-    if (!phone) {
-      toast.error('Please enter customer phone number first');
+    const clientName = invClientName.trim();
+    const phone = invClientPhone.trim();
+    const validItems = invItems
+      .map((it) => ({
+        name: it.name.trim(),
+        quantity: Math.max(1, Number(it.quantity || 1)),
+        price: Math.max(0, Number(it.price || 0)),
+      }))
+      .filter((it) => it.name.length > 0);
+
+    if (!clientName || !phone) {
+      toast.error('Client Name and WhatsApp/Phone number are required');
       return;
     }
-    if (!invItemName.trim() || Number(invPrice) <= 0) {
-      toast.error('Enter valid service name and price');
+    if (validItems.length === 0) {
+      toast.error('Add at least one invoice item');
       return;
     }
     setCreatingInv(true);
@@ -462,18 +605,31 @@ export default function JiaPixelUnifiedInboxPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'create_bill',
-          clientName: activeConv.customerName || 'Client',
+          clientName,
+          businessName: invBusinessName.trim() || undefined,
           clientPhone: phone,
+          clientEmail: invClientEmail.trim() || undefined,
+          clientAddress: invClientAddress.trim() || 'Bangladesh',
+          currency: invCurrency,
+          items: validItems,
+          serviceCharge: invServiceCharge,
+          discountType: invDiscountType,
+          discountValue: invDiscVal,
+          prevDue: Math.max(0, Number(invPrevDue) || 0),
+          cashIn: invPaidNum,
           paymentMethod: invMethod,
-          cashIn: Number(invPaid) || 0,
-          items: [{ name: invItemName.trim(), quantity: 1, price: Number(invPrice) }],
+          renewDate: invRenewDate || undefined,
+          renewFee: Math.max(0, Number(invRenewFee) || 0),
+          adminNote: invAdminNote.trim() || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to create invoice');
       const link = data.publicUrl || data.bill?.publicUrl || (data.bill?.invoiceNo ? `${window.location.origin}/bills/${data.bill.invoiceNo}` : '');
-      if (link) {
-        setReplyText(`📄 Invoice #${data.bill?.invoiceNo || ''}\n🔗 ${link}`);
+      if (invPasteToChat && link) {
+        setReplyText(
+          `📄 Invoice #${data.bill?.invoiceNo || ''}\n💰 Total: ${invCurrSymbol}${invGrandTotal} | Paid: ${invCurrSymbol}${invPaidNum} | Due: ${invCurrSymbol}${invDueNum}\n🔗 ${link}`
+        );
       }
       setShowInvoiceModal(false);
       toast.success(`Invoice #${data.bill?.invoiceNo || ''} created!`);
@@ -682,6 +838,28 @@ export default function JiaPixelUnifiedInboxPage() {
     setCustomLabelInput('');
   };
 
+  const handleToggleArchive = async () => {
+    if (!activeConv) return;
+    const nextArchived = !activeConv.isArchived;
+    setShowChatMenu(false);
+    try {
+      const res = await fetch('/api/inbox/conversations', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversationId: activeConv._id, isArchived: nextArchived }),
+      });
+      if (!res.ok) throw new Error('Failed to update archive status');
+      const movedId = activeConv._id;
+      setConversations((prev) => prev.filter((c) => c._id !== movedId));
+      setActiveConv(null);
+      setMessages([]);
+      toast.success(nextArchived ? 'Chat moved to Archived folder' : 'Chat restored from Archive');
+      fetchConversations();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update archive status');
+    }
+  };
+
   const handleDeleteConversation = async () => {
     if (!activeConv) return;
     const result = await Swal.fire({
@@ -736,6 +914,20 @@ export default function JiaPixelUnifiedInboxPage() {
               </>
             )}
           </Badge>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleToggleSupportOnline}
+            disabled={togglingOnline}
+            className="h-8 gap-1.5 text-xs"
+            title="Toggle Customer Support Online/Offline indicator on website"
+          >
+            <span
+              className="h-2.5 w-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: config?.supportOnline !== false ? '#22c55e' : '#ef4444' }}
+            />
+            {config?.supportOnline !== false ? 'Online' : 'Offline'}
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setSoundEnabled((v) => !v)} className="h-8 gap-1.5 text-xs">
             {soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-primary" /> : <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />}
             {soundEnabled ? 'Sound ON' : 'Muted'}
@@ -782,10 +974,60 @@ export default function JiaPixelUnifiedInboxPage() {
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, phone, message..."
-                className="pl-8 h-8 text-xs"
+                onFocus={() => setShowSearchSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowSearchSuggestions(false), 180)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setShowSearchSuggestions(true);
+                }}
+                placeholder="Search name, phone, email, message..."
+                className="pl-8 pr-7 h-8 text-xs"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setShowSearchSuggestions(false);
+                  }}
+                  className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {showSearchSuggestions && search.trim().length > 0 && (
+                <div className="absolute left-0 right-0 top-9 z-40 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-xl divide-y divide-border/60">
+                  {conversations.length === 0 ? (
+                    <div className="p-2.5 text-[11px] text-muted-foreground text-center">
+                      {loadingList ? 'Searching...' : 'No matching conversations'}
+                    </div>
+                  ) : (
+                    conversations.slice(0, 8).map((c) => (
+                      <button
+                        key={`sug-${c._id}`}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          openConversation(c);
+                        }}
+                        className="w-full text-left px-2.5 py-2 hover:bg-muted/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-bold truncate">{getConversationDisplayName(c)}</span>
+                          <ChannelBadge channel={c.channel} />
+                        </div>
+                        {(c.customerPhone || c.customerEmail) && (
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            {[c.customerPhone, c.customerEmail].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
+                        <p className="text-[10px] text-muted-foreground truncate mt-0.5">{c.lastMessageText || '—'}</p>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
             <select
               value={labelFilter}
@@ -808,6 +1050,7 @@ export default function JiaPixelUnifiedInboxPage() {
                   { id: 'messenger', label: `FB (${counts.messenger})` },
                   { id: 'instagram', label: `IG (${counts.instagram})` },
                   { id: 'whatsapp', label: `WA (${counts.whatsapp})` },
+                  { id: 'archived', label: `Archived (${counts.archived || 0})` },
                 ] as { id: ChannelFilter; label: string }[]
               ).map((tab) => (
                 <button
@@ -847,7 +1090,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-xs text-foreground truncate">{conv.customerName}</span>
+                      <span className="font-bold text-xs text-foreground truncate">{getConversationDisplayName(conv)}</span>
                       {conv.unreadCount > 0 && (
                         <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5">
                           {conv.unreadCount}
@@ -902,11 +1145,11 @@ export default function JiaPixelUnifiedInboxPage() {
                   </Button>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm truncate">{activeConv.customerName}</span>
+                      <span className="font-bold text-sm truncate">{getConversationDisplayName(activeConv)}</span>
                       <ChannelBadge channel={activeConv.channel} />
                     </div>
                     <p className="text-[11px] text-muted-foreground truncate">
-                      {activeConv.customerPhone || activeConv.externalId}
+                      {[activeConv.customerPhone, activeConv.customerEmail].filter(Boolean).join(' • ') || activeConv.externalId}
                     </p>
                   </div>
                 </div>
@@ -953,15 +1196,49 @@ export default function JiaPixelUnifiedInboxPage() {
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {activeConv.status === 'resolved' ? 'Reopen' : 'Resolve'}
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={handleDeleteConversation}
-                    className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    title="Delete Chat History"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setShowChatMenu((v) => !v)}
+                      className="h-7 w-7"
+                      title="More actions"
+                    >
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </Button>
+                    {showChatMenu && (
+                      <>
+                        <div className="fixed inset-0 z-30" onClick={() => setShowChatMenu(false)} />
+                        <div className="absolute right-0 top-8 z-40 w-40 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg py-1">
+                          <button
+                            type="button"
+                            onClick={handleToggleArchive}
+                            className="w-full px-3 py-1.5 text-left text-xs font-medium hover:bg-muted flex items-center gap-2 cursor-pointer"
+                          >
+                            {activeConv.isArchived ? (
+                              <>
+                                <ArchiveRestore className="h-3.5 w-3.5 text-primary" /> Unarchive
+                              </>
+                            ) : (
+                              <>
+                                <Archive className="h-3.5 w-3.5 text-muted-foreground" /> Archive
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowChatMenu(false);
+                              handleDeleteConversation();
+                            }}
+                            className="w-full px-3 py-1.5 text-left text-xs font-medium text-destructive hover:bg-destructive/10 flex items-center gap-2 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1120,7 +1397,10 @@ export default function JiaPixelUnifiedInboxPage() {
                   </Button>
                   <Input
                     value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
+                    onChange={(e) => {
+                      setReplyText(e.target.value);
+                      if (e.target.value.trim()) notifyAdminTyping(activeConv);
+                    }}
                     placeholder={`Reply via ${activeConv.channel}...`}
                     className="h-9 text-xs"
                     disabled={sending}
@@ -1143,16 +1423,40 @@ export default function JiaPixelUnifiedInboxPage() {
             <>
               <div className="space-y-1">
                 <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Client Details</p>
-                <p className="text-sm font-bold text-foreground">{activeConv.customerName}</p>
+                <p className="text-sm font-bold text-foreground truncate">{getConversationDisplayName(activeConv)}</p>
                 <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                   <Globe className="h-3.5 w-3.5" /> Channel: <span className="capitalize font-medium text-foreground">{activeConv.channel}</span>
                 </p>
               </div>
               <div className="space-y-1.5">
                 <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                  <User className="h-3 w-3" /> Customer Name
+                </label>
+                <Input value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} placeholder="Enter customer name..." className="h-8 text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                  <Building2 className="h-3 w-3" /> Business Name
+                </label>
+                <Input value={businessNameDraft} onChange={(e) => setBusinessNameDraft(e.target.value)} placeholder="Optional business name..." className="h-8 text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
                   <Phone className="h-3 w-3" /> Phone Number
                 </label>
                 <Input value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} placeholder="01XXXXXXXXX" className="h-8 text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                  <Mail className="h-3 w-3" /> Email Address
+                </label>
+                <Input type="email" value={emailDraft} onChange={(e) => setEmailDraft(e.target.value)} placeholder="customer@email.com" className="h-8 text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                  <MapPin className="h-3 w-3" /> Address
+                </label>
+                <Input value={addressDraft} onChange={(e) => setAddressDraft(e.target.value)} placeholder="Enter address..." className="h-8 text-xs" />
               </div>
               <div className="space-y-1.5">
                 <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
@@ -1203,7 +1507,16 @@ export default function JiaPixelUnifiedInboxPage() {
                   size="sm"
                   variant="outline"
                   disabled={savingMeta}
-                  onClick={() => patchConversation({ notes: notesDraft, customerPhone: phoneDraft })}
+                  onClick={() =>
+                    patchConversation({
+                      customerName: nameDraft.trim(),
+                      businessName: businessNameDraft.trim(),
+                      customerPhone: phoneDraft,
+                      customerEmail: emailDraft.trim(),
+                      customerAddress: addressDraft.trim(),
+                      notes: notesDraft,
+                    })
+                  }
                   className="w-full h-8 text-xs gap-1.5"
                 >
                   {savingMeta ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
@@ -1227,50 +1540,210 @@ export default function JiaPixelUnifiedInboxPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setShowInvoiceModal((v) => !v)}
+                  onClick={openCreateInvoiceModal}
                   className="w-full h-7 text-xs gap-1 font-semibold border-primary/40 text-primary hover:bg-primary/10"
                 >
                   <Plus className="h-3.5 w-3.5" /> Create Invoice (+ Link)
                 </Button>
 
                 {showInvoiceModal && (
-                  <div className="rounded-lg border border-border bg-background p-2.5 space-y-2">
-                    <Input
-                      value={invItemName}
-                      onChange={(e) => setInvItemName(e.target.value)}
-                      placeholder="Service / Item name"
-                      className="h-7 text-xs"
-                    />
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <Input
-                        type="number"
-                        value={invPrice}
-                        onChange={(e) => setInvPrice(e.target.value)}
-                        placeholder="Total ৳"
-                        className="h-7 text-xs"
-                      />
-                      <Input
-                        type="number"
-                        value={invPaid}
-                        onChange={(e) => setInvPaid(e.target.value)}
-                        placeholder="Paid ৳"
-                        className="h-7 text-xs"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={invMethod}
-                        onChange={(e) => setInvMethod(e.target.value)}
-                        className="h-7 flex-1 rounded-md border border-input bg-background px-2 text-xs"
-                      >
-                        <option value="bKash">bKash</option>
-                        <option value="Nagad">Nagad</option>
-                        <option value="Bank">Bank</option>
-                        <option value="Cash">Cash</option>
-                      </select>
-                      <Button size="sm" disabled={creatingInv} onClick={handleCreateInvoice} className="h-7 text-xs px-3">
-                        {creatingInv ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Create'}
-                      </Button>
+                  <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3">
+                    <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-2xl">
+                      <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-3.5 border-b border-border bg-card">
+                        <h3 className="text-sm font-bold flex items-center gap-2">
+                          <Receipt className="h-4 w-4 text-primary" /> Create New Invoice (Manage Bills)
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setShowInvoiceModal(false)}
+                          className="p-1 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="p-5 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Client Name *</label>
+                            <Input value={invClientName} onChange={(e) => setInvClientName(e.target.value)} placeholder="Client full name" className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Business Name (Optional)</label>
+                            <Input value={invBusinessName} onChange={(e) => setInvBusinessName(e.target.value)} placeholder="Business name" className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">WhatsApp # / Phone *</label>
+                            <Input value={invClientPhone} onChange={(e) => setInvClientPhone(e.target.value)} placeholder="017XXXXXXXX" className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Client Email(s)</label>
+                            <Input value={invClientEmail} onChange={(e) => setInvClientEmail(e.target.value)} placeholder="a@gmail.com, b@gmail.com" className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Client Address</label>
+                            <Input value={invClientAddress} onChange={(e) => setInvClientAddress(e.target.value)} placeholder="Bangladesh" className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Currency</label>
+                            <select
+                              value={invCurrency}
+                              onChange={(e) => setInvCurrency(e.target.value === 'USD' ? 'USD' : 'BDT')}
+                              className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs"
+                            >
+                              <option value="BDT">BDT (৳)</option>
+                              <option value="USD">USD ($)</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Invoice Items */}
+                        <div className="space-y-2 pt-2 border-t border-border">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-foreground">Invoice Items *</label>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setInvItems((prev) => [...prev, { name: '', quantity: 1, price: 0 }])}
+                              className="h-7 text-[11px] gap-1"
+                            >
+                              <Plus className="h-3 w-3" /> Add Item
+                            </Button>
+                          </div>
+                          {invItems.map((it, idx) => (
+                            <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                              <Input
+                                value={it.name}
+                                onChange={(e) =>
+                                  setInvItems((prev) => prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)))
+                                }
+                                placeholder="Item description / service name"
+                                className="col-span-6 h-8 text-xs"
+                              />
+                              <Input
+                                type="number"
+                                min={1}
+                                value={it.quantity}
+                                onChange={(e) =>
+                                  setInvItems((prev) => prev.map((row, i) => (i === idx ? { ...row, quantity: Number(e.target.value) || 1 } : row)))
+                                }
+                                placeholder="Qty"
+                                className="col-span-2 h-8 text-xs"
+                              />
+                              <Input
+                                type="number"
+                                min={0}
+                                value={it.price}
+                                onChange={(e) =>
+                                  setInvItems((prev) => prev.map((row, i) => (i === idx ? { ...row, price: Number(e.target.value) || 0 } : row)))
+                                }
+                                placeholder="Price"
+                                className="col-span-3 h-8 text-xs"
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                disabled={invItems.length <= 1}
+                                onClick={() => setInvItems((prev) => prev.filter((_, i) => i !== idx))}
+                                className="col-span-1 h-8 w-8 text-destructive hover:bg-destructive/10"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Charges, Discount, Payment & Renewal */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-border">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Maintenance</label>
+                            <Input type="number" min={0} value={invMaintenance} onChange={(e) => setInvMaintenance(e.target.value)} className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Discount Type</label>
+                            <select
+                              value={invDiscountType}
+                              onChange={(e) => setInvDiscountType(e.target.value === 'percentage' ? 'percentage' : 'fixed')}
+                              className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs"
+                            >
+                              <option value="fixed">Fixed</option>
+                              <option value="percentage">Percentage (%)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Discount Val</label>
+                            <Input type="number" min={0} value={invDiscountValue} onChange={(e) => setInvDiscountValue(e.target.value)} className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Prev Due</label>
+                            <Input type="number" min={0} value={invPrevDue} onChange={(e) => setInvPrevDue(e.target.value)} className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Cash In / Paid</label>
+                            <Input type="number" min={0} value={invPaid} onChange={(e) => setInvPaid(e.target.value)} className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Pay Method</label>
+                            <select
+                              value={invMethod}
+                              onChange={(e) => setInvMethod(e.target.value)}
+                              className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs"
+                            >
+                              <option value="bKash">bKash</option>
+                              <option value="Nagad">Nagad</option>
+                              <option value="Rocket">Rocket</option>
+                              <option value="Bank">Bank</option>
+                              <option value="Cash">Cash</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Renew Date (Optional)</label>
+                            <Input type="date" value={invRenewDate} onChange={(e) => setInvRenewDate(e.target.value)} className="h-8 text-xs" />
+                          </div>
+                          <div className="space-y-1 sm:col-span-2">
+                            <label className="text-[11px] font-semibold text-muted-foreground">Renewal Fee</label>
+                            <Input type="number" min={0} value={invRenewFee} onChange={(e) => setInvRenewFee(e.target.value)} className="h-8 text-xs" />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-muted-foreground">Internal Admin Note (Hidden from Client)</label>
+                          <textarea
+                            value={invAdminNote}
+                            onChange={(e) => setInvAdminNote(e.target.value)}
+                            rows={2}
+                            placeholder="Optional internal note..."
+                            className="w-full rounded-lg border border-input bg-background p-2 text-xs outline-none focus:border-primary"
+                          />
+                        </div>
+
+                        {/* Live Summary & Footer */}
+                        <div className="rounded-xl border border-border bg-muted/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                          <span>Total: {invCurrSymbol}{invGrandTotal}</span>
+                          <span className="text-primary">Paid: {invCurrSymbol}{invPaidNum}</span>
+                          <span className="text-destructive">Due: {invCurrSymbol}{invDueNum}</span>
+                        </div>
+
+                        <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={invPasteToChat}
+                            onChange={(e) => setInvPasteToChat(e.target.checked)}
+                            className="h-3.5 w-3.5 accent-primary"
+                          />
+                          <span>Save করেই Invoice Link ও পেমেন্ট তথ্য চ্যাটে পেস্ট করো</span>
+                        </label>
+                      </div>
+                      <div className="sticky bottom-0 flex items-center justify-end gap-2 px-5 py-3 border-t border-border bg-card">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setShowInvoiceModal(false)}>
+                          Cancel
+                        </Button>
+                        <Button type="button" size="sm" disabled={creatingInv} onClick={handleCreateInvoice} className="gap-1.5 font-bold">
+                          {creatingInv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Receipt className="h-3.5 w-3.5" />}
+                          Create Invoice
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 )}

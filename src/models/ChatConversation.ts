@@ -9,11 +9,14 @@ export interface IChatConversation extends Document {
   customerName: string;
   customerPhone?: string;
   customerEmail?: string;
+  businessName?: string;
+  customerAddress?: string;
   customerAvatar?: string;
   status: ChatStatus;
   tags: string[];
   notes?: string;
   aiPaused: boolean;
+  isArchived?: boolean;
   unreadCount: number;
   lastMessageText: string;
   lastMessageSender: 'customer' | 'admin' | 'ai';
@@ -35,6 +38,8 @@ const ChatConversationSchema: Schema<IChatConversation> = new Schema(
     customerName: { type: String, default: 'Visitor', trim: true },
     customerPhone: { type: String, trim: true },
     customerEmail: { type: String, trim: true },
+    businessName: { type: String, trim: true },
+    customerAddress: { type: String, trim: true },
     customerAvatar: { type: String, trim: true },
     status: {
       type: String,
@@ -45,6 +50,7 @@ const ChatConversationSchema: Schema<IChatConversation> = new Schema(
     tags: [{ type: String, trim: true }],
     notes: { type: String, default: '' },
     aiPaused: { type: Boolean, default: false },
+    isArchived: { type: Boolean, default: false, index: true },
     unreadCount: { type: Number, default: 0 },
     lastMessageText: { type: String, default: '' },
     lastMessageSender: {
@@ -59,8 +65,8 @@ const ChatConversationSchema: Schema<IChatConversation> = new Schema(
 );
 
 ChatConversationSchema.index({ channel: 1, externalId: 1 }, { unique: true });
-// Auto-cleanup inactive conversations 90 days after their last message
-ChatConversationSchema.index({ lastMessageAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });
+// Index for sorting and 90-day auto-archive queries (archived chats stay in Archived folder)
+ChatConversationSchema.index({ lastMessageAt: -1 });
 
 const ChatConversation: Model<IChatConversation> =
   mongoose.models.ChatConversation ||

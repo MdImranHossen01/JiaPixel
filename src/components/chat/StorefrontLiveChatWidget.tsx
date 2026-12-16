@@ -3,7 +3,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { MessageCircle, X, Send, Loader2, Bot, Image as ImageIcon } from 'lucide-react';
+import { Headset, X, Send, Loader2, Bot, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -21,6 +21,8 @@ interface StorefrontLiveChatWidgetProps {
   welcomeMessage?: string;
   pusherKey?: string;
   pusherCluster?: string;
+  supportOnline?: boolean;
+  side?: 'right' | 'left';
 }
 
 export function StorefrontLiveChatWidget({
@@ -28,6 +30,8 @@ export function StorefrontLiveChatWidget({
   welcomeMessage = 'আসসালামু আলাইকুম! কীভাবে সাহায্য করতে পারি?',
   pusherKey = '',
   pusherCluster = 'ap2',
+  supportOnline = true,
+  side = 'right',
 }: StorefrontLiveChatWidgetProps) {
   const [open, setOpen] = useState(false);
   const [sessionId, setSessionId] = useState('');
@@ -41,6 +45,11 @@ export function StorefrontLiveChatWidget({
   const [loadedHistory, setLoadedHistory] = useState(false);
   const [livePusherKey, setLivePusherKey] = useState(pusherKey);
   const [livePusherCluster, setLivePusherCluster] = useState(pusherCluster || 'ap2');
+  const [isSupportOnline, setIsSupportOnline] = useState<boolean>(supportOnline !== false);
+  const [showScrollPrompt, setShowScrollPrompt] = useState(false);
+  const [promptDismissed, setPromptDismissed] = useState(false);
+  const [isAdminTyping, setIsAdminTyping] = useState(false);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -54,7 +63,35 @@ export function StorefrontLiveChatWidget({
     setSessionId(sid);
     setCustomerName(localStorage.getItem('store_live_chat_name') || '');
     setCustomerPhone(localStorage.getItem('store_live_chat_phone') || '');
+    if (sessionStorage.getItem('store_live_chat_prompt_dismissed') === '1') {
+      setPromptDismissed(true);
+    }
   }, []);
+
+  // Show proactive "Hi! Need any help?" bubble once visitor scrolls down (zero API calls)
+  useEffect(() => {
+    if (typeof window === 'undefined' || open || promptDismissed) return;
+    const onScroll = () => {
+      if (window.scrollY > 250) {
+        setShowScrollPrompt(true);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [open, promptDismissed]);
+
+  const dismissPrompt = () => {
+    setShowScrollPrompt(false);
+    setPromptDismissed(true);
+    try {
+      sessionStorage.setItem('store_live_chat_prompt_dismissed', '1');
+    } catch {}
+  };
+
+  const handleOpenChat = () => {
+    setOpen(true);
+    if (showScrollPrompt) dismissPrompt();
+  };
 
   // Load history only when user actually opens the chat box (zero API calls until opened!)
   useEffect(() => {
@@ -65,6 +102,7 @@ export function StorefrontLiveChatWidget({
         if (d?.messages) setMessages(d.messages);
         if (d?.pusherKey) setLivePusherKey(d.pusherKey);
         if (d?.pusherCluster) setLivePusherCluster(d.pusherCluster);
+        if (typeof d?.supportOnline === 'boolean') setIsSupportOnline(d.supportOnline);
         setLoadedHistory(true);
       })
       .catch(() => setLoadedHistory(true));
@@ -91,7 +129,13 @@ export function StorefrontLiveChatWidget({
                 data: { channel: `website-chat-${sessionId}` },
               })
             );
+          } else if (parsed.event === 'typing') {
+            setIsAdminTyping(true);
+            if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+            typingTimeoutRef.current = setTimeout(() => setIsAdminTyping(false), 4000);
           } else if (parsed.event === 'new-message' && parsed.data) {
+            setIsAdminTyping(false);
+            if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
             const payload = typeof parsed.data === 'string' ? JSON.parse(parsed.data) : parsed.data;
             if (payload?.text || payload?.mediaUrl) {
               setMessages((prev) => [
@@ -121,6 +165,7 @@ export function StorefrontLiveChatWidget({
 
     return () => {
       if (pingTimer) clearInterval(pingTimer);
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       if (ws) ws.close();
     };
   }, [open, sessionId, livePusherKey, livePusherCluster]);
@@ -129,7 +174,7 @@ export function StorefrontLiveChatWidget({
     if (open) {
       bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, open]);
+  }, [messages, open, isAdminTyping]);
 
   const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -192,18 +237,30 @@ export function StorefrontLiveChatWidget({
   };
 
   return (
-    <div className="fixed bottom-14 right-2 md:bottom-14 md:right-4 z-50">
+    <div
+      className={
+        side === 'left'
+          ? 'fixed bottom-20 left-3 md:bottom-6 md:left-5 z-50'
+          : 'fixed bottom-14 right-2 md:bottom-14 md:right-4 z-50'
+      }
+    >
       {open ? (
         <div className="w-[calc(100vw-2rem)] sm:w-[350px] h-[460px] max-h-[75vh] rounded-2xl border border-border bg-card text-card-foreground shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
           {/* Header */}
           <div className="bg-primary text-primary-foreground px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
               <div className="h-8 w-8 rounded-full bg-primary-foreground/20 flex items-center justify-center shrink-0">
-                <MessageCircle className="h-4 w-4" />
+                <Headset className="h-4 w-4" />
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold truncate">{brandName} Live Chat</p>
-                <p className="text-[11px] opacity-85">Typically replies instantly</p>
+                <p className="text-[11px] opacity-90 flex items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 rounded-full inline-block shrink-0"
+                    style={{ backgroundColor: isSupportOnline ? '#22c55e' : '#ef4444' }}
+                  />
+                  {isSupportOnline ? 'Online • Typically replies instantly' : 'Offline • Leave a message'}
+                </p>
               </div>
             </div>
             <button
@@ -237,8 +294,36 @@ export function StorefrontLiveChatWidget({
           {/* Messages */}
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-background/60">
             <div className="flex items-start gap-2">
-              <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-xs text-foreground">
-                {welcomeMessage}
+              <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-xs text-foreground leading-relaxed">
+                {isSupportOnline ? (
+                  welcomeMessage
+                ) : (
+                  <div className="space-y-2">
+                    <p>
+                      I&apos;m currently offline. Please leave your mobile or WhatsApp number and I&apos;ll get back to you shortly. For urgent inquiries, feel free to call or WhatsApp me at{' '}
+                      <a href="tel:01919011101" className="font-bold text-primary underline">
+                        01919011101
+                      </a>
+                      .
+                    </p>
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <a
+                        href="tel:01919011101"
+                        className="inline-flex items-center rounded-md bg-primary text-primary-foreground px-2.5 py-1 text-[11px] font-semibold hover:opacity-90"
+                      >
+                        📞 Call Now
+                      </a>
+                      <a
+                        href="https://wa.me/8801919011101"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center rounded-md border border-border bg-background text-foreground px-2.5 py-1 text-[11px] font-semibold hover:bg-muted"
+                      >
+                        💬 WhatsApp
+                      </a>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -275,6 +360,18 @@ export function StorefrontLiveChatWidget({
                 </div>
               );
             })}
+            {isAdminTyping && (
+              <div className="flex justify-start">
+                <div className="rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-xs text-muted-foreground flex items-center gap-1.5">
+                  <span className="text-[11px] font-medium">Typing</span>
+                  <span className="inline-flex items-center gap-0.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.3s]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.15s]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-current animate-bounce" />
+                  </span>
+                </div>
+              </div>
+            )}
             <div ref={bottomRef} />
           </div>
 
@@ -322,15 +419,67 @@ export function StorefrontLiveChatWidget({
           </div>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="h-12 w-12 rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-105 transition-transform flex items-center justify-center cursor-pointer"
-          aria-label="Open Live Chat"
-          title="Live Chat"
-        >
-          <MessageCircle className="h-6 w-6" />
-        </button>
+        <div className={`relative flex items-center gap-2 ${side === 'left' ? 'flex-row-reverse' : 'flex-row'}`}>
+          {/* Proactive Scroll Prompt Bubble */}
+          {showScrollPrompt && !promptDismissed && (
+            <div className="flex items-center gap-1.5 rounded-full border border-border bg-card text-card-foreground shadow-xl px-3 py-1.5 text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-300 whitespace-nowrap">
+              <button
+                type="button"
+                onClick={handleOpenChat}
+                className="cursor-pointer hover:text-primary transition-colors"
+              >
+                Hi! Need any help? 👋
+              </button>
+              <button
+                type="button"
+                onClick={dismissPrompt}
+                aria-label="Dismiss chat prompt"
+                className="p-0.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+
+          {/* Customer Support Button with Online/Offline Light & Hover Tooltip */}
+          <div className="relative group">
+            {!(showScrollPrompt && !promptDismissed) && (
+              <div
+                className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${
+                  side === 'left' ? 'left-full ml-2.5' : 'right-full mr-2.5'
+                } hidden sm:flex items-center gap-1.5 rounded-lg border border-border bg-popover text-popover-foreground px-2.5 py-1 text-[11px] font-semibold shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ backgroundColor: isSupportOnline ? '#22c55e' : '#ef4444' }}
+                />
+                {isSupportOnline ? 'Customer Support: Online' : 'Customer Support: Offline'}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleOpenChat}
+              className="relative h-12 w-12 rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-105 transition-transform flex items-center justify-center cursor-pointer"
+              aria-label={isSupportOnline ? 'Customer Support Online - Open Live Chat' : 'Customer Support Offline - Leave a Message'}
+            >
+              <Headset className="h-6 w-6" />
+              {/* Green / Red Status Light */}
+              <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center">
+                {isSupportOnline && (
+                  <span
+                    className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                    style={{ backgroundColor: '#22c55e' }}
+                  />
+                )}
+                <span
+                  className="relative inline-flex h-3 w-3 rounded-full border-2 border-background"
+                  style={{ backgroundColor: isSupportOnline ? '#22c55e' : '#ef4444' }}
+                />
+              </span>
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
