@@ -37,8 +37,8 @@ export async function POST(req: NextRequest) {
     const rawList = Array.isArray(body?.quickReplies) ? body.quickReplies : [];
     const cleaned = rawList
       .map((item: any) => ({
-        shortcut: String(item?.shortcut || '').trim().replace(/^\/+/, '').slice(0, 30),
-        text: String(item?.text || '').trim().slice(0, 1000),
+        shortcut: String(item?.shortcut || '').trim().replace(/^\/+/, '').slice(0, 40),
+        text: String(item?.text || '').trim().slice(0, 4000),
       }))
       .filter((item: any) => item.shortcut && item.text)
       .slice(0, 30);
