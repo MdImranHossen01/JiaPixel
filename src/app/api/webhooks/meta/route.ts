@@ -5,7 +5,9 @@ import GlobalSettings from '@/models/GlobalSettings';
 import ChatConversation, { ChatChannel } from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
 import {
+  extractBdPhoneFromText,
   generateAiAutoReply,
+  normalizeBdPhone,
   safeDecrypt,
   sendChannelMessage,
   triggerPusherEvent,
@@ -53,13 +55,20 @@ async function handleIncomingChannelMessage(params: {
     if (exists) return;
   }
 
+  const rawPhone = customerPhone || (channel === 'whatsapp' ? externalId : '');
+  const normalizedRawPhone = rawPhone ? normalizeBdPhone(rawPhone) : '';
+  const detectedPhone =
+    (/^01[3-9]\d{8}$/.test(normalizedRawPhone) ? normalizedRawPhone : normalizedRawPhone || '') ||
+    extractBdPhoneFromText(text) ||
+    '';
+
   let conversation = await ChatConversation.findOne({ channel, externalId });
   if (!conversation) {
     conversation = await ChatConversation.create({
       channel,
       externalId,
       customerName: customerName || `${channel.toUpperCase()} User`,
-      customerPhone: customerPhone || (channel === 'whatsapp' ? externalId : undefined),
+      customerPhone: detectedPhone || undefined,
       status: 'open',
       unreadCount: 1,
       lastMessageText: text || '[Attachment]',
@@ -69,6 +78,9 @@ async function handleIncomingChannelMessage(params: {
   } else {
     if (customerName && conversation.customerName.endsWith('User')) {
       conversation.customerName = customerName;
+    }
+    if (detectedPhone && !conversation.customerPhone) {
+      conversation.customerPhone = detectedPhone;
     }
     conversation.lastMessageText = text || '[Attachment]';
     conversation.lastMessageSender = 'customer';

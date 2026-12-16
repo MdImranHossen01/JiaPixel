@@ -333,6 +333,14 @@ export default function JiaPixelUnifiedInboxPage() {
               setMessages((prev) =>
                 prev.some((m) => m._id === incomingMsg._id) ? prev : [...prev, incomingMsg]
               );
+              if (incomingConv?.customerPhone) {
+                setActiveConv((prev) =>
+                  prev && prev._id === convId && prev.customerPhone !== incomingConv.customerPhone
+                    ? { ...prev, customerPhone: incomingConv.customerPhone }
+                    : prev
+                );
+                setPhoneDraft((prev) => (prev ? prev : incomingConv.customerPhone || ''));
+              }
             }
             if (incomingMsg?.sender === 'customer' && soundEnabledRef.current) {
               playInboxChime();

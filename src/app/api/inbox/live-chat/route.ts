@@ -4,7 +4,7 @@ import connectDB from '@/lib/db';
 import GlobalSettings from '@/models/GlobalSettings';
 import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
-import { generateAiAutoReply, triggerPusherEvent } from '@/lib/messaging';
+import { extractBdPhoneFromText, generateAiAutoReply, normalizeBdPhone, triggerPusherEvent } from '@/lib/messaging';
 
 export async function GET(req: NextRequest) {
   try {
@@ -48,7 +48,12 @@ export async function POST(req: NextRequest) {
     const text = String(body?.text || '').trim().slice(0, 2000);
     const mediaUrl = body?.mediaUrl ? String(body.mediaUrl).trim().slice(0, 500) : undefined;
     const customerName = String(body?.customerName || '').trim().slice(0, 80);
-    const customerPhone = String(body?.customerPhone || '').trim().slice(0, 30);
+    const rawCustomerPhone = String(body?.customerPhone || '').trim().slice(0, 30);
+    const normalizedInputPhone = rawCustomerPhone ? normalizeBdPhone(rawCustomerPhone) : '';
+    const detectedPhone =
+      (/^01[3-9]\d{8}$/.test(normalizedInputPhone) ? normalizedInputPhone : '') ||
+      extractBdPhoneFromText(text) ||
+      '';
 
     if (!sessionId || (!text && !mediaUrl)) {
       return NextResponse.json({ message: 'sessionId and text or mediaUrl are required' }, { status: 400 });
@@ -71,7 +76,7 @@ export async function POST(req: NextRequest) {
         channel: 'website',
         externalId: sessionId,
         customerName: customerName || `Visitor #${sessionId.slice(-4).toUpperCase()}`,
-        customerPhone: customerPhone || undefined,
+        customerPhone: detectedPhone || undefined,
         status: 'open',
         unreadCount: 1,
         lastMessageText: text || '[Image]',
@@ -80,7 +85,9 @@ export async function POST(req: NextRequest) {
       });
     } else {
       if (customerName) conversation.customerName = customerName;
-      if (customerPhone) conversation.customerPhone = customerPhone;
+      if (detectedPhone && (!conversation.customerPhone || normalizedInputPhone)) {
+        conversation.customerPhone = detectedPhone;
+      }
       conversation.lastMessageText = text || '[Image]';
       conversation.lastMessageSender = 'customer';
       conversation.lastMessageAt = new Date();

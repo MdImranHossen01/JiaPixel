@@ -12,6 +12,50 @@ export function safeDecrypt(val?: string | null): string {
   }
 }
 
+/**
+ * Normalizes a Bangladeshi phone number (Bangla/English digits, +880/880/+88/00880/spaces/dashes)
+ * to a clean 11-digit 01XXXXXXXXX format.
+ */
+export function normalizeBdPhone(phone?: string | null): string {
+  if (!phone) return '';
+  const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  let normalized = String(phone).trim();
+  for (let i = 0; i < 10; i++) {
+    normalized = normalized.replace(new RegExp(banglaDigits[i], 'g'), String(i));
+  }
+  let cleaned = normalized.replace(/[^0-9]/g, '');
+  if (cleaned.startsWith('00880')) {
+    cleaned = cleaned.substring(4);
+  } else if (cleaned.startsWith('0088')) {
+    cleaned = cleaned.substring(4);
+  } else if (cleaned.startsWith('880')) {
+    cleaned = cleaned.substring(2);
+  } else if (cleaned.startsWith('88')) {
+    cleaned = cleaned.substring(2);
+  }
+  if (cleaned.length === 10 && !cleaned.startsWith('0')) {
+    cleaned = '0' + cleaned;
+  }
+  return cleaned;
+}
+
+/**
+ * Extracts and normalizes the first valid 11-digit BD mobile number (01[3-9]XXXXXXXX)
+ * from any free-form chat message text (supports Bangla/English digits, +880, 880, +88, spaces, dashes).
+ */
+export function extractBdPhoneFromText(text?: string | null): string | null {
+  if (!text) return null;
+  const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  let ascii = String(text);
+  for (let i = 0; i < 10; i++) {
+    ascii = ascii.replace(new RegExp(banglaDigits[i], 'g'), String(i));
+  }
+  const match = ascii.match(/(?:(?:\+|00)?88)?[\s\-]*0?1[3-9](?:[\s\-]*\d){8}/);
+  if (!match) return null;
+  const normalized = normalizeBdPhone(match[0]);
+  return /^01[3-9]\d{8}$/.test(normalized) ? normalized : null;
+}
+
 export async function triggerPusherEvent(
   messagingConfig: any,
   channel: string,

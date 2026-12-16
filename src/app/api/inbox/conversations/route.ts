@@ -6,6 +6,7 @@ import connectDB from '@/lib/db';
 import GlobalSettings from '@/models/GlobalSettings';
 import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
+import { normalizeBdPhone } from '@/lib/messaging';
 import { deleteMultipleFromR2 } from '@/lib/r2';
 
 export async function GET(req: NextRequest) {
@@ -98,7 +99,11 @@ export async function PATCH(req: NextRequest) {
     if (typeof aiPaused === 'boolean') update.aiPaused = aiPaused;
     if (markRead) update.unreadCount = 0;
     if (typeof customerName === 'string' && customerName.trim()) update.customerName = customerName.trim();
-    if (typeof customerPhone === 'string') update.customerPhone = customerPhone.trim();
+    if (typeof customerPhone === 'string') {
+      const cleaned = customerPhone.trim();
+      const norm = cleaned ? normalizeBdPhone(cleaned) : '';
+      update.customerPhone = /^01[3-9]\d{8}$/.test(norm) ? norm : cleaned;
+    }
 
     const updated = await ChatConversation.findByIdAndUpdate(
       conversationId,
