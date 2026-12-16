@@ -1,4 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
 import React, { useState } from 'react';
@@ -97,7 +97,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
           {mc.enabled && (
             <Link href="/dashboard/admin/inbox">
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-semibold">
-                Open Unified Inbox â†’
+                Open Unified Inbox →
               </Button>
             </Link>
           )}
@@ -182,7 +182,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
 
             {/* Pusher Realtime Config */}
             <div className="space-y-2">
-              <p className="text-xs font-bold text-foreground uppercase tracking-wider">Pusher Realtime (Optional â€” Free Tier 200k msgs/day)</p>
+              <p className="text-xs font-bold text-foreground uppercase tracking-wider">Pusher Realtime (Optional — Free Tier 200k msgs/day)</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground">Pusher App ID</Label>
@@ -294,7 +294,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
                   type="text"
                   value={mc.welcomeMessage || ''}
                   onChange={(e) => updateMc({ welcomeMessage: e.target.value })}
-                  placeholder="à¦†à¦¸à¦¸à¦¾à¦²à¦¾à¦®à§ à¦†à¦²à¦¾à¦‡à¦•à§à¦®! à¦•à§€à¦­à¦¾à¦¬à§‡ à¦¸à¦¾à¦¹à¦¾à¦¯à§à¦¯ à¦•à¦°à¦¤à§‡ à¦ªà¦¾à¦°à¦¿?"
+                  placeholder="আসসালামু আলাইকুম! কীভাবে সাহায্য করতে পারি?"
                   className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
                 />
               </div>
@@ -316,7 +316,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
                     <Label className="text-[11px] text-muted-foreground">FB Comment Trigger Keywords (comma separated)</Label>
                     <input
                       type="text"
-                      value={mc.fbCommentKeywords || 'price,dam,à¦¦à¦¾à¦®,à¦•à¦¤,order,à¦…à¦°à§à¦¡à¦¾à¦°,inbox'}
+                      value={mc.fbCommentKeywords || 'price,dam,দাম,কত,order,অর্ডার,inbox'}
                       onChange={(e) => updateMc({ fbCommentKeywords: e.target.value })}
                       className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
                     />
@@ -327,7 +327,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
                       type="text"
                       value={mc.fbCommentPublicReply || ''}
                       onChange={(e) => updateMc({ fbCommentPublicReply: e.target.value })}
-                      placeholder="à¦§à¦¨à§à¦¯à¦¬à¦¾à¦¦! à¦†à¦ªà¦¨à¦¾à¦° à¦‡à¦¨à¦¬à¦•à§à¦¸à§‡ à¦¬à¦¿à¦¸à§à¦¤à¦¾à¦°à¦¿à¦¤ à¦ªà¦¾à¦ à¦¾à¦¨à§‹ à¦¹à§Ÿà§‡à¦›à§‡à¥¤"
+                      placeholder="ধন্যবাদ! আপনার ইনবক্সে বিস্তারিত পাঠানো হয়েছে।"
                       className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
                     />
                   </div>
@@ -337,7 +337,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
                       type="text"
                       value={mc.fbCommentPrivateReply || ''}
                       onChange={(e) => updateMc({ fbCommentPrivateReply: e.target.value })}
-                      placeholder="à¦†à¦¸à¦¸à¦¾à¦²à¦¾à¦®à§ à¦†à¦²à¦¾à¦‡à¦•à§à¦®! à¦•à§‹à¦¨ à¦ªà§à¦°à§‹à¦¡à¦¾à¦•à§à¦Ÿà¦Ÿà¦¿ à¦¸à¦®à§à¦ªà¦°à§à¦•à§‡ à¦œà¦¾à¦¨à¦¤à§‡ à¦šà¦¾à¦¨?"
+                      placeholder="আসসালামু আলাইকুম! কোন প্রোডাক্টটি সম্পর্কে জানতে চান?"
                       className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
                     />
                   </div>
@@ -350,4 +350,3 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
     </Card>
   );
 }
-
