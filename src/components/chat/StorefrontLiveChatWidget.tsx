@@ -192,7 +192,7 @@ export function StorefrontLiveChatWidget({
   };
 
   return (
-    <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40">
+    <div className="fixed bottom-14 right-2 md:bottom-14 md:right-4 z-50">
       {open ? (
         <div className="w-[calc(100vw-2rem)] sm:w-[350px] h-[460px] max-h-[75vh] rounded-2xl border border-border bg-card text-card-foreground shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
           {/* Header */}
