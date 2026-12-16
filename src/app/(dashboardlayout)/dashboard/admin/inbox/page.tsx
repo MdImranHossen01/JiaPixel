@@ -233,6 +233,7 @@ export default function JiaPixelUnifiedInboxPage() {
   });
   const [commentReplyMode, setCommentReplyMode] = useState<'public' | 'private'>('public');
   const [showChatMenu, setShowChatMenu] = useState(false);
+  const [showMobileDetails, setShowMobileDetails] = useState(false);
   const [config, setConfig] = useState<any>(null);
   const [settingsState, setSettingsState] = useState<any>({ messagingConfig: {} });
   const [geminiKeyInput, setGeminiKeyInput] = useState('');
@@ -554,7 +555,14 @@ export default function JiaPixelUnifiedInboxPage() {
               }
             }
             if (convId) {
-              const isBrandNewConv = Boolean(incomingConv && !knownConvIdsRef.current.has(convId));
+              const createdMs = (incomingConv as any)?.createdAt ? new Date((incomingConv as any).createdAt).getTime() : 0;
+              const updatedMs = (incomingConv as any)?.updatedAt ? new Date((incomingConv as any).updatedAt).getTime() : 0;
+              const isJustCreated = createdMs > 0 && Math.abs(updatedMs - createdMs) < 3000;
+              const isBrandNewConv = Boolean(
+                incomingConv &&
+                  !knownConvIdsRef.current.has(convId) &&
+                  (isJustCreated || channelFilterRef.current === 'all')
+              );
               if (isBrandNewConv && incomingConv) {
                 knownConvIdsRef.current.add(convId);
                 const ch = incomingConv.channel as keyof typeof counts;
@@ -621,6 +629,7 @@ export default function JiaPixelUnifiedInboxPage() {
   useEffect(() => {
     setPendingFile(null);
     setMediaUrl('');
+    setShowMobileDetails(false);
   }, [activeConv?._id]);
 
   useEffect(() => {
@@ -1073,26 +1082,26 @@ export default function JiaPixelUnifiedInboxPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-primary" />
+      {/* Top Bar (hidden on mobile when a chat is open for full-screen native chat feel) */}
+      <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} flex-wrap items-center justify-between gap-2`}>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight flex items-center gap-2">
+            <MessageSquare className="h-5 w-5 text-primary shrink-0" />
             Unified Inbox
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[11px] sm:text-xs text-muted-foreground">
             Website Live Chat, Messenger, Instagram DM &amp; WhatsApp — all in one place.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="gap-1 text-xs h-8 px-2.5">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <Badge variant="outline" className="gap-1 text-[11px] sm:text-xs h-7 sm:h-8 px-2 sm:px-2.5">
             {pusherConnected ? (
               <>
                 <Wifi className="h-3.5 w-3.5 text-primary" /> Live
               </>
             ) : (
               <>
-                <WifiOff className="h-3.5 w-3.5 text-muted-foreground" /> Manual Refresh
+                <WifiOff className="h-3.5 w-3.5 text-muted-foreground" /> Manual
               </>
             )}
           </Badge>
@@ -1101,31 +1110,31 @@ export default function JiaPixelUnifiedInboxPage() {
             size="sm"
             onClick={handleToggleSupportOnline}
             disabled={togglingOnline}
-            className="h-8 gap-1.5 text-xs"
+            className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1.5 text-[11px] sm:text-xs"
             title="Toggle Customer Support Online/Offline indicator on website"
           >
             <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
+              className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full shrink-0"
               style={{ backgroundColor: config?.supportOnline !== false ? '#22c55e' : '#ef4444' }}
             />
             {config?.supportOnline !== false ? 'Online' : 'Offline'}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setSoundEnabled((v) => !v)} className="h-8 gap-1.5 text-xs">
+          <Button variant="outline" size="sm" onClick={() => setSoundEnabled((v) => !v)} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs">
             {soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-primary" /> : <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />}
-            {soundEnabled ? 'Sound ON' : 'Muted'}
+            <span className="hidden sm:inline">{soundEnabled ? 'Sound ON' : 'Muted'}</span>
           </Button>
           {notifPerm === 'default' && (
-            <Button variant="outline" size="sm" onClick={requestDesktopNotifications} className="h-8 gap-1.5 text-xs border-primary/40 text-primary">
-              Enable Desktop Alerts
+            <Button variant="outline" size="sm" onClick={requestDesktopNotifications} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs border-primary/40 text-primary">
+              Alerts
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={handleToggleSettings} className="h-8 gap-1.5 text-xs">
+          <Button variant="outline" size="sm" onClick={handleToggleSettings} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs">
             <Settings className="h-3.5 w-3.5" />
-            {showSettings ? 'Hide Controls' : 'Channel Controls'}
+            <span>{showSettings ? 'Hide' : 'Controls'}</span>
           </Button>
-          <Button variant="outline" size="sm" onClick={fetchConversations} disabled={loadingList} className="h-8 gap-1.5 text-xs">
+          <Button variant="outline" size="sm" onClick={fetchConversations} disabled={loadingList} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs">
             <RefreshCw className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`} />
-            Refresh
+            <span className="hidden sm:inline">Refresh</span>
           </Button>
         </div>
       </div>
@@ -1153,7 +1162,7 @@ export default function JiaPixelUnifiedInboxPage() {
       )}
 
       {/* Main 3-Column Inbox Shell */}
-      <div className="h-[calc(100vh-9rem)] min-h-[520px] grid grid-cols-1 lg:grid-cols-12 rounded-xl border border-border bg-card overflow-hidden">
+      <div className={`${activeConv ? 'h-[calc(100dvh-5rem)]' : 'h-[calc(100dvh-10.5rem)]'} lg:h-[calc(100vh-9rem)] min-h-[460px] grid grid-cols-1 lg:grid-cols-12 rounded-xl border border-border bg-card overflow-hidden`}>
         {/* Left: Conversation List */}
         <div className={`lg:col-span-3 border-r border-border flex flex-col min-h-0 ${activeConv ? 'hidden lg:flex' : 'flex'}`}>
           <div className="p-3 border-b border-border space-y-2">
@@ -1228,7 +1237,7 @@ export default function JiaPixelUnifiedInboxPage() {
                 </option>
               ))}
             </select>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-nowrap overflow-x-auto pb-1 gap-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {(
                 [
                   { id: 'all', label: `All (${counts.all})` },
@@ -1245,7 +1254,7 @@ export default function JiaPixelUnifiedInboxPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setChannelFilter(tab.id)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                     channelFilter === tab.id
                       ? 'bg-primary text-primary-foreground'
                       : 'bg-muted text-muted-foreground hover:text-foreground'
@@ -1315,7 +1324,7 @@ export default function JiaPixelUnifiedInboxPage() {
         </div>
 
         {/* Center: Active Chat Thread */}
-        <div className={`lg:col-span-6 flex flex-col min-h-0 ${activeConv ? 'flex' : 'hidden lg:flex'}`}>
+        <div className={`lg:col-span-6 flex flex-col min-h-0 ${activeConv && !showMobileDetails ? 'flex' : 'hidden lg:flex'}`}>
           {!activeConv ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
               <MessageSquare className="h-10 w-10 mb-2 opacity-30" />
@@ -1326,20 +1335,36 @@ export default function JiaPixelUnifiedInboxPage() {
             </div>
           ) : (
             <>
-              <div className="p-3 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted/20">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Button variant="ghost" size="sm" onClick={() => setActiveConv(null)} className="lg:hidden h-7 px-2 text-xs">
-                    ← Back
+              <div className="p-2.5 sm:p-3 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted/20">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setShowMobileDetails(false);
+                      setActiveConv(null);
+                    }}
+                    className="lg:hidden h-7 px-1.5 text-xs shrink-0"
+                  >
+                    ←
                   </Button>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm truncate">{getConversationDisplayName(activeConv)}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-xs sm:text-sm truncate">{getConversationDisplayName(activeConv)}</span>
                       <ChannelBadge channel={activeConv.channel} />
                     </div>
-                    <p className="text-[11px] text-muted-foreground truncate">
+                    <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
                       {[activeConv.customerPhone, activeConv.customerEmail].filter(Boolean).join(' • ') || activeConv.externalId}
                     </p>
                   </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowMobileDetails(true)}
+                    className="lg:hidden h-7 px-2 text-[11px] gap-1 shrink-0"
+                  >
+                    <User className="h-3 w-3" /> Details
+                  </Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <select
@@ -1541,11 +1566,11 @@ export default function JiaPixelUnifiedInboxPage() {
                     </button>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex flex-nowrap overflow-x-auto pb-1 gap-1 sm:flex-wrap sm:overflow-visible sm:pb-0 items-center">
                   {templates.map((qr) => (
                     <span
                       key={qr.shortcut}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 hover:bg-muted text-[10px] pl-2 pr-1 py-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                      className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 hover:bg-muted text-[10px] pl-2 pr-1 py-0.5 text-muted-foreground hover:text-foreground transition-colors"
                     >
                       <button
                         type="button"
@@ -1568,7 +1593,7 @@ export default function JiaPixelUnifiedInboxPage() {
                   <button
                     type="button"
                     onClick={() => setShowAddTemplate((v) => !v)}
-                    className="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full border border-dashed border-primary/50 text-primary hover:bg-primary/10 font-semibold cursor-pointer"
+                    className="shrink-0 whitespace-nowrap inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full border border-dashed border-primary/50 text-primary hover:bg-primary/10 font-semibold cursor-pointer"
                   >
                     <Plus className="h-2.5 w-2.5" /> Template
                   </button>
@@ -1638,7 +1663,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     </Button>
                   </div>
                 )}
-                <form onSubmit={handleSendReply} className="flex items-center gap-2">
+                <form onSubmit={handleSendReply} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1656,7 +1681,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     size="icon"
                     disabled={uploadingImage || sending}
                     onClick={() => fileInputRef.current?.click()}
-                    className="h-9 w-9 shrink-0"
+                    className="h-8 w-8 sm:h-9 sm:w-9 shrink-0"
                     title={
                       activeConv && ['messenger', 'instagram', 'whatsapp'].includes(activeConv.channel)
                         ? 'Attach image or file (max 4 MB — sent directly to Meta, no R2)'
@@ -1671,7 +1696,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     size="sm"
                     disabled={generatingAi || sending}
                     onClick={handleGenerateAiDraft}
-                    className="h-9 px-2.5 gap-1 text-xs shrink-0"
+                    className="h-8 sm:h-9 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs shrink-0"
                     title="Generate 1-Click AI Reply Draft"
                   >
                     {generatingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-primary" />}
@@ -1690,11 +1715,11 @@ export default function JiaPixelUnifiedInboxPage() {
                         handleSendReply();
                       }
                     }}
-                    placeholder={`Reply via ${activeConv.channel}... (Shift+Enter for new line)`}
-                    className="flex-1 min-h-[36px] max-h-28 resize-y rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                    placeholder={`Reply via ${activeConv.channel}...`}
+                    className="order-first w-full sm:order-none sm:w-auto sm:flex-1 min-w-0 min-h-[38px] sm:min-h-[36px] max-h-28 resize-y rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
                     disabled={sending}
                   />
-                  <Button type="submit" size="sm" disabled={sending || (!replyText.trim() && !mediaUrl.trim() && !pendingFile)} className="h-9 px-3 gap-1.5 shrink-0">
+                  <Button type="submit" size="sm" disabled={sending || (!replyText.trim() && !mediaUrl.trim() && !pendingFile)} className="ml-auto sm:ml-0 h-8 sm:h-9 px-3 gap-1.5 shrink-0 text-xs">
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     Send
                   </Button>
@@ -1704,8 +1729,16 @@ export default function JiaPixelUnifiedInboxPage() {
           )}
         </div>
 
-        {/* Right: Client Details */}
-        <div className="hidden lg:flex lg:col-span-3 border-l border-border flex-col p-3 space-y-4 overflow-y-auto bg-muted/10">
+        {/* Right: Client Details (also accessible on mobile via Details button) */}
+        <div className={`${activeConv && showMobileDetails ? 'flex' : 'hidden lg:flex'} lg:col-span-3 border-l border-border flex-col p-3 space-y-4 overflow-y-auto bg-muted/10`}>
+          {activeConv && (
+            <div className="lg:hidden flex items-center justify-between pb-2 border-b border-border">
+              <Button variant="ghost" size="sm" onClick={() => setShowMobileDetails(false)} className="h-7 px-2 text-xs">
+                ← Back to Chat
+              </Button>
+              <span className="text-xs font-bold text-foreground">Client Details</span>
+            </div>
+          )}
           {!activeConv ? (
             <div className="text-xs text-muted-foreground text-center mt-10">Client details appear here.</div>
           ) : (
