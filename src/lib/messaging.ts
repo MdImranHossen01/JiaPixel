@@ -286,12 +286,13 @@ export async function sendChannelMessage(
 
     if (options?.directFile) {
       const df = options.directFile;
+      const cleanMime = (df.mimeType || 'application/octet-stream').split(';')[0].trim();
       const uploadFd = new FormData();
       uploadFd.append('messaging_product', 'whatsapp');
-      uploadFd.append('type', df.mimeType || 'application/octet-stream');
+      uploadFd.append('type', cleanMime);
       uploadFd.append(
         'file',
-        new Blob([new Uint8Array(df.buffer)], { type: df.mimeType || 'application/octet-stream' }),
+        new Blob([new Uint8Array(df.buffer)], { type: cleanMime }),
         df.fileName || 'attachment'
       );
 
@@ -383,6 +384,47 @@ export async function sendChannelMessage(
   }
 
   return { ok: false, error: `Unsupported channel: ${channel}` };
+}
+
+/**
+ * Sends a Meta WhatsApp Cloud API approved template message to initiate a conversation
+ * (required by Meta when starting a new WhatsApp chat or after the 24-hour window closes).
+ */
+export async function sendWhatsAppTemplateMessage(
+  messagingConfig: any,
+  toExternalId: string,
+  templateName = 'hello_world',
+  languageCode = 'en_US'
+): Promise<{ ok: boolean; externalMessageId?: string; error?: string }> {
+  const waToken = safeDecrypt(messagingConfig?.whatsappAccessToken)?.trim();
+  const phoneNumberId = messagingConfig?.whatsappPhoneNumberId?.trim();
+  if (!waToken || !phoneNumberId) {
+    return { ok: false, error: 'WhatsApp Phone Number ID or Access Token is not configured.' };
+  }
+
+  const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${waToken}`,
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to: toExternalId,
+      type: 'template',
+      template: {
+        name: templateName.trim() || 'hello_world',
+        language: { code: languageCode.trim() || 'en_US' },
+      },
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, error: data?.error?.message || `WhatsApp Template API HTTP ${res.status}` };
+  }
+
+  return { ok: true, externalMessageId: data?.messages?.[0]?.id };
 }
 
 /**

@@ -319,17 +319,27 @@ export async function POST(req: NextRequest) {
               externalId: threadExternalId,
             });
 
-            // Fetch post caption once (cached on conversation.postMessage)
+            // Fetch post caption, image & permalink once (cached on conversation)
             let postCaption = conversation?.postMessage || '';
-            if (!postCaption && postId && pageToken) {
+            let postImage = conversation?.postImage || '';
+            let postUrl = conversation?.postUrl || '';
+            if ((!postCaption || !postImage) && postId && pageToken) {
               try {
                 const postRes = await fetch(
-                  `https://graph.facebook.com/v21.0/${encodeURIComponent(postId)}?fields=message&access_token=${encodeURIComponent(pageToken)}`,
+                  `https://graph.facebook.com/v21.0/${encodeURIComponent(postId)}?fields=message,full_picture,permalink_url&access_token=${encodeURIComponent(pageToken)}`,
                   { signal: AbortSignal.timeout(3000) }
                 );
                 if (postRes.ok) {
                   const postData = await postRes.json();
-                  postCaption = String(postData?.message || '').trim().slice(0, 1200);
+                  if (!postCaption && postData?.message) {
+                    postCaption = String(postData.message).trim().slice(0, 1200);
+                  }
+                  if (!postImage && postData?.full_picture) {
+                    postImage = String(postData.full_picture).trim();
+                  }
+                  if (!postUrl && postData?.permalink_url) {
+                    postUrl = String(postData.permalink_url).trim();
+                  }
                 }
               } catch {
                 // non-blocking
@@ -341,7 +351,9 @@ export async function POST(req: NextRequest) {
                 channel: 'fb_comment',
                 externalId: threadExternalId,
                 postId: postId || undefined,
-                postMessage: postCaption ? postCaption.slice(0, 300) : undefined,
+                postMessage: postCaption ? postCaption.slice(0, 1000) : undefined,
+                postImage: postImage || undefined,
+                postUrl: postUrl || undefined,
                 commentId: val.comment_id,
                 customerName: commenterName,
                 customerPhone: detectedPhone || undefined,
@@ -355,7 +367,13 @@ export async function POST(req: NextRequest) {
               conversation.commentId = val.comment_id;
               if (postId && !conversation.postId) conversation.postId = postId;
               if (postCaption && !conversation.postMessage) {
-                conversation.postMessage = postCaption.slice(0, 300);
+                conversation.postMessage = postCaption.slice(0, 1000);
+              }
+              if (postImage && !conversation.postImage) {
+                conversation.postImage = postImage;
+              }
+              if (postUrl && !conversation.postUrl) {
+                conversation.postUrl = postUrl;
               }
               if (commenterName && conversation.customerName === 'FB Commenter') {
                 conversation.customerName = commenterName;

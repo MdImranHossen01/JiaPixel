@@ -6,7 +6,7 @@ import connectDB from '@/lib/db';
 import GlobalSettings from '@/models/GlobalSettings';
 import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
-import { normalizeBdPhone } from '@/lib/messaging';
+import { normalizeBdPhone, sendWhatsAppTemplateMessage, triggerPusherEvent } from '@/lib/messaging';
 import { deleteMultipleFromR2 } from '@/lib/r2';
 
 export async function GET(req: NextRequest) {
@@ -99,6 +99,134 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     return NextResponse.json({ message: error?.message || 'Failed to load conversations' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user || (session.user as any).role !== 'admin') {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const {
+      phone,
+      customerName,
+      businessName,
+      customerEmail,
+      customerAddress,
+      sendTemplate,
+      templateName,
+      templateLang,
+    } = body || {};
+
+    const rawPhone = String(phone || '').trim();
+    const digitsOnly = rawPhone.replace(/\D/g, '');
+    if (!digitsOnly || digitsOnly.length < 7) {
+      return NextResponse.json({ message: 'Valid WhatsApp phone number is required' }, { status: 400 });
+    }
+
+    const normBd = normalizeBdPhone(rawPhone);
+    const isBdMobile = /^01[3-9]\d{8}$/.test(normBd);
+    const customerPhone = isBdMobile ? normBd : digitsOnly;
+    const waExternalId = isBdMobile ? `88${normBd}` : digitsOnly;
+
+    await connectDB();
+    const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
+    const mc = settings?.messagingConfig || {};
+
+    let conversation = await ChatConversation.findOne({
+      channel: 'whatsapp',
+      externalId: { $in: [waExternalId, customerPhone] },
+    });
+
+    const cleanName = String(customerName || '').trim();
+    const cleanBiz = String(businessName || '').trim();
+    const cleanEmail = String(customerEmail || '').trim().toLowerCase();
+    const cleanAddr = String(customerAddress || '').trim();
+
+    if (!conversation) {
+      conversation = await ChatConversation.create({
+        channel: 'whatsapp',
+        externalId: waExternalId,
+        customerName: cleanName || customerPhone,
+        customerPhone,
+        businessName: cleanBiz || undefined,
+        customerEmail: cleanEmail || undefined,
+        customerAddress: cleanAddr || undefined,
+        status: 'open',
+        unreadCount: 0,
+        lastMessageText: '',
+        lastMessageSender: 'admin',
+        lastMessageAt: new Date(),
+      });
+    } else {
+      let dirty = false;
+      if (cleanName && (!conversation.customerName || conversation.customerName === conversation.customerPhone || conversation.customerName.endsWith('User'))) {
+        conversation.customerName = cleanName;
+        dirty = true;
+      }
+      if (!conversation.customerPhone) {
+        conversation.customerPhone = customerPhone;
+        dirty = true;
+      }
+      if (cleanBiz && !conversation.businessName) {
+        conversation.businessName = cleanBiz;
+        dirty = true;
+      }
+      if (cleanEmail && !conversation.customerEmail) {
+        conversation.customerEmail = cleanEmail;
+        dirty = true;
+      }
+      if (cleanAddr && !conversation.customerAddress) {
+        conversation.customerAddress = cleanAddr;
+        dirty = true;
+      }
+      if (conversation.isArchived) {
+        conversation.isArchived = false;
+        dirty = true;
+      }
+      if (dirty) await conversation.save();
+    }
+
+    let savedMessage = null;
+    if (sendTemplate) {
+      const tplName = String(templateName || 'hello_world').trim();
+      const tplLang = String(templateLang || 'en_US').trim();
+      const dispatch = await sendWhatsAppTemplateMessage(mc, conversation.externalId, tplName, tplLang);
+      if (!dispatch.ok) {
+        return NextResponse.json(
+          { message: dispatch.error || 'Failed to send WhatsApp template', conversation },
+          { status: 502 }
+        );
+      }
+
+      const tplText = `📋 [WhatsApp Template: ${tplName}]`;
+      savedMessage = await ChatMessage.create({
+        conversationId: conversation._id,
+        sender: 'admin',
+        senderName: session.user.name || 'Admin',
+        text: tplText,
+        externalMessageId: dispatch.externalMessageId,
+      });
+
+      conversation.lastMessageText = tplText;
+      conversation.lastMessageSender = 'admin';
+      conversation.lastMessageAt = new Date();
+      conversation.aiPaused = true;
+      await conversation.save();
+
+      await triggerPusherEvent(mc, 'unified-inbox', 'new-message', {
+        conversationId: String(conversation._id),
+        conversation: conversation.toObject(),
+        message: savedMessage.toObject(),
+      });
+    }
+
+    return NextResponse.json({ conversation, message: savedMessage });
+  } catch (error: any) {
+    return NextResponse.json({ message: error?.message || 'Failed to start WhatsApp chat' }, { status: 500 });
   }
 }
 

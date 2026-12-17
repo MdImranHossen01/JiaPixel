@@ -1178,6 +1178,15 @@ const ManageRequestsClient = () => {
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                             </button>
+                            {!phoneItem.trim().startsWith('@') && (
+                              <a
+                                href={`/dashboard/admin/inbox?startPhone=${encodeURIComponent(phoneItem.trim())}&startName=${encodeURIComponent(request.name || '')}&startEmail=${encodeURIComponent(request.email || '')}&startBiz=${encodeURIComponent((request as any).businessName || '')}`}
+                                title={`Chat with ${request.name || phoneItem} in Unified Inbox`}
+                                className="inline-flex items-center justify-center p-1.5 rounded-md bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                              </a>
+                            )}
                           </div>
                         </div>
                       );
@@ -1519,6 +1528,16 @@ const ManageRequestsClient = () => {
                                 >
                                   <MessageCircle className="w-3.5 h-3.5" />
                                 </button>
+                                {!phoneItem.trim().startsWith('@') && (
+                                  <a
+                                    href={`/dashboard/admin/inbox?startPhone=${encodeURIComponent(phoneItem.trim())}&startName=${encodeURIComponent(request.name || '')}&startEmail=${encodeURIComponent(request.email || '')}&startBiz=${encodeURIComponent((request as any).businessName || '')}`}
+                                    title={`Chat with ${request.name || phoneItem} in Unified Inbox`}
+                                    aria-label={`Chat with ${request.name || phoneItem} in Unified Inbox`}
+                                    className="inline-flex items-center justify-center p-1 rounded text-primary hover:bg-primary/15 transition-colors"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
                               </div>
                             ))}
                         </div>

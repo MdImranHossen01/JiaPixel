@@ -39,6 +39,8 @@ import {
   Mail,
   Building2,
   MapPin,
+  Mic,
+  Square,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,6 +57,8 @@ interface ConversationItem {
   externalId: string;
   postId?: string;
   postMessage?: string;
+  postImage?: string;
+  postUrl?: string;
   commentId?: string;
   customerName: string;
   customerPhone?: string;
@@ -232,8 +236,16 @@ export default function JiaPixelUnifiedInboxPage() {
     archived: 0,
   });
   const [commentReplyMode, setCommentReplyMode] = useState<'public' | 'private'>('public');
+  const [expandPost, setExpandPost] = useState(false);
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [showMobileDetails, setShowMobileDetails] = useState(false);
+  const [showNewWaChat, setShowNewWaChat] = useState(false);
+  const [newWaPhone, setNewWaPhone] = useState('');
+  const [newWaName, setNewWaName] = useState('');
+  const [newWaTplName, setNewWaTplName] = useState('hello_world');
+  const [newWaTplLang, setNewWaTplLang] = useState('en_US');
+  const [startingWaChat, setStartingWaChat] = useState(false);
+  const deepLinkHandledRef = useRef(false);
   const [config, setConfig] = useState<any>(null);
   const [settingsState, setSettingsState] = useState<any>({ messagingConfig: {} });
   const [geminiKeyInput, setGeminiKeyInput] = useState('');
@@ -252,6 +264,11 @@ export default function JiaPixelUnifiedInboxPage() {
   const [mediaUrl, setMediaUrl] = useState('');
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [sending, setSending] = useState(false);
   const [pusherConnected, setPusherConnected] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
@@ -417,6 +434,83 @@ export default function JiaPixelUnifiedInboxPage() {
   };
 
   const [togglingOnline, setTogglingOnline] = useState(false);
+
+  const handleStartWhatsAppChat = useCallback(
+    async (opts: {
+      phone: string;
+      customerName?: string;
+      businessName?: string;
+      customerEmail?: string;
+      customerAddress?: string;
+      sendTemplate?: boolean;
+      templateName?: string;
+      templateLang?: string;
+    }) => {
+      const cleanPhone = opts.phone.trim();
+      if (!cleanPhone) {
+        toast.error('Enter a WhatsApp phone number');
+        return;
+      }
+      setStartingWaChat(true);
+      try {
+        const res = await fetch('/api/inbox/conversations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(opts),
+        });
+        const data = await res.json();
+        if (data.conversation) {
+          setConversations((prev) => {
+            const exists = prev.some((c) => c._id === data.conversation._id);
+            return exists
+              ? prev.map((c) => (c._id === data.conversation._id ? data.conversation : c))
+              : [data.conversation, ...prev];
+          });
+          openConversation(data.conversation);
+          if (data.message) {
+            setMessages((prev) =>
+              prev.some((m) => m._id === data.message._id) ? prev : [...prev, data.message]
+            );
+          }
+        }
+        if (!res.ok) {
+          toast.error(data.message || 'Could not send WhatsApp template');
+          return;
+        }
+        setShowNewWaChat(false);
+        setNewWaPhone('');
+        setNewWaName('');
+        toast.success(
+          opts.sendTemplate
+            ? `WhatsApp template "${opts.templateName || 'hello_world'}" sent!`
+            : 'WhatsApp chat opened!'
+        );
+      } catch {
+        toast.error('Failed to open WhatsApp chat');
+      } finally {
+        setStartingWaChat(false);
+      }
+    },
+    []
+  );
+
+  // Auto-open customer WhatsApp chat when navigated from Manage Requests (?startPhone=...)
+  useEffect(() => {
+    if (deepLinkHandledRef.current || typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const startPhone = sp.get('startPhone')?.trim();
+    if (!startPhone) return;
+    deepLinkHandledRef.current = true;
+    handleStartWhatsAppChat({
+      phone: startPhone,
+      customerName: sp.get('startName') || undefined,
+      businessName: sp.get('startBiz') || undefined,
+      customerEmail: sp.get('startEmail') || undefined,
+      customerAddress: sp.get('startAddress') || undefined,
+      sendTemplate: false,
+    });
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [handleStartWhatsAppChat]);
 
   const handleToggleSupportOnline = async () => {
     const nextOnline = !(config?.supportOnline !== false);
@@ -630,6 +724,7 @@ export default function JiaPixelUnifiedInboxPage() {
     setPendingFile(null);
     setMediaUrl('');
     setShowMobileDetails(false);
+    setExpandPost(false);
   }, [activeConv?._id]);
 
   useEffect(() => {
@@ -967,6 +1062,71 @@ export default function JiaPixelUnifiedInboxPage() {
     }
   };
 
+  const handleToggleVoiceRecord = async () => {
+    if (isRecording) {
+      try {
+        mediaRecorderRef.current?.stop();
+      } catch {}
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      setIsRecording(false);
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast.error('Voice recording is not supported in this browser');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime =
+        MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
+          ? 'audio/ogg;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : '';
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      recordChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const rawMime = recorder.mimeType || preferredMime || 'audio/ogg';
+        const baseMime = rawMime.split(';')[0].trim();
+        const ext = baseMime.includes('mp4') ? 'm4a' : baseMime.includes('webm') ? 'webm' : 'ogg';
+        const blob = new Blob(recordChunksRef.current, { type: baseMime });
+        if (blob.size === 0) return;
+        if (blob.size > 4 * 1024 * 1024) {
+          toast.error('Voice note must be 4 MB or smaller!');
+          return;
+        }
+        const voiceFile = new File([blob], `voice-${Date.now()}.${ext}`, { type: baseMime });
+        setMediaUrl('');
+        setPendingFile(voiceFile);
+        toast.success('Voice message ready — click Send (direct to Meta, no R2)');
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordSeconds(0);
+      setIsRecording(true);
+      recordTimerRef.current = setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
+    } catch {
+      toast.error('Microphone permission denied');
+    }
+  };
+
   const patchConversation = async (updates: Record<string, any>) => {
     if (!activeConv) return;
     setSavingMeta(true);
@@ -1166,65 +1326,145 @@ export default function JiaPixelUnifiedInboxPage() {
         {/* Left: Conversation List */}
         <div className={`lg:col-span-3 border-r border-border flex flex-col min-h-0 ${activeConv ? 'hidden lg:flex' : 'flex'}`}>
           <div className="p-3 border-b border-border space-y-2">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                value={search}
-                onFocus={() => setShowSearchSuggestions(true)}
-                onBlur={() => setTimeout(() => setShowSearchSuggestions(false), 180)}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setShowSearchSuggestions(true);
-                }}
-                placeholder="Search name, phone, email, message..."
-                className="pl-8 pr-7 h-8 text-xs"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch('');
-                    setShowSearchSuggestions(false);
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1 min-w-0">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onFocus={() => setShowSearchSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSearchSuggestions(false), 180)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setShowSearchSuggestions(true);
                   }}
-                  className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
-                  aria-label="Clear search"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-              {showSearchSuggestions && search.trim().length > 0 && (
-                <div className="absolute left-0 right-0 top-9 z-40 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-xl divide-y divide-border/60">
-                  {conversations.length === 0 ? (
-                    <div className="p-2.5 text-[11px] text-muted-foreground text-center">
-                      {loadingList ? 'Searching...' : 'No matching conversations'}
-                    </div>
-                  ) : (
-                    conversations.slice(0, 8).map((c) => (
-                      <button
-                        key={`sug-${c._id}`}
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          openConversation(c);
-                        }}
-                        className="w-full text-left px-2.5 py-2 hover:bg-muted/70 transition-colors cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-bold truncate">{getConversationDisplayName(c)}</span>
-                          <ChannelBadge channel={c.channel} />
-                        </div>
-                        {(c.customerPhone || c.customerEmail) && (
-                          <p className="text-[10px] text-muted-foreground truncate">
-                            {[c.customerPhone, c.customerEmail].filter(Boolean).join(' • ')}
-                          </p>
-                        )}
-                        <p className="text-[10px] text-muted-foreground truncate mt-0.5">{c.lastMessageText || '—'}</p>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
+                  placeholder="Search name, phone, email, message..."
+                  className="pl-8 pr-7 h-8 text-xs"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setShowSearchSuggestions(false);
+                    }}
+                    className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {showSearchSuggestions && search.trim().length > 0 && (
+                  <div className="absolute left-0 right-0 top-9 z-40 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-xl divide-y divide-border/60">
+                    {conversations.length === 0 ? (
+                      <div className="p-2.5 text-[11px] text-muted-foreground text-center">
+                        {loadingList ? 'Searching...' : 'No matching conversations'}
+                      </div>
+                    ) : (
+                      conversations.slice(0, 8).map((c) => (
+                        <button
+                          key={`sug-${c._id}`}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            openConversation(c);
+                          }}
+                          className="w-full text-left px-2.5 py-2 hover:bg-muted/70 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-bold truncate">{getConversationDisplayName(c)}</span>
+                            <ChannelBadge channel={c.channel} />
+                          </div>
+                          {(c.customerPhone || c.customerEmail) && (
+                            <p className="text-[10px] text-muted-foreground truncate">
+                              {[c.customerPhone, c.customerEmail].filter(Boolean).join(' • ')}
+                            </p>
+                          )}
+                          <p className="text-[10px] text-muted-foreground truncate mt-0.5">{c.lastMessageText || '—'}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant={showNewWaChat ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setShowNewWaChat((v) => !v)}
+                className="h-8 px-2 text-[11px] font-bold gap-1 shrink-0"
+                title="Start New WhatsApp Chat"
+              >
+                <Plus className="h-3.5 w-3.5" /> WA
+              </Button>
             </div>
+            {showNewWaChat && (
+              <div className="rounded-lg border border-primary/40 bg-primary/5 p-2 space-y-1.5">
+                <p className="text-[11px] font-bold text-foreground">Start WhatsApp Chat</p>
+                <Input
+                  value={newWaPhone}
+                  onChange={(e) => setNewWaPhone(e.target.value)}
+                  placeholder="Phone (e.g. 01919011101)"
+                  className="h-7 text-xs bg-background"
+                />
+                <Input
+                  value={newWaName}
+                  onChange={(e) => setNewWaName(e.target.value)}
+                  placeholder="Customer Name (optional)"
+                  className="h-7 text-xs bg-background"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Input
+                    value={newWaTplName}
+                    onChange={(e) => setNewWaTplName(e.target.value)}
+                    placeholder="Template (hello_world)"
+                    className="h-7 text-[11px] bg-background"
+                    title="Meta Approved WhatsApp Template Name"
+                  />
+                  <Input
+                    value={newWaTplLang}
+                    onChange={(e) => setNewWaTplLang(e.target.value)}
+                    placeholder="Lang (en_US)"
+                    className="h-7 text-[11px] bg-background"
+                    title="Template Language Code (e.g. en_US, bn)"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={startingWaChat || !newWaPhone.trim()}
+                    onClick={() =>
+                      handleStartWhatsAppChat({
+                        phone: newWaPhone,
+                        customerName: newWaName || undefined,
+                        sendTemplate: false,
+                      })
+                    }
+                    className="h-7 text-[11px] flex-1"
+                  >
+                    Open Chat
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={startingWaChat || !newWaPhone.trim()}
+                    onClick={() =>
+                      handleStartWhatsAppChat({
+                        phone: newWaPhone,
+                        customerName: newWaName || undefined,
+                        sendTemplate: true,
+                        templateName: newWaTplName,
+                        templateLang: newWaTplLang,
+                      })
+                    }
+                    className="h-7 text-[11px] flex-1"
+                  >
+                    {startingWaChat ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Send Template'}
+                  </Button>
+                </div>
+              </div>
+            )}
             <select
               value={labelFilter}
               onChange={(e) => setLabelFilter(e.target.value)}
@@ -1456,23 +1696,57 @@ export default function JiaPixelUnifiedInboxPage() {
               </div>
 
               {activeConv.channel === 'fb_comment' && (
-                <div className="px-3 py-2 border-b border-border bg-muted/40 flex items-start justify-between gap-2 text-[11px]">
-                  <div className="min-w-0">
-                    <span className="font-bold text-foreground">Facebook Post / Ad Comment</span>
-                    {activeConv.postMessage && (
-                      <p className="text-muted-foreground line-clamp-2 mt-0.5">{activeConv.postMessage}</p>
+                <div className="mx-3 mt-2.5 rounded-xl border border-border bg-card shadow-sm overflow-hidden shrink-0">
+                  <div className="px-3 py-2 bg-muted/40 border-b border-border/60 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-foreground">Facebook Post / Ad</span>
+                    {(activeConv.postUrl || activeConv.postId) && (
+                      <a
+                        href={activeConv.postUrl || `https://www.facebook.com/${activeConv.postId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="shrink-0 text-primary hover:underline font-semibold"
+                      >
+                        View on Facebook ↗
+                      </a>
                     )}
                   </div>
-                  {activeConv.postId && (
-                    <a
-                      href={`https://www.facebook.com/${activeConv.postId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="shrink-0 text-primary hover:underline font-semibold"
-                    >
-                      View Post ↗
-                    </a>
-                  )}
+                  <div className="p-2.5 flex items-start gap-2.5">
+                    {activeConv.postImage && (
+                      <a
+                        href={activeConv.postUrl || activeConv.postImage}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="shrink-0 block"
+                      >
+                        <Image
+                          src={activeConv.postImage}
+                          alt="Facebook Post"
+                          width={96}
+                          height={96}
+                          unoptimized
+                          className="h-20 w-20 sm:h-24 sm:w-24 rounded-lg object-cover border border-border"
+                        />
+                      </a>
+                    )}
+                    <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+                      {activeConv.postMessage ? (
+                        <>
+                          <p className={expandPost ? '' : 'line-clamp-3'}>{activeConv.postMessage}</p>
+                          {activeConv.postMessage.length > 140 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandPost((v) => !v)}
+                              className="text-primary hover:underline font-semibold mt-0.5 cursor-pointer"
+                            >
+                              {expandPost ? 'Show less' : 'See more'}
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-muted-foreground italic">Post preview will appear on next comment.</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1515,6 +1789,15 @@ export default function JiaPixelUnifiedInboxPage() {
                                   className="rounded-lg max-h-48 w-auto object-cover border border-border/30"
                                 />
                               </a>
+                            ) : m.mediaType === 'audio' ? (
+                              <audio controls preload="metadata" src={m.mediaUrl} className="max-w-[230px] h-9" />
+                            ) : m.mediaType === 'video' ? (
+                              <video
+                                controls
+                                preload="metadata"
+                                src={m.mediaUrl}
+                                className="rounded-lg max-h-52 max-w-[240px] border border-border/30"
+                              />
                             ) : (
                               <a
                                 href={m.mediaUrl}
@@ -1522,7 +1805,7 @@ export default function JiaPixelUnifiedInboxPage() {
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-border/40 bg-background/20 px-2.5 py-1.5 text-[11px] font-semibold underline"
                               >
-                                📎 Open {m.mediaType === 'video' ? 'Video' : m.mediaType === 'audio' ? 'Audio' : 'File'} ↗
+                                📎 Open File ↗
                               </a>
                             )
                           )}
@@ -1539,6 +1822,43 @@ export default function JiaPixelUnifiedInboxPage() {
               </div>
 
               <div className="p-2.5 border-t border-border bg-card space-y-2">
+                {activeConv.channel === 'whatsapp' && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-muted-foreground font-semibold">WA Template:</span>
+                    <Input
+                      value={newWaTplName}
+                      onChange={(e) => setNewWaTplName(e.target.value)}
+                      placeholder="hello_world"
+                      className="h-6 w-28 text-[11px] px-2"
+                      title="Meta Approved Template Name"
+                    />
+                    <Input
+                      value={newWaTplLang}
+                      onChange={(e) => setNewWaTplLang(e.target.value)}
+                      placeholder="en_US"
+                      className="h-6 w-16 text-[11px] px-1.5"
+                      title="Language code (e.g. en_US, bn)"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={startingWaChat}
+                      onClick={() =>
+                        handleStartWhatsAppChat({
+                          phone: activeConv.customerPhone || activeConv.externalId,
+                          customerName: activeConv.customerName,
+                          sendTemplate: true,
+                          templateName: newWaTplName,
+                          templateLang: newWaTplLang,
+                        })
+                      }
+                      className="h-6 px-2 text-[10px] font-bold"
+                    >
+                      {startingWaChat ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Send Template'}
+                    </Button>
+                  </div>
+                )}
                 {activeConv.channel === 'fb_comment' && (
                   <div className="flex items-center gap-1.5 text-[11px]">
                     <span className="text-muted-foreground font-semibold">Reply as:</span>
@@ -1690,6 +2010,26 @@ export default function JiaPixelUnifiedInboxPage() {
                   >
                     {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
                   </Button>
+                  {activeConv && ['messenger', 'instagram', 'whatsapp'].includes(activeConv.channel) && (
+                    <Button
+                      type="button"
+                      variant={isRecording ? 'destructive' : 'outline'}
+                      size={isRecording ? 'sm' : 'icon'}
+                      disabled={sending}
+                      onClick={handleToggleVoiceRecord}
+                      className={`h-8 sm:h-9 shrink-0 ${isRecording ? 'px-2 gap-1 text-[11px] animate-pulse' : 'w-8 sm:w-9'}`}
+                      title={isRecording ? 'Stop Recording Voice Note' : 'Record Voice Note (Direct to Meta, No R2)'}
+                    >
+                      {isRecording ? (
+                        <>
+                          <Square className="h-3 w-3 fill-current" />
+                          {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, '0')}
+                        </>
+                      ) : (
+                        <Mic className="h-4 w-4" />
+                      )}
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"

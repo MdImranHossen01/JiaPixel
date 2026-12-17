@@ -8,6 +8,8 @@ export interface IChatConversation extends Document {
   externalId: string; // sessionId (website), PSID (messenger), IGSID (instagram), phone (whatsapp), post_user (fb_comment)
   postId?: string;
   postMessage?: string;
+  postImage?: string;
+  postUrl?: string;
   commentId?: string;
   customerName: string;
   customerPhone?: string;
@@ -40,6 +42,8 @@ const ChatConversationSchema: Schema<IChatConversation> = new Schema(
     externalId: { type: String, required: true, trim: true },
     postId: { type: String, trim: true },
     postMessage: { type: String, trim: true },
+    postImage: { type: String, trim: true },
+    postUrl: { type: String, trim: true },
     commentId: { type: String, trim: true },
     customerName: { type: String, default: 'Visitor', trim: true },
     customerPhone: { type: String, trim: true },
