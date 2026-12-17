@@ -41,6 +41,9 @@ import {
   MapPin,
   Mic,
   Square,
+  ThumbsUp,
+  EyeOff,
+  Eye,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -84,6 +87,7 @@ interface MessageItem {
   text: string;
   mediaUrl?: string;
   mediaType?: 'image' | 'file' | 'audio' | 'video';
+  externalMessageId?: string;
   createdAt: string;
 }
 
@@ -324,6 +328,76 @@ export default function JiaPixelUnifiedInboxPage() {
   const soundEnabledRef = useRef<boolean>(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastTypingSentRef = useRef<number>(0);
+  const [commentStates, setCommentStates] = useState<
+    Record<string, { liked?: boolean; hidden?: boolean; deleted?: boolean; busy?: boolean }>
+  >({});
+
+  const handleCommentAction = async (
+    commentId: string,
+    action: 'like' | 'unlike' | 'hide' | 'unhide' | 'delete',
+    messageId?: string
+  ) => {
+    if (!commentId) return;
+    if (action === 'delete') {
+      const confirm = await Swal.fire({
+        title: 'Delete Facebook Comment?',
+        text: 'This will permanently delete the comment from your Facebook Post.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Delete',
+      });
+      if (!confirm.isConfirmed) return;
+    }
+    setCommentStates((prev) => ({
+      ...prev,
+      [commentId]: { ...prev[commentId], busy: true },
+    }));
+    try {
+      const res = await fetch('/api/inbox/comment-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ commentId, action, messageId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Comment action failed');
+
+      setCommentStates((prev) => {
+        const cur = prev[commentId] || {};
+        return {
+          ...prev,
+          [commentId]: {
+            ...cur,
+            busy: false,
+            liked: action === 'like' ? true : action === 'unlike' ? false : cur.liked,
+            hidden: action === 'hide' ? true : action === 'unhide' ? false : cur.hidden,
+            deleted: action === 'delete' ? true : cur.deleted,
+          },
+        };
+      });
+
+      if (action === 'delete' && messageId) {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg._id === messageId ? { ...msg, text: `${msg.text}\n[Deleted from Facebook]` } : msg
+          )
+        );
+      }
+      const labels: Record<string, string> = {
+        like: 'Comment liked',
+        unlike: 'Like removed',
+        hide: 'Comment hidden from post',
+        unhide: 'Comment unhidden',
+        delete: 'Comment deleted from Facebook',
+      };
+      toast.success(labels[action] || 'Done');
+    } catch (err: any) {
+      setCommentStates((prev) => ({
+        ...prev,
+        [commentId]: { ...prev[commentId], busy: false },
+      }));
+      toast.error(err?.message || 'Comment action failed');
+    }
+  };
 
   const notifyAdminTyping = (conv: ConversationItem | null) => {
     if (!conv || conv.channel !== 'website') return;
@@ -1776,8 +1850,15 @@ export default function JiaPixelUnifiedInboxPage() {
                 ) : (
                   messages.map((m) => {
                     const isOutbound = m.sender === 'admin' || m.sender === 'ai';
+                    const commentActionId =
+                      activeConv.channel === 'fb_comment' && m.sender === 'customer'
+                        ? m.externalMessageId || activeConv.commentId
+                        : undefined;
+                    const cState = commentActionId ? commentStates[commentActionId] : undefined;
+                    const isCommentDeleted =
+                      cState?.deleted || (typeof m.text === 'string' && m.text.includes('[Deleted from Facebook]'));
                     return (
-                      <div key={m._id} className={`flex ${isOutbound ? 'justify-end' : 'justify-start'}`}>
+                      <div key={m._id} className={`flex flex-col ${isOutbound ? 'items-end' : 'items-start'}`}>
                         <div
                           className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-xs space-y-1 whitespace-pre-wrap break-words ${
                             isOutbound
@@ -1832,6 +1913,41 @@ export default function JiaPixelUnifiedInboxPage() {
                             {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </div>
                         </div>
+                        {commentActionId && !isCommentDeleted && (
+                          <div className="flex items-center gap-3 mt-1 px-1 text-[11px] font-semibold text-muted-foreground">
+                            <button
+                              type="button"
+                              disabled={cState?.busy}
+                              onClick={() => handleCommentAction(commentActionId, cState?.liked ? 'unlike' : 'like', m._id)}
+                              className={`inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 ${
+                                cState?.liked ? 'text-primary' : 'hover:text-foreground'
+                              }`}
+                            >
+                              <ThumbsUp className={`h-3 w-3 ${cState?.liked ? 'fill-current' : ''}`} />
+                              {cState?.liked ? 'Liked' : 'Like'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cState?.busy}
+                              onClick={() => handleCommentAction(commentActionId, cState?.hidden ? 'unhide' : 'hide', m._id)}
+                              className={`inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 ${
+                                cState?.hidden ? 'text-primary' : 'hover:text-foreground'
+                              }`}
+                            >
+                              {cState?.hidden ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                              {cState?.hidden ? 'Unhide' : 'Hide'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cState?.busy}
+                              onClick={() => handleCommentAction(commentActionId, 'delete', m._id)}
+                              className="inline-flex items-center gap-1 text-destructive/80 hover:text-destructive transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Delete
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -1878,29 +1994,29 @@ export default function JiaPixelUnifiedInboxPage() {
                   </div>
                 )}
                 {activeConv.channel === 'fb_comment' && (
-                  <div className="flex items-center gap-1.5 text-[11px]">
+                  <div className="flex items-center gap-1.5 text-[10px]">
                     <span className="text-muted-foreground font-semibold">Reply as:</span>
                     <button
                       type="button"
                       onClick={() => setCommentReplyMode('public')}
-                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                      className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
                         commentReplyMode === 'public'
                           ? 'bg-primary text-primary-foreground'
                           : 'bg-muted text-muted-foreground hover:text-foreground'
                       }`}
                     >
-                      Public Comment Reply
+                      Reply
                     </button>
                     <button
                       type="button"
                       onClick={() => setCommentReplyMode('private')}
-                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                      className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
                         commentReplyMode === 'private'
                           ? 'bg-primary text-primary-foreground'
                           : 'bg-muted text-muted-foreground hover:text-foreground'
                       }`}
                     >
-                      Private Inbox (DM)
+                      DM
                     </button>
                   </div>
                 )}
