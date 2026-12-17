@@ -44,6 +44,7 @@ import {
   ThumbsUp,
   EyeOff,
   Eye,
+  Paperclip,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1317,27 +1318,22 @@ export default function JiaPixelUnifiedInboxPage() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-1.5">
       {/* Top Bar (hidden on mobile when a chat is open for full-screen native chat feel) */}
-      <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} flex-wrap items-center justify-between gap-2`}>
-        <div className="min-w-0">
-          <h1 className="text-lg sm:text-2xl font-bold tracking-tight flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-primary shrink-0" />
-            Unified Inbox
-          </h1>
-          <p className="text-[11px] sm:text-xs text-muted-foreground">
-            Website Live Chat, Messenger, Instagram DM &amp; WhatsApp — all in one place.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <Badge variant="outline" className="gap-1 text-[11px] sm:text-xs h-7 sm:h-8 px-2 sm:px-2.5">
+      <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} flex-wrap items-center justify-between gap-1.5`}>
+        <h1 className="text-base sm:text-lg font-bold tracking-tight flex items-center gap-1.5 min-w-0">
+          <MessageSquare className="h-4 w-4 text-primary shrink-0" />
+          Unified Inbox
+        </h1>
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant="outline" className="gap-1 text-[11px] h-7 px-2 font-medium">
             {pusherConnected ? (
               <>
-                <Wifi className="h-3.5 w-3.5 text-primary" /> Live
+                <Wifi className="h-3 w-3 text-primary" /> Live
               </>
             ) : (
               <>
-                <WifiOff className="h-3.5 w-3.5 text-muted-foreground" /> Manual
+                <WifiOff className="h-3 w-3 text-muted-foreground" /> Manual
               </>
             )}
           </Badge>
@@ -1346,30 +1342,30 @@ export default function JiaPixelUnifiedInboxPage() {
             size="sm"
             onClick={handleToggleSupportOnline}
             disabled={togglingOnline}
-            className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1.5 text-[11px] sm:text-xs"
+            className="h-7 px-2 gap-1 text-[11px]"
             title="Toggle Customer Support Online/Offline indicator on website"
           >
             <span
-              className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full shrink-0"
+              className="h-2 w-2 rounded-full shrink-0"
               style={{ backgroundColor: config?.supportOnline !== false ? '#22c55e' : '#ef4444' }}
             />
             {config?.supportOnline !== false ? 'Online' : 'Offline'}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setSoundEnabled((v) => !v)} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs">
-            {soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-primary" /> : <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />}
-            <span className="hidden sm:inline">{soundEnabled ? 'Sound ON' : 'Muted'}</span>
+          <Button variant="outline" size="sm" onClick={() => setSoundEnabled((v) => !v)} className="h-7 px-2 gap-1 text-[11px]" title={soundEnabled ? 'Mute sound alerts' : 'Enable sound alerts'}>
+            {soundEnabled ? <Volume2 className="h-3 w-3 text-primary" /> : <VolumeX className="h-3 w-3 text-muted-foreground" />}
+            <span className="hidden sm:inline">{soundEnabled ? 'Sound' : 'Muted'}</span>
           </Button>
           {notifPerm === 'default' && (
-            <Button variant="outline" size="sm" onClick={requestDesktopNotifications} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs border-primary/40 text-primary">
+            <Button variant="outline" size="sm" onClick={requestDesktopNotifications} className="h-7 px-2 gap-1 text-[11px] border-primary/40 text-primary">
               Alerts
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={handleToggleSettings} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs">
-            <Settings className="h-3.5 w-3.5" />
+          <Button variant="outline" size="sm" onClick={handleToggleSettings} className="h-7 px-2 gap-1 text-[11px]">
+            <Settings className="h-3 w-3" />
             <span>{showSettings ? 'Hide' : 'Controls'}</span>
           </Button>
-          <Button variant="outline" size="sm" onClick={fetchConversations} disabled={loadingList} className="h-7 sm:h-8 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs">
-            <RefreshCw className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`} />
+          <Button variant="outline" size="sm" onClick={fetchConversations} disabled={loadingList} className="h-7 px-2 gap-1 text-[11px]" title="Refresh">
+            <RefreshCw className={`h-3 w-3 ${loadingList ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
         </div>
@@ -1398,9 +1394,9 @@ export default function JiaPixelUnifiedInboxPage() {
       )}
 
       {/* Main 3-Column Inbox Shell */}
-      <div className={`${activeConv ? 'h-[calc(100dvh-5rem)]' : 'h-[calc(100dvh-10.5rem)]'} lg:h-[calc(100vh-9rem)] min-h-[460px] flex flex-col rounded-xl border border-border bg-card overflow-hidden`}>
+      <div className={`${activeConv ? 'h-[calc(100dvh-4.5rem)]' : 'h-[calc(100dvh-7.5rem)]'} lg:h-[calc(100vh-5.75rem)] min-h-[460px] flex flex-col rounded-xl border border-border bg-card overflow-hidden`}>
         {/* Meta Business Suite Style Top Channel Tabs */}
-        <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} items-center gap-1.5 px-3 py-2 border-b border-border bg-muted/20 overflow-x-auto shrink-0`}>
+        <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} items-center gap-1 px-2 py-1 border-b border-border bg-muted/20 overflow-x-auto shrink-0`}>
           {(
             [
               { id: 'all', label: 'All messages', count: counts.all },
@@ -1419,7 +1415,7 @@ export default function JiaPixelUnifiedInboxPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setChannelFilter(tab.id)}
-                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-primary text-primary-foreground shadow-sm'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -1427,7 +1423,7 @@ export default function JiaPixelUnifiedInboxPage() {
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold ${
+                  className={`inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold ${
                     isActive
                       ? 'bg-primary-foreground/20 text-primary-foreground'
                       : tab.count > 0
@@ -2117,7 +2113,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     </Button>
                   </div>
                 )}
-                <form onSubmit={handleSendReply} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
+                <form onSubmit={handleSendReply} className="flex flex-wrap sm:flex-nowrap items-center gap-1">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -2131,27 +2127,27 @@ export default function JiaPixelUnifiedInboxPage() {
                   />
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="icon"
                     disabled={uploadingImage || sending}
                     onClick={() => fileInputRef.current?.click()}
-                    className="h-8 w-8 sm:h-9 sm:w-9 shrink-0"
+                    className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
                     title={
                       activeConv && ['messenger', 'instagram', 'whatsapp'].includes(activeConv.channel)
-                        ? 'Attach image or file (max 4 MB — sent directly to Meta, no R2)'
-                        : 'Upload Image (max 4 MB)'
+                        ? 'Attach file or image (max 4 MB — direct to Meta, no R2)'
+                        : 'Attach image (max 4 MB)'
                     }
                   >
-                    {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
+                    {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
                   </Button>
                   {activeConv && ['messenger', 'instagram', 'whatsapp'].includes(activeConv.channel) && (
                     <Button
                       type="button"
-                      variant={isRecording ? 'destructive' : 'outline'}
+                      variant={isRecording ? 'destructive' : 'ghost'}
                       size={isRecording ? 'sm' : 'icon'}
                       disabled={sending}
                       onClick={handleToggleVoiceRecord}
-                      className={`h-8 sm:h-9 shrink-0 ${isRecording ? 'px-2 gap-1 text-[11px] animate-pulse' : 'w-8 sm:w-9'}`}
+                      className={`h-7 shrink-0 ${isRecording ? 'px-1.5 gap-1 text-[11px] animate-pulse' : 'w-7 p-0 text-muted-foreground hover:text-foreground'}`}
                       title={isRecording ? 'Stop Recording Voice Note' : 'Record Voice Note (Direct to Meta, No R2)'}
                     >
                       {isRecording ? (
@@ -2166,15 +2162,15 @@ export default function JiaPixelUnifiedInboxPage() {
                   )}
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     disabled={generatingAi || sending}
                     onClick={handleGenerateAiDraft}
-                    className="h-8 sm:h-9 px-2 sm:px-2.5 gap-1 text-[11px] sm:text-xs shrink-0"
+                    className="h-7 px-1.5 gap-0.5 text-[11px] font-bold shrink-0 text-primary hover:text-primary"
                     title="Generate 1-Click AI Reply Draft"
                   >
                     {generatingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-primary" />}
-                    AI Reply
+                    AI
                   </Button>
                   <textarea
                     rows={1}
@@ -2190,12 +2186,18 @@ export default function JiaPixelUnifiedInboxPage() {
                       }
                     }}
                     placeholder={`Reply via ${activeConv.channel}...`}
-                    className="order-first w-full sm:order-none sm:w-auto sm:flex-1 min-w-0 min-h-[38px] sm:min-h-[36px] max-h-28 resize-y rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                    className="order-first w-full sm:order-none sm:w-auto sm:flex-1 min-w-0 min-h-[34px] max-h-28 resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary"
                     disabled={sending}
                   />
-                  <Button type="submit" size="sm" disabled={sending || (!replyText.trim() && !mediaUrl.trim() && !pendingFile)} className="ml-auto sm:ml-0 h-8 sm:h-9 px-3 gap-1.5 shrink-0 text-xs">
+                  <Button
+                    type="submit"
+                    size="icon"
+                    disabled={sending || (!replyText.trim() && !mediaUrl.trim() && !pendingFile)}
+                    className="ml-auto sm:ml-0 h-8 w-8 p-0 shrink-0"
+                    title="Send"
+                    aria-label="Send"
+                  >
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                    Send
                   </Button>
                 </form>
               </div>
