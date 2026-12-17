@@ -45,6 +45,10 @@ import {
   EyeOff,
   Eye,
   Paperclip,
+  Pencil,
+  History,
+  Printer,
+  AlertTriangle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -294,6 +298,8 @@ export default function JiaPixelUnifiedInboxPage() {
   const [syncLead, setSyncLead] = useState<any>(null);
   const [billSummary, setBillSummary] = useState<any>(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [editingBill, setEditingBill] = useState<any | null>(null);
+  const [historyBillId, setHistoryBillId] = useState<string | null>(null);
   const [invClientName, setInvClientName] = useState('');
   const [invBusinessName, setInvBusinessName] = useState('');
   const [invClientPhone, setInvClientPhone] = useState('');
@@ -317,7 +323,9 @@ export default function JiaPixelUnifiedInboxPage() {
   const [payBillId, setPayBillId] = useState<string | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('bKash');
+  const [payNote, setPayNote] = useState('');
   const [recordingPay, setRecordingPay] = useState(false);
+  const [addingLead, setAddingLead] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [templates, setTemplates] = useState<{ shortcut: string; text: string }[]>(DEFAULT_QUICK_REPLIES);
   const [showAddTemplate, setShowAddTemplate] = useState(false);
@@ -862,31 +870,182 @@ export default function JiaPixelUnifiedInboxPage() {
     }
   };
 
-  const openCreateInvoiceModal = () => {
+  const PAYMENT_METHODS_TEXT = [
+    '💳 *পেমেন্ট মাধ্যম:*',
+    '• *bKash (Personal):* 01919011101',
+    '',
+    '🏦 *ব্যাংক ট্রান্সফার:*',
+    '• Bank: Islami Bank Bangladesh PLC',
+    '• Title: MD IMRAN HOSSEN',
+    '• Account: 20503050203083010',
+    '• Branch: Matlab, Chandpur',
+    '• Routing No: 125131188',
+  ].join('\n');
+
+  const buildBillInvoiceMessage = (bill: any) => {
+    const cur = bill.currency === 'USD' ? '$' : '৳';
+    const total = Number(bill.gTotal || bill.total || 0);
+    const paid = Number(bill.cashIn || 0);
+    const due = Math.max(0, Number(bill.currentBillDue ?? bill.due ?? total - paid));
+    const shareUrl =
+      bill.shareUrl ||
+      bill.publicUrl ||
+      (bill.invoiceNo && typeof window !== 'undefined' ? `${window.location.origin}/bills/${bill.invoiceNo}` : '');
+    const namePart = bill.clientName ? ` ${bill.clientName}` : '';
+    const lines = [`আসসালামু আলাইকুম${namePart}!`, '', `🧾 *ইনভয়েস #${bill.invoiceNo}*`];
+    if (Array.isArray(bill.items) && bill.items.length > 0) {
+      bill.items.forEach((it: any) => {
+        const itemName = it.name || it.description || 'Service';
+        const qty = Number(it.quantity || 1);
+        const lineTotal = qty * Number(it.price || 0);
+        lines.push(`• ${itemName}${qty > 1 ? ` (${qty}×)` : ''} — ${cur}${lineTotal.toLocaleString()}`);
+      });
+    }
+    lines.push('', '📊 *বিল সামারি:*');
+    lines.push(`• মোট বিল: *${cur}${total.toLocaleString()}*`);
+    lines.push(`• পরিশোধিত: *${cur}${paid.toLocaleString()}*`);
+    if (due > 0) {
+      lines.push(`• অবশিষ্ট বকেয়া (Due): *${cur}${due.toLocaleString()}*`);
+    } else {
+      lines.push(`• স্ট্যাটাস: *সম্পূর্ণ পরিশোধিত (Paid) ✅*`);
+    }
+    if (shareUrl) {
+      lines.push('', '🔗 *ইনভয়েস লিংক:*', shareUrl);
+    }
+    if (due > 0) {
+      lines.push('', PAYMENT_METHODS_TEXT, '', 'পেমেন্ট করে অনুগ্রহ করে স্ক্রিনশট/লাস্ট ৪ ডিজিট জানাবেন। ধন্যবাদ — *JIA Pixel*');
+    } else {
+      lines.push('', 'ধন্যবাদ — *JIA Pixel*');
+    }
+    return lines.join('\n');
+  };
+
+  const buildInstallmentReceiptMessage = (bill: any, instNum: number) => {
+    const payments = Array.isArray(bill.payments) ? bill.payments : [];
+    let paidSoFar = 0;
+    let targetPay: any = null;
+    for (let i = 0; i < payments.length; i++) {
+      paidSoFar += Number(payments[i].amount || 0);
+      if (i + 1 === instNum) {
+        targetPay = payments[i];
+        break;
+      }
+    }
+    if (!targetPay) return '';
+    const cur = bill.currency === 'USD' ? '$' : '৳';
+    const total = Number(bill.gTotal || bill.total || 0);
+    const remainingDue = Math.max(0, total - paidSoFar);
+    const shareUrl =
+      bill.shareUrl ||
+      bill.publicUrl ||
+      (bill.invoiceNo && typeof window !== 'undefined' ? `${window.location.origin}/bills/${bill.invoiceNo}` : '');
+    return [
+      `আসসালামু আলাইকুম ${bill.clientName || ''}!`,
+      `আপনার ইনভয়েস #${bill.invoiceNo}-এর পেমেন্ট রিসিট (কিস্তি #${instNum}):`,
+      `• প্রাপ্ত টাকা: *${cur}${Number(targetPay.amount || 0).toLocaleString()}* (${targetPay.method || 'Cash'})`,
+      `• মোট বিল: ${cur}${total.toLocaleString()}`,
+      `• মোট পরিশোধিত: ${cur}${paidSoFar.toLocaleString()}`,
+      `• অবশিষ্ট বকেয়া: *${cur}${remainingDue.toLocaleString()}*`,
+      ...(shareUrl ? [`ইনভয়েস লিংক: ${shareUrl}`] : []),
+      `ধন্যবাদ — JIA Pixel`,
+    ].join('\n');
+  };
+
+  const getDueOrRenewalAlert = () => {
+    const billDue = Number(billSummary?.totalDue || 0);
+    if (syncLead?.status === 'due' || billDue > 0) {
+      const leadRemaining = syncLead ? Math.max(0, Number(syncLead.price || 3500) - Number(syncLead.payment || 0)) : 0;
+      const remaining = billDue > 0 ? billDue : leadRemaining;
+      const clientLabel = syncLead?.name || activeConv?.customerName || 'ভাই';
+      return {
+        badge: remaining > 0 ? `Due ৳${Math.round(remaining).toLocaleString()}` : 'Due',
+        reminderText: `আসসালামু আলাইকুম ${clientLabel}! আপনার ওয়েবসাইটের বকেয়া পেমেন্ট${remaining > 0 ? ` (৳${Math.round(remaining).toLocaleString()})` : ''} পরিশোধ করার জন্য বিনীত অনুরোধ রইল। পেমেন্ট করে অনুগ্রহ করে স্ক্রিনশট/লাস্ট ৪ ডিজিট জানাবেন।\n\n${PAYMENT_METHODS_TEXT}\n\nধন্যবাদ!`,
+      };
+    }
+    if (syncLead?.renewDate) {
+      const daysLeft = Math.ceil((new Date(syncLead.renewDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      if (daysLeft <= 30) {
+        const dateStr = new Date(syncLead.renewDate).toLocaleDateString('en-GB');
+        return {
+          badge: daysLeft < 0 ? 'Expired' : `Renew (${daysLeft}d)`,
+          reminderText: `আসসালামু আলাইকুম ${syncLead.name || 'ভাই'}! আপনার ওয়েবসাইটের ডোমেইন/হোস্টিং রিনিউয়ালের তারিখ (${dateStr}) কাছে চলে এসেছে${syncLead.renewFee ? ` (রিনিউ ফি: ৳${syncLead.renewFee})` : ''}। সাইট নিরবচ্ছিন্ন চালু রাখতে অনুগ্রহ করে রিনিউ সম্পন্ন করে নেবেন।\n\n${PAYMENT_METHODS_TEXT}\n\nধন্যবাদ!`,
+        };
+      }
+    }
+    return null;
+  };
+
+  const handleQuickAddLead = async () => {
+    const phone = (phoneDraft || activeConv?.customerPhone || '').trim();
+    if (!phone) {
+      toast.error('Save a phone number first');
+      return;
+    }
+    setAddingLead(true);
+    try {
+      const res = await fetch('/api/whatsapp-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone,
+          name: nameDraft.trim() || activeConv?.customerName || phone,
+          email: emailDraft.trim() || activeConv?.customerEmail || '',
+          status: 'requested',
+          price: 3500,
+          source: activeConv?.channel || 'whatsapp',
+          createIfMissing: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to add lead');
+      toast.success('Lead added to JIA Pixel!');
+      fetchSyncData(phone);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to add lead');
+    } finally {
+      setAddingLead(false);
+    }
+  };
+
+  const openCreateInvoiceModal = (existingBill?: any) => {
     if (!activeConv) return;
-    const preName = nameDraft.trim() || (!isGenericCustomerName(activeConv.customerName) ? activeConv.customerName : '');
-    const prePhone = (phoneDraft || activeConv.customerPhone || '').trim();
-    const preEmail = (emailDraft || activeConv.customerEmail || '').trim();
-    const preBiz = (businessNameDraft || activeConv.businessName || '').trim();
-    const preAddr = (addressDraft || activeConv.customerAddress || '').trim() || 'Bangladesh';
-    const preNote = (notesDraft || activeConv.notes || '').trim();
+    const isEdit = !!(existingBill && existingBill._id);
+    setEditingBill(isEdit ? existingBill : null);
+    const preName = isEdit
+      ? existingBill.clientName || ''
+      : nameDraft.trim() || (!isGenericCustomerName(activeConv.customerName) ? activeConv.customerName : '');
+    const prePhone = isEdit ? existingBill.clientPhone || '' : (phoneDraft || activeConv.customerPhone || '').trim();
+    const preEmail = isEdit ? existingBill.clientEmail || '' : (emailDraft || activeConv.customerEmail || '').trim();
+    const preBiz = isEdit ? existingBill.businessName || '' : (businessNameDraft || activeConv.businessName || '').trim();
+    const preAddr = isEdit ? existingBill.clientAddress || 'Bangladesh' : (addressDraft || activeConv.customerAddress || '').trim() || 'Bangladesh';
+    const preNote = isEdit ? existingBill.adminNote || '' : (notesDraft || activeConv.notes || '').trim();
     setInvClientName(preName || prePhone || '');
     setInvBusinessName(preBiz);
     setInvClientPhone(prePhone);
     setInvClientEmail(preEmail);
     setInvClientAddress(preAddr);
-    setInvCurrency('BDT');
-    setInvItems([{ name: 'E-Commerce Website Package', quantity: 1, price: 3500 }]);
-    setInvMaintenance('0');
-    setInvDiscountType('fixed');
-    setInvDiscountValue('0');
-    setInvPrevDue(String(Math.max(0, Math.round(Number(billSummary?.totalDue || 0)))));
-    setInvPaid('0');
+    setInvCurrency(isEdit && existingBill.currency === 'USD' ? 'USD' : 'BDT');
+    setInvItems(
+      isEdit && Array.isArray(existingBill.items) && existingBill.items.length > 0
+        ? existingBill.items.map((it: any) => ({
+            name: it.name || it.description || '',
+            quantity: Number(it.quantity || 1),
+            price: Number(it.price || 0),
+          }))
+        : [{ name: 'E-Commerce Website Package', quantity: 1, price: Number(syncLead?.price || 3500) }]
+    );
+    setInvMaintenance(isEdit ? String(existingBill.serviceCharge || 0) : '0');
+    setInvDiscountType(isEdit && existingBill.discountType === 'percentage' ? 'percentage' : 'fixed');
+    setInvDiscountValue(isEdit ? String(existingBill.discountValue || 0) : '0');
+    setInvPrevDue(isEdit ? String(existingBill.prevDue || 0) : String(Math.max(0, Math.round(Number(billSummary?.totalDue || 0)))));
+    setInvPaid(isEdit ? String(existingBill.cashIn || 0) : '0');
     setInvMethod('bKash');
-    setInvRenewDate('');
-    setInvRenewFee('0');
+    setInvRenewDate(
+      isEdit && existingBill.renewDate ? new Date(existingBill.renewDate).toISOString().split('T')[0] : ''
+    );
+    setInvRenewFee(isEdit ? String(existingBill.renewFee || 0) : '0');
     setInvAdminNote(preNote);
-    setInvPasteToChat(true);
+    setInvPasteToChat(!isEdit);
     setShowInvoiceModal(true);
   };
 
@@ -923,13 +1082,15 @@ export default function JiaPixelUnifiedInboxPage() {
       toast.error('Add at least one invoice item');
       return;
     }
+    const isEdit = !!(editingBill && editingBill._id);
     setCreatingInv(true);
     try {
       const res = await fetch('/api/whatsapp-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'create_bill',
+          action: isEdit ? 'update_bill' : 'create_bill',
+          ...(isEdit ? { billId: editingBill._id, activePhone: activeConv.customerPhone || phone } : {}),
           clientName,
           businessName: invBusinessName.trim() || undefined,
           clientPhone: phone,
@@ -949,18 +1110,25 @@ export default function JiaPixelUnifiedInboxPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to create invoice');
-      const link = data.publicUrl || data.bill?.publicUrl || (data.bill?.invoiceNo ? `${window.location.origin}/bills/${data.bill.invoiceNo}` : '');
-      if (invPasteToChat && link) {
+      if (!res.ok || !data.ok) throw new Error(data.message || (isEdit ? 'Failed to update invoice' : 'Failed to create invoice'));
+      if (data.billSummary) {
+        setBillSummary(data.billSummary);
+      }
+      if (invPasteToChat && data.bill) {
         setReplyText(
-          `📄 Invoice #${data.bill?.invoiceNo || ''}\n💰 Total: ${invCurrSymbol}${invGrandTotal} | Paid: ${invCurrSymbol}${invPaidNum} | Due: ${invCurrSymbol}${invDueNum}\n🔗 ${link}`
+          buildBillInvoiceMessage({
+            ...data.bill,
+            clientName,
+            items: validItems,
+          })
         );
       }
       setShowInvoiceModal(false);
-      toast.success(`Invoice #${data.bill?.invoiceNo || ''} created!`);
-      fetchSyncData(phone);
+      setEditingBill(null);
+      toast.success(isEdit ? `Invoice #${data.bill?.invoiceNo || ''} updated!` : `Invoice #${data.bill?.invoiceNo || ''} created!`);
+      fetchSyncData(activeConv.customerPhone || phone);
     } catch (err: any) {
-      toast.error(err?.message || 'Invoice creation failed');
+      toast.error(err?.message || (isEdit ? 'Invoice update failed' : 'Invoice creation failed'));
     } finally {
       setCreatingInv(false);
     }
@@ -982,13 +1150,19 @@ export default function JiaPixelUnifiedInboxPage() {
           billId,
           amount: amt,
           method: payMethod,
+          note: payNote.trim() || undefined,
+          phone: activeConv?.customerPhone,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.message || 'Payment failed');
+      if (data.billSummary) {
+        setBillSummary(data.billSummary);
+      }
       toast.success(`Payment ৳${amt} recorded!`);
       setPayBillId(null);
       setPayAmount('');
+      setPayNote('');
       fetchSyncData(activeConv?.customerPhone);
     } catch (err: any) {
       toast.error(err?.message || 'Payment failed');
@@ -2321,24 +2495,55 @@ export default function JiaPixelUnifiedInboxPage() {
                   Save Details
                 </Button>
               </div>
-              {/* JIA Sync: Live Due Badge, Bills, Payment Receive & + Invoice */}
+              {/* JIA Sync: Live Due Badge, Bills, Edit, History, Receipt PDF, Collect Pay & + Invoice */}
               <div className="pt-2 border-t border-border space-y-2">
                 <div className="flex items-center justify-between gap-1">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                    <Receipt className="h-3 w-3" /> Bills &amp; Invoices
+                    <Receipt className="h-3 w-3" /> Bills &amp; Invoices {billSummary?.count ? `(${billSummary.count})` : ''}
                   </p>
-                  {billSummary && Number(billSummary.totalDue || 0) > 0 && (
-                    <Badge variant="destructive" className="text-[10px] h-4 px-1.5">
-                      Due ৳{Math.round(billSummary.totalDue)}
-                    </Badge>
-                  )}
+                  {(() => {
+                    const alert = getDueOrRenewalAlert();
+                    if (!alert) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyText(alert.reminderText);
+                          toast.success('Reminder pasted into reply box');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-destructive text-destructive-foreground px-1.5 py-0.5 text-[9px] font-bold hover:opacity-90 cursor-pointer"
+                        title="Click to paste Due/Renewal reminder into chat"
+                      >
+                        <AlertTriangle className="h-2.5 w-2.5" /> {alert.badge}
+                      </button>
+                    );
+                  })()}
                 </div>
+
+                {billSummary && billSummary.count > 0 && (
+                  <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-background p-1.5 text-center text-[10px]">
+                    <div>
+                      <div className="text-[9px] text-muted-foreground">Billed</div>
+                      <div className="font-bold text-foreground">৳{Math.round(billSummary.totalBilled || 0).toLocaleString()}</div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] text-muted-foreground">Paid</div>
+                      <div className="font-bold text-primary">৳{Math.round(billSummary.totalPaid || 0).toLocaleString()}</div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] text-muted-foreground">Due</div>
+                      <div className={`font-bold ${Number(billSummary.totalDue || 0) > 0 ? 'text-destructive' : 'text-primary'}`}>
+                        ৳{Math.round(billSummary.totalDue || 0).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={openCreateInvoiceModal}
+                  onClick={() => openCreateInvoiceModal()}
                   className="w-full h-7 text-xs gap-1 font-semibold border-primary/40 text-primary hover:bg-primary/10"
                 >
                   <Plus className="h-3.5 w-3.5" /> Create Invoice (+ Link)
@@ -2349,7 +2554,8 @@ export default function JiaPixelUnifiedInboxPage() {
                     <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-2xl">
                       <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-3.5 border-b border-border bg-card">
                         <h3 className="text-sm font-bold flex items-center gap-2">
-                          <Receipt className="h-4 w-4 text-primary" /> Create New Invoice (Manage Bills)
+                          <Receipt className="h-4 w-4 text-primary" />
+                          {editingBill ? `Edit Invoice #${editingBill.invoiceNo}` : 'Create New Invoice (Manage Bills)'}
                         </h3>
                         <button
                           type="button"
@@ -2539,7 +2745,7 @@ export default function JiaPixelUnifiedInboxPage() {
                         </Button>
                         <Button type="button" size="sm" disabled={creatingInv} onClick={handleCreateInvoice} className="gap-1.5 font-bold">
                           {creatingInv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Receipt className="h-3.5 w-3.5" />}
-                          Create Invoice
+                          {editingBill ? 'Update Invoice' : 'Create Invoice'}
                         </Button>
                       </div>
                     </div>
@@ -2547,76 +2753,229 @@ export default function JiaPixelUnifiedInboxPage() {
                 )}
 
                 {Array.isArray(billSummary?.bills) && billSummary.bills.length > 0 && (
-                  <div className="space-y-1.5">
-                    {billSummary.bills.slice(0, 4).map((b: any) => {
-                      const billDue = Math.max(0, Number(b.due ?? ((b.gTotal || b.total || 0) - (b.cashIn || 0))));
-                      const link = b.publicUrl || (b.invoiceNo ? `${typeof window !== 'undefined' ? window.location.origin : ''}/bills/${b.invoiceNo}` : '');
+                  <div className="space-y-2">
+                    {billSummary.bills.map((b: any) => {
+                      const cur = b.currency === 'USD' ? '$' : '৳';
+                      const gTotal = Number(b.gTotal || b.total || 0);
+                      const paidAmt = Number(b.cashIn || 0);
+                      const billDue = Math.max(0, Number(b.currentBillDue ?? b.due ?? gTotal - paidAmt));
+                      const shareUrl =
+                        b.shareUrl ||
+                        b.publicUrl ||
+                        (b.invoiceNo && typeof window !== 'undefined' ? `${window.location.origin}/bills/${b.invoiceNo}` : '');
+                      const payments = Array.isArray(b.payments) ? b.payments : [];
+                      const progressPct = gTotal > 0 ? Math.min(100, Math.round((paidAmt / gTotal) * 100)) : 0;
+                      let runningPaid = 0;
+                      const installments = payments.map((p: any, idx: number) => {
+                        runningPaid += Number(p.amount || 0);
+                        return {
+                          ...p,
+                          installNum: idx + 1,
+                          paidSoFar: runningPaid,
+                          remainingAfter: Math.max(0, gTotal - runningPaid),
+                        };
+                      });
+
                       return (
-                        <div key={b._id} className="rounded-lg border border-border bg-background p-2 text-[11px] space-y-1">
+                        <div key={b._id} className="rounded-lg border border-border bg-background p-2 text-[11px] space-y-1.5">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="font-mono font-bold">#{b.invoiceNo}</span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <a
+                                href={shareUrl || '#'}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono font-bold text-primary hover:underline truncate"
+                              >
+                                #{b.invoiceNo} ↗
+                              </a>
+                              {b.date && (
+                                <span className="text-[9px] text-muted-foreground shrink-0">
+                                  {new Date(b.date).toLocaleDateString()}
+                                </span>
+                              )}
+                            </div>
                             {billDue > 0 ? (
-                              <Badge variant="destructive" className="text-[9px] h-4 px-1">Due ৳{Math.round(billDue)}</Badge>
+                              <Badge variant="destructive" className="text-[9px] h-4 px-1">Due {cur}{Math.round(billDue).toLocaleString()}</Badge>
                             ) : (
                               <Badge className="text-[9px] h-4 px-1 bg-primary text-primary-foreground">Paid</Badge>
                             )}
                           </div>
-                          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                            <span>Total: ৳{Math.round(b.gTotal || b.total || 0)}</span>
-                            <div className="flex items-center gap-1">
-                              {link && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setReplyText(`📄 Invoice #${b.invoiceNo}\n🔗 ${link}`);
-                                    toast.success('Invoice link inserted in reply box');
-                                  }}
-                                  className="text-primary hover:underline inline-flex items-center gap-0.5 cursor-pointer"
-                                  title="Insert invoice link into chat"
-                                >
-                                  <Copy className="h-2.5 w-2.5" /> Link
-                                </button>
-                              )}
-                              {billDue > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPayBillId(payBillId === b._id ? null : b._id);
-                                    setPayAmount(String(Math.round(billDue)));
-                                  }}
-                                  className="text-primary font-semibold hover:underline inline-flex items-center gap-0.5 cursor-pointer ml-1"
-                                >
-                                  <CreditCard className="h-2.5 w-2.5" /> Pay
-                                </button>
+
+                          <div className="grid grid-cols-3 gap-1 rounded bg-muted/40 px-1.5 py-1 text-[10px]">
+                            <span>Total: <strong>{cur}{Math.round(gTotal).toLocaleString()}</strong></span>
+                            <span className="text-primary">Paid: <strong>{cur}{Math.round(paidAmt).toLocaleString()}</strong></span>
+                            <span className={billDue > 0 ? 'text-destructive' : 'text-primary'}>
+                              Due: <strong>{cur}{Math.round(billDue).toLocaleString()}</strong>
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1">
+                            {shareUrl && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(shareUrl).catch(() => {});
+                                  toast.success(`Invoice link copied (#${b.invoiceNo})`);
+                                }}
+                                className="h-6 px-1.5 text-[10px] gap-1"
+                              >
+                                <Copy className="h-2.5 w-2.5" /> Copy
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setReplyText(buildBillInvoiceMessage(b));
+                                toast.success(`Invoice #${b.invoiceNo} pasted into reply box`);
+                              }}
+                              className="h-6 px-1.5 text-[10px] gap-1"
+                            >
+                              <Send className="h-2.5 w-2.5" /> Send
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openCreateInvoiceModal(b)}
+                              className="h-6 px-1.5 text-[10px] gap-1"
+                            >
+                              <Pencil className="h-2.5 w-2.5" /> Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={historyBillId === b._id ? 'secondary' : 'outline'}
+                              onClick={() => setHistoryBillId(historyBillId === b._id ? null : b._id)}
+                              className="h-6 px-1.5 text-[10px] gap-1"
+                            >
+                              <History className="h-2.5 w-2.5" /> History ({payments.length})
+                            </Button>
+                            {billDue > 0 && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={payBillId === b._id ? 'default' : 'outline'}
+                                onClick={() => {
+                                  setPayBillId(payBillId === b._id ? null : b._id);
+                                  setPayAmount(String(Math.round(billDue)));
+                                  setPayNote('');
+                                }}
+                                className="h-6 px-1.5 text-[10px] gap-1 border-primary/40 text-primary"
+                              >
+                                <CreditCard className="h-2.5 w-2.5" /> Collect Pay
+                              </Button>
+                            )}
+                          </div>
+
+                          {historyBillId === b._id && (
+                            <div className="pt-1.5 border-t border-border space-y-1.5">
+                              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                                <span>Payment Progress</span>
+                                <strong className="text-primary">{progressPct}%</strong>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                                <div className="h-full bg-primary transition-all" style={{ width: `${progressPct}%` }} />
+                              </div>
+                              {installments.length === 0 ? (
+                                <p className="text-[10px] text-muted-foreground text-center py-1">No payments recorded yet.</p>
+                              ) : (
+                                <div className="space-y-1.5">
+                                  {installments.slice().reverse().map((p: any, rIdx: number) => (
+                                    <div key={p.installNum} className="rounded-md border border-border/70 bg-muted/20 p-1.5 space-y-1 text-[10px]">
+                                      <div className="flex items-center justify-between gap-1">
+                                        <span className="font-semibold truncate">
+                                          #{p.installNum} {p.note || 'Payment'}
+                                          {rIdx === 0 && (
+                                            <Badge variant="secondary" className="ml-1 text-[8px] h-3.5 px-1">Latest</Badge>
+                                          )}
+                                          <Badge variant="outline" className="ml-1 text-[8px] h-3.5 px-1">{p.method || 'Cash'}</Badge>
+                                        </span>
+                                        <span className="font-bold text-primary shrink-0">+{cur}{Number(p.amount || 0).toLocaleString()}</span>
+                                      </div>
+                                      <div className="text-[9px] text-muted-foreground">
+                                        {p.date ? new Date(p.date).toLocaleDateString() : ''} • Paid: {cur}{p.paidSoFar.toLocaleString()} • Due:{' '}
+                                        <span className={p.remainingAfter > 0 ? 'text-destructive font-semibold' : 'text-primary font-semibold'}>
+                                          {cur}{p.remainingAfter.toLocaleString()}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-1 pt-0.5">
+                                        {shareUrl && (
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => {
+                                              const sep = shareUrl.includes('?') ? '&' : '?';
+                                              window.open(`${shareUrl}${sep}downloadReceipt=${p.installNum}`, '_blank', 'noopener,noreferrer');
+                                              toast.success(`Downloading Money Receipt PDF (#${b.invoiceNo} - #${p.installNum})`);
+                                            }}
+                                            className="h-5 px-1.5 text-[9px] gap-1"
+                                          >
+                                            <Printer className="h-2.5 w-2.5" /> Receipt PDF
+                                          </Button>
+                                        )}
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => {
+                                            const msg = buildInstallmentReceiptMessage(b, p.installNum);
+                                            if (msg) {
+                                              setReplyText(msg);
+                                              toast.success(`Payment Receipt #${p.installNum} pasted into reply box`);
+                                            }
+                                          }}
+                                          className="h-5 px-1.5 text-[9px] gap-1"
+                                        >
+                                          <Send className="h-2.5 w-2.5" /> Send Receipt
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
                               )}
                             </div>
-                          </div>
+                          )}
+
                           {payBillId === b._id && (
-                            <div className="pt-1 flex items-center gap-1">
+                            <div className="pt-1.5 border-t border-border space-y-1.5">
+                              <div className="flex items-center gap-1">
+                                <Input
+                                  type="number"
+                                  value={payAmount}
+                                  onChange={(e) => setPayAmount(e.target.value)}
+                                  placeholder="Amount"
+                                  className="h-6 text-[11px] flex-1"
+                                />
+                                <select
+                                  value={payMethod}
+                                  onChange={(e) => setPayMethod(e.target.value)}
+                                  className="h-6 rounded border border-input bg-background px-1 text-[10px]"
+                                >
+                                  <option value="bKash">bKash</option>
+                                  <option value="Nagad">Nagad</option>
+                                  <option value="Bank">Bank</option>
+                                  <option value="Cash">Cash</option>
+                                </select>
+                              </div>
                               <Input
-                                type="number"
-                                value={payAmount}
-                                onChange={(e) => setPayAmount(e.target.value)}
-                                className="h-6 text-[11px] w-20"
+                                value={payNote}
+                                onChange={(e) => setPayNote(e.target.value)}
+                                placeholder="Note (e.g. TrxID / partial payment)"
+                                className="h-6 text-[10px]"
                               />
-                              <select
-                                value={payMethod}
-                                onChange={(e) => setPayMethod(e.target.value)}
-                                className="h-6 rounded border border-input bg-background px-1 text-[10px]"
-                              >
-                                <option value="bKash">bKash</option>
-                                <option value="Nagad">Nagad</option>
-                                <option value="Bank">Bank</option>
-                                <option value="Cash">Cash</option>
-                              </select>
                               <Button
                                 type="button"
                                 size="sm"
                                 disabled={recordingPay}
                                 onClick={() => handleRecordPayment(b._id)}
-                                className="h-6 text-[10px] px-2"
+                                className="w-full h-6 text-[10px] font-bold"
                               >
-                                {recordingPay ? '...' : 'Save'}
+                                {recordingPay ? 'Saving...' : 'Save Payment'}
                               </Button>
                             </div>
                           )}
@@ -2628,9 +2987,24 @@ export default function JiaPixelUnifiedInboxPage() {
               </div>
 
               <div className="pt-2 border-t border-border space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Request History {syncLead?.price ? `(৳${syncLead.price})` : ''}
-                </p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Request History {syncLead?.price ? `(৳${syncLead.price})` : ''}
+                  </p>
+                  {!syncLead && (phoneDraft || activeConv.customerPhone) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={addingLead}
+                      onClick={handleQuickAddLead}
+                      className="h-5 px-1.5 text-[10px] gap-0.5 border-primary/40 text-primary"
+                    >
+                      {addingLead ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Plus className="h-2.5 w-2.5" />}
+                      Add Lead
+                    </Button>
+                  )}
+                </div>
                 {loadingRequests ? (
                   <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                     <Loader2 className="h-3 w-3 animate-spin" /> Checking...
