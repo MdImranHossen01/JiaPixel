@@ -575,8 +575,10 @@ export default function JiaPixelUnifiedInboxPage() {
       const data = await res.json();
       if (res.ok) {
         setMessages(data.messages || []);
+        const freshConv = data.conversation || { ...conv, unreadCount: 0 };
+        setActiveConv((prev) => (prev && prev._id === conv._id ? { ...prev, ...freshConv, unreadCount: 0 } : prev));
         setConversations((prev) =>
-          prev.map((c) => (c._id === conv._id ? { ...c, unreadCount: 0 } : c))
+          prev.map((c) => (c._id === conv._id ? { ...c, ...freshConv, unreadCount: 0 } : c))
         );
       }
     } catch {
@@ -995,9 +997,9 @@ export default function JiaPixelUnifiedInboxPage() {
           }),
         });
       }
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(data.message || 'Failed to send reply');
+        toast.error(data.message || `Failed to send reply (HTTP ${res.status})`);
         return;
       }
       if (data.message) {

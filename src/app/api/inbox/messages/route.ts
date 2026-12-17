@@ -6,7 +6,7 @@ import connectDB from '@/lib/db';
 import GlobalSettings from '@/models/GlobalSettings';
 import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
-import { sendChannelMessage, triggerPusherEvent } from '@/lib/messaging';
+import { safeDecrypt, sendChannelMessage, triggerPusherEvent } from '@/lib/messaging';
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,9 +26,54 @@ export async function GET(req: NextRequest) {
       .limit(200)
       .lean();
 
-    await ChatConversation.updateOne({ _id: conversationId }, { $set: { unreadCount: 0 } });
+    let updatedConv: any = await ChatConversation.findByIdAndUpdate(
+      conversationId,
+      { $set: { unreadCount: 0 } },
+      { new: true }
+    );
 
-    return NextResponse.json({ messages });
+    // Lazy-backfill Facebook Post photo/permalink once for older fb_comment threads
+    if (updatedConv && updatedConv.channel === 'fb_comment' && updatedConv.postId && !updatedConv.postImage) {
+      const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
+      const pageToken = safeDecrypt(settings?.messagingConfig?.metaPageAccessToken)?.trim();
+      if (pageToken) {
+        try {
+          const postRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(updatedConv.postId)}?fields=message,full_picture,permalink_url,attachments.limit(1){media{image{src}},subattachments.limit(1){media{image{src}}}}&access_token=${encodeURIComponent(pageToken)}`,
+            { signal: AbortSignal.timeout(4000) }
+          );
+          if (postRes.ok) {
+            const postData = await postRes.json();
+            const img =
+              postData?.full_picture ||
+              postData?.attachments?.data?.[0]?.media?.image?.src ||
+              postData?.attachments?.data?.[0]?.subattachments?.data?.[0]?.media?.image?.src ||
+              '';
+            let dirty = false;
+            if (img) {
+              updatedConv.postImage = String(img).trim();
+              dirty = true;
+            }
+            if (postData?.permalink_url && !updatedConv.postUrl) {
+              updatedConv.postUrl = String(postData.permalink_url).trim();
+              dirty = true;
+            }
+            if (postData?.message && (!updatedConv.postMessage || updatedConv.postMessage.length < 305)) {
+              updatedConv.postMessage = String(postData.message).trim().slice(0, 1000);
+              dirty = true;
+            }
+            if (dirty) await updatedConv.save();
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+    }
+
+    return NextResponse.json({
+      messages,
+      conversation: updatedConv ? updatedConv.toObject() : undefined,
+    });
   } catch (error: any) {
     return NextResponse.json({ message: error?.message || 'Failed to load messages' }, { status: 500 });
   }
@@ -115,7 +160,7 @@ export async function POST(req: NextRequest) {
     if (!dispatch.ok) {
       return NextResponse.json(
         { message: dispatch.error || 'Failed to send message via channel API' },
-        { status: 502 }
+        { status: 400 }
       );
     }
 

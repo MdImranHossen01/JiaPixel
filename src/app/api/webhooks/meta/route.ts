@@ -326,7 +326,7 @@ export async function POST(req: NextRequest) {
             if ((!postCaption || !postImage) && postId && pageToken) {
               try {
                 const postRes = await fetch(
-                  `https://graph.facebook.com/v21.0/${encodeURIComponent(postId)}?fields=message,full_picture,permalink_url&access_token=${encodeURIComponent(pageToken)}`,
+                  `https://graph.facebook.com/v21.0/${encodeURIComponent(postId)}?fields=message,full_picture,permalink_url,attachments.limit(1){media{image{src}},subattachments.limit(1){media{image{src}}}}&access_token=${encodeURIComponent(pageToken)}`,
                   { signal: AbortSignal.timeout(3000) }
                 );
                 if (postRes.ok) {
@@ -334,8 +334,13 @@ export async function POST(req: NextRequest) {
                   if (!postCaption && postData?.message) {
                     postCaption = String(postData.message).trim().slice(0, 1200);
                   }
-                  if (!postImage && postData?.full_picture) {
-                    postImage = String(postData.full_picture).trim();
+                  const fetchedImg =
+                    postData?.full_picture ||
+                    postData?.attachments?.data?.[0]?.media?.image?.src ||
+                    postData?.attachments?.data?.[0]?.subattachments?.data?.[0]?.media?.image?.src ||
+                    '';
+                  if (!postImage && fetchedImg) {
+                    postImage = String(fetchedImg).trim();
                   }
                   if (!postUrl && postData?.permalink_url) {
                     postUrl = String(postData.permalink_url).trim();
