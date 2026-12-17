@@ -1324,7 +1324,51 @@ export default function JiaPixelUnifiedInboxPage() {
       )}
 
       {/* Main 3-Column Inbox Shell */}
-      <div className={`${activeConv ? 'h-[calc(100dvh-5rem)]' : 'h-[calc(100dvh-10.5rem)]'} lg:h-[calc(100vh-9rem)] min-h-[460px] grid grid-cols-1 lg:grid-cols-12 rounded-xl border border-border bg-card overflow-hidden`}>
+      <div className={`${activeConv ? 'h-[calc(100dvh-5rem)]' : 'h-[calc(100dvh-10.5rem)]'} lg:h-[calc(100vh-9rem)] min-h-[460px] flex flex-col rounded-xl border border-border bg-card overflow-hidden`}>
+        {/* Meta Business Suite Style Top Channel Tabs */}
+        <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} items-center gap-1.5 px-3 py-2 border-b border-border bg-muted/20 overflow-x-auto shrink-0`}>
+          {(
+            [
+              { id: 'all', label: 'All messages', count: counts.all },
+              { id: 'unread', label: 'Unread', count: counts.unread },
+              { id: 'website', label: 'Website', count: counts.website },
+              { id: 'messenger', label: 'Messenger', count: counts.messenger },
+              { id: 'fb_comment', label: 'Facebook comments', count: counts.fb_comment || 0 },
+              { id: 'instagram', label: 'Instagram', count: counts.instagram },
+              { id: 'whatsapp', label: 'WhatsApp', count: counts.whatsapp },
+              { id: 'archived', label: 'Archived', count: counts.archived || 0 },
+            ] as { id: ChannelFilter; label: string; count: number }[]
+          ).map((tab) => {
+            const isActive = channelFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setChannelFilter(tab.id)}
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold ${
+                    isActive
+                      ? 'bg-primary-foreground/20 text-primary-foreground'
+                      : tab.count > 0
+                      ? 'bg-primary/15 text-primary'
+                      : 'bg-muted text-muted-foreground'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
         {/* Left: Conversation List */}
         <div className={`lg:col-span-3 border-r border-border flex flex-col min-h-0 ${activeConv ? 'hidden lg:flex' : 'flex'}`}>
           <div className="p-3 border-b border-border space-y-2">
@@ -1479,33 +1523,6 @@ export default function JiaPixelUnifiedInboxPage() {
                 </option>
               ))}
             </select>
-            <div className="flex flex-nowrap overflow-x-auto pb-1 gap-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-              {(
-                [
-                  { id: 'all', label: `All (${counts.all})` },
-                  { id: 'unread', label: `Unread (${counts.unread})` },
-                  { id: 'website', label: `Web (${counts.website})` },
-                  { id: 'messenger', label: `FB (${counts.messenger})` },
-                  { id: 'fb_comment', label: `Comments (${counts.fb_comment || 0})` },
-                  { id: 'instagram', label: `IG (${counts.instagram})` },
-                  { id: 'whatsapp', label: `WA (${counts.whatsapp})` },
-                  { id: 'archived', label: `Archived (${counts.archived || 0})` },
-                ] as { id: ChannelFilter; label: string }[]
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setChannelFilter(tab.id)}
-                  className={`shrink-0 whitespace-nowrap px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                    channelFilter === tab.id
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-border/60">
@@ -1697,62 +1714,61 @@ export default function JiaPixelUnifiedInboxPage() {
                 </div>
               </div>
 
-              {activeConv.channel === 'fb_comment' && (
-                <div className="mx-3 mt-2.5 rounded-xl border border-border bg-card shadow-sm overflow-hidden shrink-0">
-                  <div className="px-3 py-2 bg-muted/40 border-b border-border/60 flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold text-foreground">Facebook Post / Ad</span>
-                    {(activeConv.postUrl || activeConv.postId) && (
-                      <a
-                        href={activeConv.postUrl || `https://www.facebook.com/${activeConv.postId}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="shrink-0 text-primary hover:underline font-semibold"
-                      >
-                        View on Facebook ↗
-                      </a>
-                    )}
-                  </div>
-                  <div className="p-2.5 flex items-start gap-2.5">
-                    {activeConv.postImage && (
-                      <a
-                        href={activeConv.postUrl || activeConv.postImage}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="shrink-0 block"
-                      >
-                        <Image
-                          src={activeConv.postImage}
-                          alt="Facebook Post"
-                          width={96}
-                          height={96}
-                          unoptimized
-                          className="h-20 w-20 sm:h-24 sm:w-24 rounded-lg object-cover border border-border"
-                        />
-                      </a>
-                    )}
-                    <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
-                      {activeConv.postMessage ? (
-                        <>
-                          <p className={expandPost ? '' : 'line-clamp-3'}>{activeConv.postMessage}</p>
-                          {activeConv.postMessage.length > 140 && (
-                            <button
-                              type="button"
-                              onClick={() => setExpandPost((v) => !v)}
-                              className="text-primary hover:underline font-semibold mt-0.5 cursor-pointer"
-                            >
-                              {expandPost ? 'Show less' : 'See more'}
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        <p className="text-muted-foreground italic">Post preview will appear on next comment.</p>
+              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-background/50">
+                {activeConv.channel === 'fb_comment' && (
+                  <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+                    <div className="px-3 py-2 bg-muted/40 border-b border-border/60 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-foreground">Facebook Post / Ad</span>
+                      {(activeConv.postUrl || activeConv.postId) && (
+                        <a
+                          href={activeConv.postUrl || `https://www.facebook.com/${activeConv.postId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 text-primary hover:underline font-semibold"
+                        >
+                          View on Facebook ↗
+                        </a>
                       )}
                     </div>
+                    <div className="p-2.5 flex items-start gap-2.5">
+                      {activeConv.postImage && (
+                        <a
+                          href={activeConv.postUrl || activeConv.postImage}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 block"
+                        >
+                          <Image
+                            src={activeConv.postImage}
+                            alt="Facebook Post"
+                            width={96}
+                            height={96}
+                            unoptimized
+                            className="h-20 w-20 sm:h-24 sm:w-24 rounded-lg object-cover border border-border"
+                          />
+                        </a>
+                      )}
+                      <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+                        {activeConv.postMessage ? (
+                          <>
+                            <p className={expandPost ? '' : 'line-clamp-3'}>{activeConv.postMessage}</p>
+                            {activeConv.postMessage.length > 140 && (
+                              <button
+                                type="button"
+                                onClick={() => setExpandPost((v) => !v)}
+                                className="text-primary hover:underline font-semibold mt-0.5 cursor-pointer"
+                              >
+                                {expandPost ? 'Show less' : 'See more'}
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <p className="text-muted-foreground italic">Post preview will appear on next comment.</p>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
-
-              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-background/50">
+                )}
                 {loadingMsgs ? (
                   <div className="text-center py-8">
                     <Loader2 className="h-5 w-5 animate-spin mx-auto text-primary" />
@@ -2533,6 +2549,7 @@ export default function JiaPixelUnifiedInboxPage() {
               </div>
             </>
           )}
+        </div>
         </div>
       </div>
     </div>
