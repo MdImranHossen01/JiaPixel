@@ -212,8 +212,32 @@ export async function POST(req: NextRequest) {
             if (!from) continue;
             const contactName =
               contacts.find((c: any) => c.wa_id === from)?.profile?.name || from;
+            const waMediaId =
+              msg?.image?.id ||
+              msg?.sticker?.id ||
+              msg?.document?.id ||
+              msg?.video?.id ||
+              msg?.audio?.id ||
+              '';
+            const waMediaType: 'image' | 'file' | 'audio' | 'video' | undefined = waMediaId
+              ? msg?.image?.id || msg?.sticker?.id
+                ? 'image'
+                : msg?.video?.id
+                ? 'video'
+                : msg?.audio?.id
+                ? 'audio'
+                : 'file'
+              : undefined;
+            const waCaption =
+              msg?.image?.caption ||
+              msg?.document?.caption ||
+              msg?.video?.caption ||
+              '';
+            const waFileName = msg?.document?.filename ? `📎 ${msg.document.filename}` : '';
             const text =
               msg?.text?.body ||
+              waCaption ||
+              waFileName ||
               msg?.button?.text ||
               msg?.interactive?.button_reply?.title ||
               '';
@@ -223,7 +247,9 @@ export async function POST(req: NextRequest) {
               externalId: from,
               customerName: contactName,
               customerPhone: from,
-              text: text || `[${msg?.type || 'media'}]`,
+              text: text || (waMediaId ? '' : `[${msg?.type || 'media'}]`),
+              mediaUrl: waMediaId ? `/api/inbox/wa-media?id=${encodeURIComponent(waMediaId)}` : undefined,
+              mediaType: waMediaType,
               externalMessageId: msg?.id,
             });
           }
