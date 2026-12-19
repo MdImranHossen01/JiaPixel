@@ -118,26 +118,122 @@
     return null;
   }
 
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 16 || rect.height < 16) return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+  }
+
+  function isInsideExcludedArea(el) {
+    if (!el) return true;
+    if (el.closest("#pane-side") || el.closest("#jp-wa-sync-widget")) return true;
+    if (el.closest('[data-animate-drawer-right="true"], aside')) return true;
+    if (el.closest("#main footer, .message-in, .message-out")) return true;
+    return false;
+  }
+
   /**
    * Finds the WhatsApp Web "Lists / Labels" pill button inside #main header
-   * (e.g. "Processing", "2 selected", "Add to list", or aria-label containing list/label).
+   * (e.g. "Processing", "due", "2 selected", "Add to list", or aria-label containing list/label).
    */
   function findHeaderListButton() {
     const header = document.querySelector("#main header");
     if (!header) return null;
 
-    const buttons = Array.from(header.querySelectorAll('button, [role="button"]'));
+    const buttons = Array.from(header.querySelectorAll('button, [role="button"], [tabindex="0"]'));
     return (
       buttons.find((btn) => {
-        const txt = (btn.textContent || "").trim().toLowerCase();
+        if (!isElementVisible(btn)) return false;
+        const rawTxt = (btn.innerText || btn.textContent || "").replace(/[^a-z0-9\s]/gi, " ").replace(/\s+/g, " ").trim().toLowerCase();
         const aria = (btn.getAttribute("aria-label") || "").trim().toLowerCase();
-        if (aria.includes("list") || aria.includes("label")) return true;
-        if (/\d+\s+selected/i.test(txt)) return true;
-        if (txt.includes("add to list") || txt === "lists" || txt === "labels") return true;
-        if (txt && mapLabelToStatus(txt)) return true;
+        if (aria.includes("list") || aria.includes("label") || aria.includes("tag")) return true;
+        if (/\d+\s+(selected|label|list)/i.test(rawTxt)) return true;
+        if (rawTxt.includes("add to list") || rawTxt === "lists" || rawTxt === "labels" || rawTxt === "label") return true;
+        if (rawTxt && mapLabelToStatus(rawTxt)) return true;
+        if (btn.querySelector('[data-icon*="label"], [data-icon*="list"], [data-icon*="tag"]')) return true;
         return false;
       }) || null
     );
+  }
+
+  function findVisibleLabelPopover(existingCheckboxes, existingOverlays) {
+    // 1. Best signal: any NEW checkbox/menuitemcheckbox that just appeared (including inside #main!)
+    const allCheckboxes = document.querySelectorAll('input[type="checkbox"], [role="checkbox"], [role="menuitemcheckbox"]');
+    for (const cb of allCheckboxes) {
+      if (existingCheckboxes?.has(cb)) continue;
+      if (isInsideExcludedArea(cb) || !isElementVisible(cb)) continue;
+      const container =
+        cb.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-animate-modal-popup="true"], ul') ||
+        cb.parentElement?.parentElement?.parentElement?.parentElement;
+      if (container && !container.closest("#pane-side") && !container.closest("#jp-wa-sync-widget")) {
+        return container;
+      }
+    }
+
+    // 2. Check newly opened role=dialog/menu/listbox/popover containers (including inside #main!)
+    const selectors = [
+      '[role="dialog"]',
+      '[role="menu"]',
+      '[role="listbox"]',
+      '[data-animate-modal-popup="true"]',
+    ];
+    const candidates = [];
+    for (const sel of selectors) {
+      document.querySelectorAll(sel).forEach((el) => {
+        if (existingOverlays?.has(el)) return;
+        if (isInsideExcludedArea(el)) return;
+        if (isElementVisible(el)) candidates.push(el);
+      });
+    }
+
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const box = candidates[i];
+      if (box.querySelector('input[type="checkbox"], [role="checkbox"], [role="menuitemcheckbox"], [data-animate-dropdown-item="true"]')) {
+        return box;
+      }
+      const text = (box.textContent || "").toLowerCase();
+      if (ALLOWED_STATUSES.some((s) => text.includes(s.label.toLowerCase()))) {
+        return box;
+      }
+    }
+
+    // 3. Fallback: locate floating dropdown via data-animate-dropdown-item
+    const dropdownItem = Array.from(document.querySelectorAll('[data-animate-dropdown-item="true"]')).find(
+      (el) => !isInsideExcludedArea(el) && isElementVisible(el)
+    );
+    if (dropdownItem) {
+      return dropdownItem.closest('ul, [role="menu"], [role="listbox"], [role="dialog"]') || dropdownItem.parentElement;
+    }
+
+    // 4. Fallback: any newly mounted floating portal div directly under #app or body containing status label text
+    const portalRoots = [
+      ...Array.from(document.body.children),
+      ...Array.from(document.querySelector("#app")?.children || []),
+    ];
+    for (let i = portalRoots.length - 1; i >= 0; i--) {
+      const node = portalRoots[i];
+      if (!node || node.id === "app" || node.id === "jp-wa-sync-widget" || node.id === "jp-wa-sync-toast") continue;
+      if (node.querySelector("#main") || node.querySelector("#pane-side")) continue;
+      if (!isElementVisible(node)) continue;
+      const text = (node.textContent || "").toLowerCase();
+      if (ALLOWED_STATUSES.some((s) => text.includes(s.label.toLowerCase()))) {
+        return node;
+      }
+    }
+
+    return candidates.length > 0 ? candidates[candidates.length - 1] : null;
+  }
+
+  async function waitForLabelPopover(existingCheckboxes, existingOverlays, timeoutMs = 1000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const pop = findVisibleLabelPopover(existingCheckboxes, existingOverlays);
+      if (pop) return pop;
+      await sleep(60);
+    }
+    return null;
   }
 
   /**
@@ -147,23 +243,48 @@
   async function applyWhatsAppLabelToChat(tail, targetLabelName) {
     try {
       const targetLower = targetLabelName.trim().toLowerCase();
-      let menuOpened = false;
+      let menuRoot = null;
       let headerBtn = null;
+
+      // Snapshot any pre-existing checkboxes/dialogs/menus so we only pick the newly opened popover
+      const existingCheckboxes = new Set(
+        Array.from(document.querySelectorAll('input[type="checkbox"], [role="checkbox"], [role="menuitemcheckbox"]'))
+      );
+      const existingOverlays = new Set(
+        Array.from(document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"], [data-animate-modal-popup="true"]'))
+      );
 
       // Method 1 (Primary): Use the direct Lists/Label pill button in #main header if this chat is open
       if (normalizePhoneTail(lastActivePhone) === tail) {
         headerBtn = findHeaderListButton();
         if (headerBtn) {
           headerBtn.click();
-          await sleep(350);
-          menuOpened = true;
+          menuRoot = await waitForLabelPopover(existingCheckboxes, existingOverlays, 500);
+          if (!menuRoot) {
+            const rect = headerBtn.getBoundingClientRect();
+            const opts = { bubbles: true, cancelable: true, view: window, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+            headerBtn.dispatchEvent(new MouseEvent("mousedown", opts));
+            headerBtn.dispatchEvent(new MouseEvent("mouseup", opts));
+            headerBtn.click();
+            menuRoot = await waitForLabelPopover(existingCheckboxes, existingOverlays, 700);
+          }
         }
+        console.log("[JIA Sync] Label sync:", {
+          target: targetLower,
+          headerBtnFound: !!headerBtn,
+          headerBtnText: headerBtn ? (headerBtn.innerText || headerBtn.textContent || "").trim() : null,
+          menuRootFound: !!menuRoot,
+          menuRootTag: menuRoot ? `${menuRoot.tagName}[role=${menuRoot.getAttribute("role") || ""}]` : null,
+        });
       }
 
-      // Method 2 (Fallback): Right-click the chat row in #pane-side
-      if (!menuOpened) {
+      // Method 2 (Fallback): Right-click the chat row in #pane-side ONLY when chat isn't open via header
+      if (!menuRoot && !headerBtn) {
         const row = findChatRowByTail(tail);
-        if (!row) return false;
+        if (!row) {
+          console.warn("[JIA Sync] Could not find header label button or sidebar row.");
+          return false;
+        }
 
         const rect = row.getBoundingClientRect();
         row.dispatchEvent(
@@ -176,12 +297,13 @@
             clientY: rect.top + rect.height / 2,
           })
         );
-        await sleep(300);
+        await sleep(350);
 
         const menuItems = Array.from(
-          document.querySelectorAll('[role="application"] [role="button"], [role="menu"] [role="menuitem"], ul li [role="button"], div[role="button"]')
+          document.querySelectorAll('[role="application"] [role="button"], [role="menu"] [role="menuitem"], ul li [role="button"], div[role="button"], [role="menuitem"]')
         );
         const labelMenuBtn = menuItems.find((el) => {
+          if (isInsideExcludedArea(el) || !isElementVisible(el)) return false;
           const txt = (el.textContent || "").trim().toLowerCase();
           return (
             txt === "label chat" ||
@@ -194,21 +316,25 @@
         });
 
         if (!labelMenuBtn) {
-          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          // Close context menu safely by clicking neutral sidebar header (NEVER Escape, which closes open chat!)
+          document.querySelector("#pane-side")?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
           return false;
         }
 
+        const beforeSubCheckboxes = new Set(
+          Array.from(document.querySelectorAll('input[type="checkbox"], [role="checkbox"], [role="menuitemcheckbox"]'))
+        );
+        const beforeSubOverlays = new Set(
+          Array.from(document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"], [data-animate-modal-popup="true"]'))
+        );
         labelMenuBtn.click();
-        await sleep(350);
+        menuRoot = await waitForLabelPopover(beforeSubCheckboxes, beforeSubOverlays, 1000);
       }
 
-      // Find the opened Lists/Labels menu/popover (never scanning #pane-side or #main)
-      const menuRoot =
-        document.querySelector('[role="dialog"]') ||
-        document.querySelector('[role="menu"]') ||
-        document.querySelector('[role="listbox"]') ||
-        document.querySelector('[data-animate-dropdown-item="true"]')?.closest("ul, [role='menu'], [role='listbox'], div")?.parentElement ||
-        document.body;
+      if (!menuRoot) {
+        console.warn("[JIA Sync] Label popover did not open in WhatsApp Web.");
+        return false;
+      }
 
       // Match either exact label name OR the status's display label (e.g. "Ordered", "Processing", "Client")
       const statusObj = ALLOWED_STATUSES.find(
@@ -221,17 +347,18 @@
       }
 
       const candidates = Array.from(
-        menuRoot.querySelectorAll('li, [role="listitem"], [role="menuitemcheckbox"], [role="menuitem"], [role="option"], label, [data-animate-dropdown-item="true"], div')
+        menuRoot.querySelectorAll('li, [role="listitem"], [role="menuitemcheckbox"], [role="menuitem"], [role="option"], label, [data-animate-dropdown-item="true"], button, [role="button"], span, div')
       );
 
       let clickedLabel = false;
       const processedTargets = new Set();
+      const actionsToRun = [];
 
       for (const el of candidates) {
-        if (el.closest("#pane-side") || el.closest("#main") || el.closest("#jp-wa-sync-widget")) continue;
+        if (isInsideExcludedArea(el)) continue;
         if (el.children.length > 6) continue;
 
-        const txt = (el.textContent || "").trim().toLowerCase();
+        const txt = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
         if (!txt || txt.length > 50) continue;
 
         const isTarget = acceptableNames.has(txt);
@@ -240,7 +367,7 @@
 
         // Walk up a couple levels to find the checkbox/row associated with this label text
         let rowContainer =
-          el.closest('li, [role="listitem"], [role="menuitemcheckbox"], [role="menuitem"], [role="option"], label, [data-animate-dropdown-item="true"]') ||
+          el.closest('li, [role="listitem"], [role="menuitemcheckbox"], [role="menuitem"], [role="option"], label, [data-animate-dropdown-item="true"], button, [role="button"]') ||
           el;
         let checkbox = rowContainer.querySelector('input[type="checkbox"], [role="checkbox"]');
         if (!checkbox && rowContainer.parentElement && rowContainer.parentElement.children.length <= 6) {
@@ -262,22 +389,32 @@
           checkbox?.getAttribute("aria-checked") === "true" ||
           rowContainer.getAttribute("aria-checked") === "true" ||
           rowContainer.getAttribute("aria-selected") === "true" ||
-          !!rowContainer.querySelector('[data-icon*="check"], [data-testid*="check"]');
+          !!rowContainer.querySelector('[data-icon*="check"], [data-testid*="check"], input[type="checkbox"]:checked');
 
         if (isTarget) {
-          if (!isChecked) {
-            clickTarget.click();
-          }
-          clickedLabel = true;
+          actionsToRun.push({ type: "check", clickTarget, isChecked });
         } else if (isOtherStatus && isChecked) {
-          // Uncheck previous conflicting status labels so only the active status remains checked
-          clickTarget.click();
+          actionsToRun.push({ type: "uncheck", clickTarget, isChecked });
         }
       }
 
-      await sleep(250);
+      // Execute clicks sequentially with short pauses so WhatsApp Web React state processes each toggle reliably
+      for (const act of actionsToRun) {
+        if (act.type === "check") {
+          if (!act.isChecked) {
+            act.clickTarget.click();
+            await sleep(140);
+          }
+          clickedLabel = true;
+        } else if (act.type === "uncheck") {
+          act.clickTarget.click();
+          await sleep(140);
+        }
+      }
 
-      // Click Save/Done if present, otherwise close menu cleanly
+      await sleep(220);
+
+      // Click Save/Done if present; otherwise close popover via headerBtn toggle (NEVER Escape, which closes the open chat!)
       const saveBtn = Array.from(menuRoot.querySelectorAll('button, [role="button"]')).find((b) => {
         const txt = (b.textContent || "").trim().toLowerCase();
         return txt === "save" || txt === "done" || txt === "apply";
@@ -285,10 +422,8 @@
 
       if (saveBtn) {
         saveBtn.click();
-      } else if (headerBtn) {
-        headerBtn.click(); // toggle close
-      } else {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      } else if (headerBtn && isElementVisible(menuRoot)) {
+        headerBtn.click();
       }
 
       return clickedLabel;
@@ -2004,10 +2139,22 @@
     detailsBtn.style.display = "none";
     alertBtn.style.display = "none";
 
-    const res = await chrome.runtime.sendMessage({
-      type: "FETCH_LEAD_BY_PHONE",
-      phone,
-    });
+    let res = null;
+    try {
+      res = await chrome.runtime.sendMessage({
+        type: "FETCH_LEAD_BY_PHONE",
+        phone,
+      });
+    } catch (err) {
+      const msg = String(err?.message || err || "");
+      if (msg.toLowerCase().includes("context invalidated")) {
+        infoEl.textContent = "Reload WhatsApp tab (F5)";
+        return;
+      }
+      lastActivePhone = "";
+      infoEl.textContent = "Sync error — retrying...";
+      return;
+    }
 
     if (res?.ok && res.data?.billSummary) {
       activeBillSummary = res.data.billSummary;
