@@ -482,3 +482,58 @@ Assistant:`;
     return null;
   }
 }
+
+/**
+ * Resolves a Messenger PSID or Instagram IGSID to the user's real name via Meta Graph API.
+ * Falls back to `/me/conversations?user_id=...&fields=participants` if direct profile lookup is restricted.
+ */
+export async function fetchMetaSenderName(
+  channel: 'messenger' | 'instagram',
+  senderId: string,
+  pageToken?: string
+): Promise<string> {
+  const token = pageToken?.trim();
+  const id = String(senderId || '').trim();
+  if (!token || !id) return '';
+
+  try {
+    const fields = channel === 'instagram' ? 'name,username' : 'first_name,last_name,name';
+    const profileRes = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(id)}?fields=${fields}&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(4000) }
+    );
+    if (profileRes.ok) {
+      const p: any = await profileRes.json().catch(() => ({}));
+      const fullName =
+        String(p?.name || '').trim() ||
+        [p?.first_name, p?.last_name].filter(Boolean).join(' ').trim() ||
+        (p?.username ? `@${String(p.username).trim()}` : '');
+      if (fullName) return fullName;
+    }
+  } catch {
+    // fallback below
+  }
+
+  if (channel === 'messenger') {
+    try {
+      const convRes = await fetch(
+        `https://graph.facebook.com/v21.0/me/conversations?user_id=${encodeURIComponent(id)}&fields=participants&access_token=${encodeURIComponent(token)}`,
+        { signal: AbortSignal.timeout(4000) }
+      );
+      if (convRes.ok) {
+        const cData: any = await convRes.json().catch(() => ({}));
+        const participants = cData?.data?.[0]?.participants?.data;
+        if (Array.isArray(participants)) {
+          const match = participants.find((pt: any) => String(pt?.id || '') === id);
+          if (match?.name && String(match.name).trim()) {
+            return String(match.name).trim();
+          }
+        }
+      }
+    } catch {
+      // non-blocking
+    }
+  }
+
+  return '';
+}

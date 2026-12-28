@@ -6,7 +6,7 @@ import connectDB from '@/lib/db';
 import GlobalSettings from '@/models/GlobalSettings';
 import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
-import { safeDecrypt, sendChannelMessage, triggerPusherEvent } from '@/lib/messaging';
+import { fetchMetaSenderName, safeDecrypt, sendChannelMessage, triggerPusherEvent } from '@/lib/messaging';
 
 export async function GET(req: NextRequest) {
   try {
@@ -31,6 +31,26 @@ export async function GET(req: NextRequest) {
       { $set: { unreadCount: 0 } },
       { new: true }
     );
+
+    // Lazy-backfill Messenger / Instagram real sender name for older "MESSENGER User" threads
+    if (
+      updatedConv &&
+      (updatedConv.channel === 'messenger' || updatedConv.channel === 'instagram') &&
+      updatedConv.externalId &&
+      (!updatedConv.customerName ||
+        updatedConv.customerName === updatedConv.externalId ||
+        /^(messenger|instagram)\s+user$/i.test(updatedConv.customerName))
+    ) {
+      const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
+      const pageToken = safeDecrypt(settings?.messagingConfig?.metaPageAccessToken)?.trim();
+      if (pageToken) {
+        const fetchedName = await fetchMetaSenderName(updatedConv.channel, updatedConv.externalId, pageToken);
+        if (fetchedName) {
+          updatedConv.customerName = fetchedName;
+          await updatedConv.save();
+        }
+      }
+    }
 
     // Lazy-backfill Facebook Post photo/permalink once for older fb_comment threads
     if (updatedConv && updatedConv.channel === 'fb_comment' && updatedConv.postId && !updatedConv.postImage) {

@@ -6,6 +6,7 @@ import ChatConversation, { ChatChannel } from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
 import {
   extractBdPhoneFromText,
+  fetchMetaSenderName,
   generateAiAutoReply,
   normalizeBdPhone,
   safeDecrypt,
@@ -35,31 +36,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ message: 'Webhook verification failed' }, { status: 403 });
   } catch (err: any) {
     return NextResponse.json({ message: err?.message || 'Verification error' }, { status: 500 });
-  }
-}
-
-async function fetchMetaSenderName(
-  channel: ChatChannel,
-  senderId: string,
-  pageToken: string
-): Promise<string | undefined> {
-  if (!pageToken || !senderId) return undefined;
-  try {
-    const fields =
-      channel === 'instagram' ? 'name,username' : 'first_name,last_name,name';
-    const res = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(senderId)}?fields=${fields}&access_token=${encodeURIComponent(pageToken)}`,
-      { signal: AbortSignal.timeout(3000) }
-    );
-    if (!res.ok) return undefined;
-    const data = await res.json();
-    const fullName =
-      String(data?.name || '').trim() ||
-      [data?.first_name, data?.last_name].filter(Boolean).join(' ').trim() ||
-      (data?.username ? `@${String(data.username).trim()}` : '');
-    return fullName || undefined;
-  } catch {
-    return undefined;
   }
 }
 
