@@ -8,6 +8,7 @@ import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
 import { normalizeBdPhone, sendWhatsAppTemplateMessage, triggerPusherEvent } from '@/lib/messaging';
 import { deleteMultipleFromR2 } from '@/lib/r2';
+import { attachBillSummariesToLeads } from '@/lib/bill-matcher';
 
 export async function GET(req: NextRequest) {
   try {
@@ -71,8 +72,19 @@ export async function GET(req: NextRequest) {
         ChatConversation.countDocuments({ isArchived: true }),
       ]);
 
+    const enrichedInputs = conversations.map((c: any) => ({
+      ...c,
+      phone: c.customerPhone || (c.channel === 'whatsapp' ? c.externalId : ''),
+      email: c.customerEmail || '',
+    }));
+    const withBills = await attachBillSummariesToLeads(enrichedInputs);
+    const enrichedConversations = withBills.map(({ billSummary, phone: _p, email: _e, ...rest }: any) => ({
+      ...rest,
+      totalDue: Math.max(0, Math.round(Number(billSummary?.totalDue || 0))),
+    }));
+
     return NextResponse.json({
-      conversations,
+      conversations: enrichedConversations,
       counts: {
         all: websiteCount + messengerCount + instagramCount + whatsappCount + fbCommentCount,
         unread: unreadTotal,

@@ -82,6 +82,7 @@ interface ConversationItem {
   lastMessageText: string;
   lastMessageSender: 'customer' | 'admin' | 'ai';
   lastMessageAt: string;
+  totalDue?: number;
 }
 
 interface MessageItem {
@@ -1789,13 +1790,29 @@ export default function JiaPixelUnifiedInboxPage() {
                       isSelected ? 'bg-primary/10' : 'hover:bg-muted/50'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="font-bold text-xs text-foreground truncate">{getConversationDisplayName(conv)}</span>
-                      {conv.unreadCount > 0 && (
-                        <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5">
-                          {conv.unreadCount}
-                        </Badge>
-                      )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(() => {
+                          const convDue = isSelected
+                            ? Math.max(0, Math.round(Number(billSummary?.totalDue ?? conv.totalDue ?? 0)))
+                            : Math.max(0, Math.round(Number(conv.totalDue || 0)));
+                          if (convDue <= 0) return null;
+                          return (
+                            <span
+                              className="inline-flex items-center gap-0.5 rounded-full bg-destructive text-destructive-foreground px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap"
+                              title={`Total Due: ৳${convDue.toLocaleString()}`}
+                            >
+                              Due ৳{convDue.toLocaleString()}
+                            </span>
+                          );
+                        })()}
+                        {conv.unreadCount > 0 && (
+                          <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5">
+                            {conv.unreadCount}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5 mt-1">
                       <ChannelBadge channel={conv.channel} />
@@ -1852,9 +1869,32 @@ export default function JiaPixelUnifiedInboxPage() {
                     ←
                   </Button>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-bold text-xs sm:text-sm truncate">{getConversationDisplayName(activeConv)}</span>
                       <ChannelBadge channel={activeConv.channel} />
+                      {(() => {
+                        const headerDue = Math.max(
+                          0,
+                          Math.round(Number(billSummary?.totalDue ?? activeConv.totalDue ?? 0))
+                        );
+                        if (headerDue <= 0) return null;
+                        const alert = getDueOrRenewalAlert();
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (alert?.reminderText) {
+                                setReplyText(alert.reminderText);
+                                toast.success('Due reminder pasted into reply box');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-destructive text-destructive-foreground px-2 py-0.5 text-[10px] font-bold hover:opacity-90 cursor-pointer shrink-0 shadow-xs"
+                            title="Click to paste Due reminder into chat"
+                          >
+                            <AlertTriangle className="h-2.5 w-2.5" /> Due ৳{headerDue.toLocaleString()}
+                          </button>
+                        );
+                      })()}
                     </div>
                     <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
                       {[activeConv.customerPhone, activeConv.customerEmail].filter(Boolean).join(' • ') || activeConv.externalId}
@@ -2395,7 +2435,24 @@ export default function JiaPixelUnifiedInboxPage() {
             <>
               <div className="space-y-1">
                 <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Client Details</p>
-                <p className="text-sm font-bold text-foreground truncate">{getConversationDisplayName(activeConv)}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-foreground truncate">{getConversationDisplayName(activeConv)}</p>
+                  {(() => {
+                    const detailsDue = Math.max(
+                      0,
+                      Math.round(Number(billSummary?.totalDue ?? activeConv.totalDue ?? 0))
+                    );
+                    if (detailsDue <= 0) return null;
+                    return (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full bg-destructive text-destructive-foreground px-2 py-0.5 text-[10px] font-bold shrink-0 whitespace-nowrap"
+                        title={`Total Due: ৳${detailsDue.toLocaleString()}`}
+                      >
+                        <AlertTriangle className="h-2.5 w-2.5" /> Due ৳{detailsDue.toLocaleString()}
+                      </span>
+                    );
+                  })()}
+                </div>
                 <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                   <Globe className="h-3.5 w-3.5" /> Channel: <span className="capitalize font-medium text-foreground">{activeConv.channel}</span>
                 </p>
