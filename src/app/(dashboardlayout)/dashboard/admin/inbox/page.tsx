@@ -952,6 +952,15 @@ export default function JiaPixelUnifiedInboxPage() {
     ].join('\n');
   };
 
+  const getActiveClientTotalDue = () => {
+    const billDue = Number(billSummary?.totalDue || 0);
+    if (billDue > 0) return Math.round(billDue);
+    if (syncLead?.status === 'due') {
+      return Math.max(0, Math.round(Number(syncLead.price || 3500) - Number(syncLead.payment || 0)));
+    }
+    return Math.max(0, Math.round(Number(activeConv?.totalDue || 0)));
+  };
+
   const getDueOrRenewalAlert = () => {
     const billDue = Number(billSummary?.totalDue || 0);
     if (syncLead?.status === 'due' || billDue > 0) {
@@ -1795,7 +1804,7 @@ export default function JiaPixelUnifiedInboxPage() {
                       <div className="flex items-center gap-1 shrink-0">
                         {(() => {
                           const convDue = isSelected
-                            ? Math.max(0, Math.round(Number(billSummary?.totalDue ?? conv.totalDue ?? 0)))
+                            ? getActiveClientTotalDue()
                             : Math.max(0, Math.round(Number(conv.totalDue || 0)));
                           if (convDue <= 0) return null;
                           return (
@@ -1873,10 +1882,7 @@ export default function JiaPixelUnifiedInboxPage() {
                       <span className="font-bold text-xs sm:text-sm truncate">{getConversationDisplayName(activeConv)}</span>
                       <ChannelBadge channel={activeConv.channel} />
                       {(() => {
-                        const headerDue = Math.max(
-                          0,
-                          Math.round(Number(billSummary?.totalDue ?? activeConv.totalDue ?? 0))
-                        );
+                        const headerDue = getActiveClientTotalDue();
                         if (headerDue <= 0) return null;
                         const alert = getDueOrRenewalAlert();
                         return (
@@ -2438,10 +2444,7 @@ export default function JiaPixelUnifiedInboxPage() {
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-bold text-foreground truncate">{getConversationDisplayName(activeConv)}</p>
                   {(() => {
-                    const detailsDue = Math.max(
-                      0,
-                      Math.round(Number(billSummary?.totalDue ?? activeConv.totalDue ?? 0))
-                    );
+                    const detailsDue = getActiveClientTotalDue();
                     if (detailsDue <= 0) return null;
                     return (
                       <span

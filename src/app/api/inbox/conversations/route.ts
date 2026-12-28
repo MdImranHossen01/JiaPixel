@@ -8,7 +8,8 @@ import ChatConversation from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
 import { normalizeBdPhone, sendWhatsAppTemplateMessage, triggerPusherEvent } from '@/lib/messaging';
 import { deleteMultipleFromR2 } from '@/lib/r2';
-import { attachBillSummariesToLeads } from '@/lib/bill-matcher';
+import { attachBillSummariesToLeads, extractContactKeys } from '@/lib/bill-matcher';
+import LandingRequest from '@/models/LandingRequest';
 
 export async function GET(req: NextRequest) {
   try {
@@ -78,10 +79,32 @@ export async function GET(req: NextRequest) {
       email: c.customerEmail || '',
     }));
     const withBills = await attachBillSummariesToLeads(enrichedInputs);
-    const enrichedConversations = withBills.map(({ billSummary, phone: _p, email: _e, ...rest }: any) => ({
-      ...rest,
-      totalDue: Math.max(0, Math.round(Number(billSummary?.totalDue || 0))),
+
+    // Also include LandingRequest leads with status === 'due' (matches inbox getDueOrRenewalAlert)
+    const dueLeads = await LandingRequest.find({ status: 'due' })
+      .select('phone email paymentNumber price payment')
+      .lean();
+    const indexedDueLeads = dueLeads.map((l: any) => ({
+      remaining: Math.max(0, Number(l.price || 3500) - Number(l.payment || 0)),
+      keys: extractContactKeys({ phone: l.phone, paymentNumber: l.paymentNumber, email: l.email }),
     }));
+
+    const enrichedConversations = withBills.map(({ billSummary, phone, email, ...rest }: any) => {
+      const billDue = Math.max(0, Math.round(Number(billSummary?.totalDue || 0)));
+      if (billDue > 0) {
+        return { ...rest, totalDue: billDue };
+      }
+      const cKeys = extractContactKeys({ phone, email });
+      const matchedLead = indexedDueLeads.find(({ keys: lKeys }) =>
+        cKeys.emails.some((e) => lKeys.emails.includes(e)) ||
+        cKeys.tails.some((t) => lKeys.tails.includes(t)) ||
+        cKeys.handles.some((h) => lKeys.handles.includes(h))
+      );
+      return {
+        ...rest,
+        totalDue: Math.max(0, Math.round(Number(matchedLead?.remaining || 0))),
+      };
+    });
 
     return NextResponse.json({
       conversations: enrichedConversations,
