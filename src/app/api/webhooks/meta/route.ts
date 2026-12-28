@@ -12,6 +12,7 @@ import {
   sendChannelMessage,
   triggerPusherEvent,
 } from '@/lib/messaging';
+import { sendWebPushNotification } from '@/lib/webpush';
 
 export async function GET(req: NextRequest) {
   try {
@@ -149,6 +150,25 @@ async function handleIncomingChannelMessage(params: {
     conversation: conversation.toObject(),
     message: savedMsg.toObject(),
   });
+
+  // Fire Web Push Notification for every incoming WhatsApp / Messenger / Instagram message
+  try {
+    const channelLabel =
+      channel === 'whatsapp'
+        ? 'WhatsApp'
+        : channel === 'instagram'
+        ? 'Instagram'
+        : 'Messenger';
+    const previewBody = (text || (mediaUrl ? `[${mediaType || 'Media'}]` : 'New message')).slice(0, 140);
+    await sendWebPushNotification({
+      title: `💬 ${channelLabel}: ${conversation.customerName || 'Customer'}`,
+      body: previewBody,
+      url: '/dashboard/admin/inbox',
+      tag: `inbox-${channel}-${String(savedMsg._id)}`,
+    });
+  } catch (pushErr) {
+    console.error('[Meta Webhook WebPush Error]', pushErr);
+  }
 
   if (mc.aiAutoReply && !conversation.aiPaused && text) {
     const history = await ChatMessage.find({ conversationId: conversation._id })
@@ -408,6 +428,18 @@ export async function POST(req: NextRequest) {
               conversation: conversation.toObject(),
               message: savedCommentMsg.toObject(),
             });
+
+            // Fire Web Push Notification for every incoming Facebook Comment
+            try {
+              await sendWebPushNotification({
+                title: `💬 FB Comment: ${conversation.customerName || commenterName}`,
+                body: rawComment.slice(0, 140),
+                url: '/dashboard/admin/inbox',
+                tag: `inbox-fb-comment-${String(savedCommentMsg._id)}`,
+              });
+            } catch (pushErr) {
+              console.error('[FB Comment WebPush Error]', pushErr);
+            }
 
             if (!mc.fbCommentAutoReply || !pageToken) continue;
 

@@ -8,6 +8,7 @@ import User from '@/models/User';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { extractBdPhoneFromText, generateAiAutoReply, normalizeBdPhone, triggerPusherEvent } from '@/lib/messaging';
+import { sendWebPushNotification } from '@/lib/webpush';
 
 export async function GET(req: NextRequest) {
   try {
@@ -156,6 +157,18 @@ export async function POST(req: NextRequest) {
       conversation: conversation.toObject(),
       message: customerMsg.toObject(),
     });
+
+    // Fire Web Push Notification for every incoming Website Live Chat message
+    try {
+      await sendWebPushNotification({
+        title: `💬 Website Chat: ${conversation.customerName || 'Visitor'}`,
+        body: (text || '[Image]').slice(0, 140),
+        url: '/dashboard/admin/inbox',
+        tag: `inbox-website-${String(customerMsg._id)}`,
+      });
+    } catch (pushErr) {
+      console.error('[Live Chat WebPush Error]', pushErr);
+    }
 
     let aiMessage: any = null;
     if (mc.aiAutoReply && !conversation.aiPaused && text) {

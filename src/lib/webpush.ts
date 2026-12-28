@@ -25,6 +25,7 @@ export interface PushNotificationPayload {
   icon?: string;
   badge?: string;
   url?: string;
+  tag?: string;
 }
 
 export async function sendWebPushNotification(payload: PushNotificationPayload) {
@@ -43,6 +44,7 @@ export async function sendWebPushNotification(payload: PushNotificationPayload) 
       icon: payload.icon || "/Jia-Pixel-Logo.png",
       badge: payload.badge || "/Jia-Pixel-Logo.png",
       url: payload.url || "/dashboard/admin/manage-requests",
+      tag: payload.tag || `jiapixel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     });
 
     let sent = 0;

@@ -11,7 +11,7 @@ self.addEventListener("push", function (event) {
       icon: data.icon || "/Jia-Pixel-Logo.png",
       badge: data.badge || "/Jia-Pixel-Logo.png",
       vibrate: [250, 100, 250, 100, 250],
-      tag: "jiapixel-order-notification",
+      tag: data.tag || "jiapixel-notif-" + Date.now(),
       renotify: true,
       requireInteraction: true,
       data: {
@@ -31,10 +31,10 @@ self.addEventListener("notificationclick", function (event) {
 
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
-      // If a tab is already open with the dashboard, focus it
+      // If a tab is already open with the target dashboard route, focus it
       for (let i = 0; i < clientList.length; i++) {
         const client = clientList[i];
-        if (client.url.includes("/dashboard/admin/manage-requests") && "focus" in client) {
+        if (client.url.includes(targetUrl) && "focus" in client) {
           return client.focus();
         }
       }
