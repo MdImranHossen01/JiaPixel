@@ -75,6 +75,7 @@ interface ConversationItem {
   customerEmail?: string;
   businessName?: string;
   customerAddress?: string;
+  customerProfileUrl?: string;
   status: 'open' | 'pending' | 'resolved';
   tags: string[];
   notes?: string;
@@ -362,6 +363,33 @@ export default function JiaPixelUnifiedInboxPage() {
     if (digits.startsWith('01') && digits.length === 11) return `https://wa.me/88${digits}`;
     if (digits.startsWith('8801') && digits.length === 13) return `https://wa.me/${digits}`;
     return `https://wa.me/${digits}`;
+  };
+
+  const getCustomerProfileHref = (conv: ConversationItem | null) => {
+    if (!conv) return '';
+    if (conv.customerProfileUrl) return conv.customerProfileUrl;
+    if (conv.channel === 'instagram') {
+      const handle = (conv.customerName || '').trim();
+      if (handle.startsWith('@') && handle.length > 1) {
+        return `https://www.instagram.com/${encodeURIComponent(handle.slice(1))}/`;
+      }
+      return '';
+    }
+    if (conv.channel === 'messenger' && conv.externalId) {
+      return `https://www.facebook.com/${encodeURIComponent(conv.externalId)}`;
+    }
+    if (conv.channel === 'fb_comment') {
+      const parts = String(conv.externalId || '').split('_');
+      const userId = parts.length >= 2 ? parts[parts.length - 1] : '';
+      if (userId && /^\d+$/.test(userId)) {
+        return `https://www.facebook.com/${userId}`;
+      }
+      return conv.postUrl || '';
+    }
+    if (conv.channel === 'whatsapp') {
+      return buildWaHref(conv.customerPhone || conv.externalId);
+    }
+    return '';
   };
 
   const handleSaveInlineNote = async () => {
@@ -1948,7 +1976,23 @@ export default function JiaPixelUnifiedInboxPage() {
                   </Button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-xs sm:text-sm truncate">{getConversationDisplayName(activeConv)}</span>
+                      {(() => {
+                        const profileHref = getCustomerProfileHref(activeConv);
+                        const displayName = getConversationDisplayName(activeConv);
+                        return profileHref ? (
+                          <a
+                            href={profileHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-bold text-xs sm:text-sm truncate hover:text-primary hover:underline cursor-pointer"
+                            title="Visit customer profile"
+                          >
+                            {displayName}
+                          </a>
+                        ) : (
+                          <span className="font-bold text-xs sm:text-sm truncate">{displayName}</span>
+                        );
+                      })()}
                       <span className="hidden lg:inline-flex">
                         <ChannelBadge channel={activeConv.channel} />
                       </span>
@@ -2555,7 +2599,23 @@ export default function JiaPixelUnifiedInboxPage() {
               <div className="space-y-1">
                 <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Client Details</p>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-foreground truncate">{getConversationDisplayName(activeConv)}</p>
+                  {(() => {
+                    const profileHref = getCustomerProfileHref(activeConv);
+                    const displayName = getConversationDisplayName(activeConv);
+                    return profileHref ? (
+                      <a
+                        href={profileHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm font-bold text-foreground truncate hover:text-primary hover:underline cursor-pointer"
+                        title="Visit customer profile"
+                      >
+                        {displayName}
+                      </a>
+                    ) : (
+                      <p className="text-sm font-bold text-foreground truncate">{displayName}</p>
+                    );
+                  })()}
                   {(() => {
                     const detailsDue = getActiveClientTotalDue();
                     if (detailsDue <= 0) return null;

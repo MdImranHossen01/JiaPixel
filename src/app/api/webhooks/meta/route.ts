@@ -6,7 +6,7 @@ import ChatConversation, { ChatChannel } from '@/models/ChatConversation';
 import ChatMessage from '@/models/ChatMessage';
 import {
   extractBdPhoneFromText,
-  fetchMetaSenderName,
+  fetchMetaSenderProfile,
   generateAiAutoReply,
   normalizeBdPhone,
   safeDecrypt,
@@ -68,18 +68,20 @@ async function handleIncomingChannelMessage(params: {
   let conversation = await ChatConversation.findOne({ channel, externalId });
 
   let resolvedName = customerName?.trim() || '';
+  let resolvedProfileUrl = '';
   const needsProfileLookup =
-    !resolvedName &&
     (channel === 'messenger' || channel === 'instagram') &&
     (!conversation ||
       !conversation.customerName ||
-      conversation.customerName.endsWith('User'));
+      conversation.customerName.endsWith('User') ||
+      !conversation.customerProfileUrl);
 
   if (needsProfileLookup) {
     const pageToken = safeDecrypt(mc.metaPageAccessToken)?.trim();
     if (pageToken) {
-      const fetchedName = await fetchMetaSenderName(channel, externalId, pageToken);
-      if (fetchedName) resolvedName = fetchedName;
+      const profile = await fetchMetaSenderProfile(channel, externalId, pageToken);
+      if (!resolvedName && profile.name) resolvedName = profile.name;
+      if (profile.profileUrl) resolvedProfileUrl = profile.profileUrl;
     }
   }
 
@@ -88,6 +90,7 @@ async function handleIncomingChannelMessage(params: {
       channel,
       externalId,
       customerName: resolvedName || `${channel.toUpperCase()} User`,
+      customerProfileUrl: resolvedProfileUrl || undefined,
       customerPhone: detectedPhone || undefined,
       status: 'open',
       unreadCount: 1,
@@ -98,6 +101,9 @@ async function handleIncomingChannelMessage(params: {
   } else {
     if (resolvedName && (!conversation.customerName || conversation.customerName.endsWith('User'))) {
       conversation.customerName = resolvedName;
+    }
+    if (resolvedProfileUrl && !conversation.customerProfileUrl) {
+      conversation.customerProfileUrl = resolvedProfileUrl;
     }
     if (detectedPhone && !conversation.customerPhone) {
       conversation.customerPhone = detectedPhone;
