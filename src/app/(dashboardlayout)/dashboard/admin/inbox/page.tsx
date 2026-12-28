@@ -1794,145 +1794,65 @@ export default function JiaPixelUnifiedInboxPage() {
         {/* Left: Conversation List */}
         <div className={`lg:col-span-3 border-r border-border flex flex-col min-h-0 ${activeConv ? 'hidden lg:flex' : 'flex'}`}>
           <div className="p-3 border-b border-border space-y-2">
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1 min-w-0">
-                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onFocus={() => setShowSearchSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowSearchSuggestions(false), 180)}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setShowSearchSuggestions(true);
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                value={search}
+                onFocus={() => setShowSearchSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowSearchSuggestions(false), 180)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setShowSearchSuggestions(true);
+                }}
+                placeholder="Search name, phone, email, message..."
+                className="pl-8 pr-7 h-8 text-xs"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setShowSearchSuggestions(false);
                   }}
-                  placeholder="Search name, phone, email, message..."
-                  className="pl-8 pr-7 h-8 text-xs"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearch('');
-                      setShowSearchSuggestions(false);
-                    }}
-                    className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                {showSearchSuggestions && search.trim().length > 0 && (
-                  <div className="absolute left-0 right-0 top-9 z-40 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-xl divide-y divide-border/60">
-                    {conversations.length === 0 ? (
-                      <div className="p-2.5 text-[11px] text-muted-foreground text-center">
-                        {loadingList ? 'Searching...' : 'No matching conversations'}
-                      </div>
-                    ) : (
-                      conversations.slice(0, 8).map((c) => (
-                        <button
-                          key={`sug-${c._id}`}
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            openConversation(c);
-                          }}
-                          className="w-full text-left px-2.5 py-2 hover:bg-muted/70 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-xs font-bold truncate">{getConversationDisplayName(c)}</span>
-                            <ChannelBadge channel={c.channel} />
-                          </div>
-                          {(c.customerPhone || c.customerEmail) && (
-                            <p className="text-[10px] text-muted-foreground truncate">
-                              {[c.customerPhone, c.customerEmail].filter(Boolean).join(' • ')}
-                            </p>
-                          )}
-                          <p className="text-[10px] text-muted-foreground truncate mt-0.5">{c.lastMessageText || '—'}</p>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-              <Button
-                type="button"
-                variant={showNewWaChat ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setShowNewWaChat((v) => !v)}
-                className="h-8 px-2 text-[11px] font-bold gap-1 shrink-0"
-                title="Start New WhatsApp Chat"
-              >
-                <Plus className="h-3.5 w-3.5" /> WA
-              </Button>
+                  className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {showSearchSuggestions && search.trim().length > 0 && (
+                <div className="absolute left-0 right-0 top-9 z-40 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-xl divide-y divide-border/60">
+                  {conversations.length === 0 ? (
+                    <div className="p-2.5 text-[11px] text-muted-foreground text-center">
+                      {loadingList ? 'Searching...' : 'No matching conversations'}
+                    </div>
+                  ) : (
+                    conversations.slice(0, 8).map((c) => (
+                      <button
+                        key={`sug-${c._id}`}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          openConversation(c);
+                        }}
+                        className="w-full text-left px-2.5 py-2 hover:bg-muted/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-bold truncate">{getConversationDisplayName(c)}</span>
+                          <ChannelBadge channel={c.channel} />
+                        </div>
+                        {(c.customerPhone || c.customerEmail) && (
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            {[c.customerPhone, c.customerEmail].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
+                        <p className="text-[10px] text-muted-foreground truncate mt-0.5">{c.lastMessageText || '—'}</p>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
-            {showNewWaChat && (
-              <div className="rounded-lg border border-primary/40 bg-primary/5 p-2 space-y-1.5">
-                <p className="text-[11px] font-bold text-foreground">Start WhatsApp Chat</p>
-                <Input
-                  value={newWaPhone}
-                  onChange={(e) => setNewWaPhone(e.target.value)}
-                  placeholder="Phone (e.g. 01919011101)"
-                  className="h-7 text-xs bg-background"
-                />
-                <Input
-                  value={newWaName}
-                  onChange={(e) => setNewWaName(e.target.value)}
-                  placeholder="Customer Name (optional)"
-                  className="h-7 text-xs bg-background"
-                />
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Input
-                    value={newWaTplName}
-                    onChange={(e) => setNewWaTplName(e.target.value)}
-                    placeholder="Template (hello_world)"
-                    className="h-7 text-[11px] bg-background"
-                    title="Meta Approved WhatsApp Template Name"
-                  />
-                  <Input
-                    value={newWaTplLang}
-                    onChange={(e) => setNewWaTplLang(e.target.value)}
-                    placeholder="Lang (en_US)"
-                    className="h-7 text-[11px] bg-background"
-                    title="Template Language Code (e.g. en_US, bn)"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5 pt-0.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={startingWaChat || !newWaPhone.trim()}
-                    onClick={() =>
-                      handleStartWhatsAppChat({
-                        phone: newWaPhone,
-                        customerName: newWaName || undefined,
-                        sendTemplate: false,
-                      })
-                    }
-                    className="h-7 text-[11px] flex-1"
-                  >
-                    Open Chat
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={startingWaChat || !newWaPhone.trim()}
-                    onClick={() =>
-                      handleStartWhatsAppChat({
-                        phone: newWaPhone,
-                        customerName: newWaName || undefined,
-                        sendTemplate: true,
-                        templateName: newWaTplName,
-                        templateLang: newWaTplLang,
-                      })
-                    }
-                    className="h-7 text-[11px] flex-1"
-                  >
-                    {startingWaChat ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Send Template'}
-                  </Button>
-                </div>
-              </div>
-            )}
             <select
               value={labelFilter}
               onChange={(e) => setLabelFilter(e.target.value)}
