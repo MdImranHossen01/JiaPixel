@@ -2721,43 +2721,7 @@ export default function JiaPixelUnifiedInboxPage() {
                 </label>
                 <Input value={addressDraft} onChange={(e) => setAddressDraft(e.target.value)} placeholder="Enter address..." className="h-8 text-xs" />
               </div>
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-                  <Tag className="h-3 w-3" /> Tags
-                </label>
-                <div className="flex flex-wrap gap-1">
-                  {SUGGESTED_TAGS.map((tag) => {
-                    const active = (activeConv.tags || []).includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => toggleTag(tag)}
-                        className={`text-[10px] px-2 py-1 rounded-md border font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-primary text-primary-foreground border-primary'
-                            : 'bg-background text-muted-foreground border-border hover:text-foreground'
-                        }`}
-                      >
-                        {tag}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex items-center gap-1 pt-1">
-                  <Input
-                    value={customLabelInput}
-                    onChange={(e) => setCustomLabelInput(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddCustomLabel())}
-                    placeholder="Custom label..."
-                    className="h-7 text-[11px]"
-                  />
-                  <Button type="button" size="sm" variant="outline" onClick={handleAddCustomLabel} className="h-7 px-2 text-[11px]">
-                    Add
-                  </Button>
-                </div>
-              </div>
-                <Button
+              <Button
                   size="sm"
                   variant="outline"
                   disabled={savingMeta}
