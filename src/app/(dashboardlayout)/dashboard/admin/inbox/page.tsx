@@ -337,7 +337,16 @@ export default function JiaPixelUnifiedInboxPage() {
   const activeConvIdRef = useRef<string | null>(null);
   const soundEnabledRef = useRef<boolean>(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const lastTypingSentRef = useRef<number>(0);
+
+  // Auto-grow reply textarea height as text increases (typing, paste, template, AI draft)
+  useEffect(() => {
+    const el = replyTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [replyText, activeConv?._id]);
   const [commentStates, setCommentStates] = useState<
     Record<string, { liked?: boolean; hidden?: boolean; deleted?: boolean; busy?: boolean }>
   >({});
@@ -1578,7 +1587,7 @@ export default function JiaPixelUnifiedInboxPage() {
       )}
 
       {/* Main 3-Column Inbox Shell */}
-      <div className={`${activeConv ? 'h-[calc(100dvh-4.5rem)]' : 'h-[calc(100dvh-7.5rem)]'} lg:h-[calc(100vh-5.75rem)] min-h-[460px] flex flex-col rounded-xl border border-border bg-card overflow-hidden`}>
+      <div className={`${activeConv ? 'h-[calc(100dvh-3.75rem)]' : 'h-[calc(100dvh-7.5rem)]'} lg:h-[calc(100vh-5.75rem)] min-h-[460px] flex flex-col rounded-xl border border-border bg-card overflow-hidden`}>
         {/* Meta Business Suite Style Top Channel Tabs */}
         <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} items-center gap-1 px-2 py-1 border-b border-border bg-muted/20 overflow-x-auto shrink-0`}>
           {(
@@ -1848,8 +1857,8 @@ export default function JiaPixelUnifiedInboxPage() {
             </div>
           ) : (
             <>
-              <div className="p-2.5 sm:p-3 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted/20">
-                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+              <div className="px-2 py-1.5 sm:p-3 border-b border-border flex items-center justify-between gap-1.5 sm:gap-2 bg-muted/20">
+                <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1864,7 +1873,9 @@ export default function JiaPixelUnifiedInboxPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-bold text-xs sm:text-sm truncate">{getConversationDisplayName(activeConv)}</span>
-                      <ChannelBadge channel={activeConv.channel} />
+                      <span className="hidden lg:inline-flex">
+                        <ChannelBadge channel={activeConv.channel} />
+                      </span>
                       {(() => {
                         const headerDue = getActiveClientTotalDue();
                         if (headerDue <= 0) return null;
@@ -1886,24 +1897,16 @@ export default function JiaPixelUnifiedInboxPage() {
                         );
                       })()}
                     </div>
-                    <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
+                    <p className="hidden lg:block text-[10px] sm:text-[11px] text-muted-foreground truncate">
                       {[activeConv.customerPhone, activeConv.customerEmail].filter(Boolean).join(' • ') || activeConv.externalId}
                     </p>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowMobileDetails(true)}
-                    className="lg:hidden h-7 px-2 text-[11px] gap-1 shrink-0"
-                  >
-                    <User className="h-3 w-3" /> Details
-                  </Button>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                   <select
                     value={(activeConv.tags || []).find((t) => CUSTOMER_LABELS.includes(t)) || ''}
                     onChange={(e) => setPrimaryLabel(e.target.value)}
-                    className="h-7 rounded-md border border-input bg-background px-2 text-[11px] font-semibold text-foreground outline-none focus:border-primary cursor-pointer"
+                    className="h-7 max-w-[96px] sm:max-w-none rounded-md border border-input bg-background px-1.5 sm:px-2 text-[11px] font-semibold text-foreground outline-none focus:border-primary cursor-pointer"
                     title="Set Customer Label"
                   >
                     <option value="">No Label</option>
@@ -1918,7 +1921,7 @@ export default function JiaPixelUnifiedInboxPage() {
                       variant={activeConv.aiPaused ? 'outline' : 'default'}
                       size="sm"
                       onClick={() => patchConversation({ aiPaused: !activeConv.aiPaused })}
-                      className="h-7 text-[11px] gap-1"
+                      className="hidden lg:inline-flex h-7 text-[11px] gap-1"
                     >
                       {activeConv.aiPaused ? (
                         <>
@@ -1937,7 +1940,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     onClick={() =>
                       patchConversation({ status: activeConv.status === 'resolved' ? 'open' : 'resolved' })
                     }
-                    className="h-7 text-[11px] gap-1"
+                    className="hidden lg:inline-flex h-7 text-[11px] gap-1"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {activeConv.status === 'resolved' ? 'Reopen' : 'Resolve'}
@@ -1955,7 +1958,49 @@ export default function JiaPixelUnifiedInboxPage() {
                     {showChatMenu && (
                       <>
                         <div className="fixed inset-0 z-30" onClick={() => setShowChatMenu(false)} />
-                        <div className="absolute right-0 top-8 z-40 w-40 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg py-1">
+                        <div className="absolute right-0 top-8 z-40 w-44 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg py-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowChatMenu(false);
+                              setShowMobileDetails(true);
+                            }}
+                            className="lg:hidden w-full px-3 py-1.5 text-left text-xs font-medium hover:bg-muted flex items-center gap-2 cursor-pointer"
+                          >
+                            <User className="h-3.5 w-3.5 text-primary" /> Client Details
+                          </button>
+                          {config?.aiAutoReply && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowChatMenu(false);
+                                patchConversation({ aiPaused: !activeConv.aiPaused });
+                              }}
+                              className="lg:hidden w-full px-3 py-1.5 text-left text-xs font-medium hover:bg-muted flex items-center gap-2 cursor-pointer"
+                            >
+                              {activeConv.aiPaused ? (
+                                <>
+                                  <PlayCircle className="h-3.5 w-3.5 text-primary" /> Resume AI
+                                </>
+                              ) : (
+                                <>
+                                  <PauseCircle className="h-3.5 w-3.5 text-muted-foreground" /> Pause AI
+                                </>
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowChatMenu(false);
+                              patchConversation({ status: activeConv.status === 'resolved' ? 'open' : 'resolved' });
+                            }}
+                            className="lg:hidden w-full px-3 py-1.5 text-left text-xs font-medium hover:bg-muted flex items-center gap-2 cursor-pointer"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+                            {activeConv.status === 'resolved' ? 'Reopen Chat' : 'Resolve Chat'}
+                          </button>
+                          <div className="lg:hidden my-1 border-t border-border" />
                           <button
                             type="button"
                             onClick={handleToggleArchive}
@@ -2155,44 +2200,7 @@ export default function JiaPixelUnifiedInboxPage() {
                 <div ref={bottomRef} />
               </div>
 
-              <div className="p-2.5 border-t border-border bg-card space-y-2">
-                {activeConv.channel === 'whatsapp' && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="text-muted-foreground font-semibold">WA Template:</span>
-                    <Input
-                      value={newWaTplName}
-                      onChange={(e) => setNewWaTplName(e.target.value)}
-                      placeholder="hello_world"
-                      className="h-6 w-28 text-[11px] px-2"
-                      title="Meta Approved Template Name"
-                    />
-                    <Input
-                      value={newWaTplLang}
-                      onChange={(e) => setNewWaTplLang(e.target.value)}
-                      placeholder="en_US"
-                      className="h-6 w-16 text-[11px] px-1.5"
-                      title="Language code (e.g. en_US, bn)"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={startingWaChat}
-                      onClick={() =>
-                        handleStartWhatsAppChat({
-                          phone: activeConv.customerPhone || activeConv.externalId,
-                          customerName: activeConv.customerName,
-                          sendTemplate: true,
-                          templateName: newWaTplName,
-                          templateLang: newWaTplLang,
-                        })
-                      }
-                      className="h-6 px-2 text-[10px] font-bold"
-                    >
-                      {startingWaChat ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Send Template'}
-                    </Button>
-                  </div>
-                )}
+              <div className="p-2 sm:p-2.5 border-t border-border bg-card space-y-1.5">
                 {activeConv.channel === 'fb_comment' && (
                   <div className="flex items-center gap-1.5 text-[10px]">
                     <span className="text-muted-foreground font-semibold">Reply as:</span>
@@ -2377,6 +2385,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     AI
                   </Button>
                   <textarea
+                    ref={replyTextareaRef}
                     rows={1}
                     value={replyText}
                     onChange={(e) => {
@@ -2390,7 +2399,7 @@ export default function JiaPixelUnifiedInboxPage() {
                       }
                     }}
                     placeholder={`Reply via ${activeConv.channel}...`}
-                    className="order-first w-full sm:order-none sm:w-auto sm:flex-1 min-w-0 min-h-[34px] max-h-28 resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary"
+                    className="order-first w-full sm:order-none sm:w-auto sm:flex-1 min-w-0 min-h-[36px] max-h-[160px] overflow-y-auto resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-xs leading-relaxed text-foreground outline-none focus:border-primary"
                     disabled={sending}
                   />
                   <Button
