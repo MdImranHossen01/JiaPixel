@@ -285,6 +285,7 @@ export default function JiaPixelUnifiedInboxPage() {
   const [sending, setSending] = useState(false);
   const [pusherConnected, setPusherConnected] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
+  const [editingNote, setEditingNote] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [businessNameDraft, setBusinessNameDraft] = useState('');
   const [phoneDraft, setPhoneDraft] = useState('');
@@ -345,11 +346,31 @@ export default function JiaPixelUnifiedInboxPage() {
 
   // Auto-grow reply textarea height as text increases (typing, paste, template, AI draft)
   useEffect(() => {
+    setEditingNote(false);
+  }, [activeConv?._id]);
+
+  useEffect(() => {
     const el = replyTextareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [replyText, activeConv?._id]);
+
+  const buildWaHref = (raw?: string) => {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length < 7) return '';
+    if (digits.startsWith('01') && digits.length === 11) return `https://wa.me/88${digits}`;
+    if (digits.startsWith('8801') && digits.length === 13) return `https://wa.me/${digits}`;
+    return `https://wa.me/${digits}`;
+  };
+
+  const handleSaveInlineNote = async () => {
+    setEditingNote(false);
+    if (!activeConv) return;
+    const trimmed = notesDraft.trim();
+    if (trimmed === (activeConv.notes || '').trim()) return;
+    await patchConversation({ notes: trimmed });
+  };
   const [commentStates, setCommentStates] = useState<
     Record<string, { liked?: boolean; hidden?: boolean; deleted?: boolean; busy?: boolean }>
   >({});
@@ -1922,8 +1943,28 @@ export default function JiaPixelUnifiedInboxPage() {
                         );
                       })()}
                     </div>
-                    <p className="hidden lg:block text-[10px] sm:text-[11px] text-muted-foreground truncate">
-                      {[activeConv.customerPhone, activeConv.customerEmail].filter(Boolean).join(' • ') || activeConv.externalId}
+                    <p className="hidden lg:flex items-center gap-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
+                      {(() => {
+                        const rawPhone = activeConv.customerPhone || (activeConv.channel === 'whatsapp' ? activeConv.externalId : '');
+                        const waHref = buildWaHref(rawPhone);
+                        if (rawPhone && waHref) {
+                          return (
+                            <>
+                              <a
+                                href={waHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-primary hover:underline font-medium shrink-0"
+                                title="Open in WhatsApp"
+                              >
+                                {rawPhone}
+                              </a>
+                              {activeConv.customerEmail && <span className="truncate">• {activeConv.customerEmail}</span>}
+                            </>
+                          );
+                        }
+                        return <span className="truncate">{activeConv.customerEmail || activeConv.externalId}</span>;
+                      })()}
                     </p>
                   </div>
                 </div>
@@ -2502,6 +2543,47 @@ export default function JiaPixelUnifiedInboxPage() {
                   <Globe className="h-3.5 w-3.5" /> Channel: <span className="capitalize font-medium text-foreground">{activeConv.channel}</span>
                 </p>
               </div>
+              {/* Internal Notes at top — visible without scrolling, double-click to edit */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-semibold text-muted-foreground">Internal Notes</label>
+                  {!editingNote && (
+                    <span className="text-[10px] text-muted-foreground/70">Double-click to edit</span>
+                  )}
+                </div>
+                {editingNote ? (
+                  <textarea
+                    autoFocus
+                    value={notesDraft}
+                    onChange={(e) => setNotesDraft(e.target.value)}
+                    onBlur={handleSaveInlineNote}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSaveInlineNote();
+                      } else if (e.key === 'Escape') {
+                        setNotesDraft(activeConv.notes || '');
+                        setEditingNote(false);
+                      }
+                    }}
+                    rows={2}
+                    placeholder="Write note & press Enter..."
+                    className="w-full rounded-lg border border-primary bg-background px-2.5 py-1.5 text-xs text-foreground outline-none shadow-xs"
+                  />
+                ) : (
+                  <div
+                    onDoubleClick={() => setEditingNote(true)}
+                    title="Double-click to edit note"
+                    className={`w-full rounded-lg border px-2.5 py-1.5 text-xs cursor-pointer select-none transition-colors whitespace-pre-wrap break-words ${
+                      notesDraft.trim()
+                        ? 'border-primary/40 bg-primary/10 text-foreground font-medium hover:bg-primary/15'
+                        : 'border-dashed border-border bg-background text-muted-foreground italic hover:border-primary/50'
+                    }`}
+                  >
+                    {notesDraft.trim() || 'Double-click to add note...'}
+                  </div>
+                )}
+              </div>
               <div className="space-y-1.5">
                 <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
                   <User className="h-3 w-3" /> Customer Name
@@ -2515,9 +2597,26 @@ export default function JiaPixelUnifiedInboxPage() {
                 <Input value={businessNameDraft} onChange={(e) => setBusinessNameDraft(e.target.value)} placeholder="Optional business name..." className="h-8 text-xs" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-                  <Phone className="h-3 w-3" /> Phone Number
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                    <Phone className="h-3 w-3" /> Phone Number
+                  </label>
+                  {(() => {
+                    const waHref = buildWaHref(phoneDraft || activeConv.customerPhone || (activeConv.channel === 'whatsapp' ? activeConv.externalId : ''));
+                    if (!waHref) return null;
+                    return (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-bold text-primary hover:underline inline-flex items-center gap-0.5"
+                        title="Open in WhatsApp Web / App"
+                      >
+                        WhatsApp ↗
+                      </a>
+                    );
+                  })()}
+                </div>
                 <Input value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} placeholder="01XXXXXXXXX" className="h-8 text-xs" />
               </div>
               <div className="space-y-1.5">
@@ -2568,15 +2667,6 @@ export default function JiaPixelUnifiedInboxPage() {
                   </Button>
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-muted-foreground">Internal Notes</label>
-                <textarea
-                  value={notesDraft}
-                  onChange={(e) => setNotesDraft(e.target.value)}
-                  rows={3}
-                  placeholder="Add notes..."
-                  className="w-full rounded-lg border border-input bg-background p-2 text-xs text-foreground outline-none focus:border-primary"
-                />
                 <Button
                   size="sm"
                   variant="outline"
@@ -2596,7 +2686,6 @@ export default function JiaPixelUnifiedInboxPage() {
                   {savingMeta ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                   Save Details
                 </Button>
-              </div>
               {/* JIA Sync: Live Due Badge, Bills, Edit, History, Receipt PDF, Collect Pay & + Invoice */}
               <div className="pt-2 border-t border-border space-y-2">
                 <div className="flex items-center justify-between gap-1">
