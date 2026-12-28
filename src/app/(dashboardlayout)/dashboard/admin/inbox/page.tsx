@@ -771,6 +771,17 @@ export default function JiaPixelUnifiedInboxPage() {
         setConversations((prev) =>
           prev.map((c) => (c._id === conv._id ? { ...c, ...freshConv, unreadCount: 0 } : c))
         );
+        if (freshConv.customerName && !isGenericCustomerName(freshConv.customerName)) {
+          setNameDraft((prev) => prev || freshConv.customerName || '');
+        }
+        const resolvedPhone =
+          freshConv.customerPhone ||
+          (freshConv.channel === 'whatsapp' && freshConv.externalId ? String(freshConv.externalId).replace(/^88(?=01)/, '') : '');
+        if (resolvedPhone) setPhoneDraft((prev) => prev || resolvedPhone);
+        if (freshConv.customerEmail) setEmailDraft((prev) => prev || freshConv.customerEmail || '');
+        if (freshConv.customerAddress) setAddressDraft((prev) => prev || freshConv.customerAddress || '');
+        if (freshConv.businessName) setBusinessNameDraft((prev) => prev || freshConv.businessName || '');
+        if (freshConv.notes) setNotesDraft((prev) => prev || freshConv.notes || '');
       }
     } catch {
       toast.error('Failed to load messages');
