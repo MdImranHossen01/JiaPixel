@@ -2298,35 +2298,46 @@ export default function JiaPixelUnifiedInboxPage() {
                     const cState = commentActionId ? commentStates[commentActionId] : undefined;
                     const isCommentDeleted =
                       cState?.deleted || (typeof m.text === 'string' && m.text.includes('[Deleted from Facebook]'));
+                    const isImageMsg = Boolean(m.mediaUrl && (!m.mediaType || m.mediaType === 'image'));
+                    const trimmedMsgText = (m.text || '').trim();
+                    const isAutoImageFilename =
+                      isImageMsg &&
+                      (!trimmedMsgText ||
+                        trimmedMsgText === '[Image]' ||
+                        trimmedMsgText === '[Attachment]' ||
+                        /^📎\s+.+\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(trimmedMsgText));
+                    const displayMsgText = isAutoImageFilename ? '' : m.text;
                     return (
                       <div key={m._id} className={`flex flex-col ${isOutbound ? 'items-end' : 'items-start'}`}>
                         <div
-                          className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-xs space-y-1 whitespace-pre-wrap break-words ${
+                          className={`max-w-[80%] rounded-2xl text-xs whitespace-pre-wrap break-words ${
+                            isImageMsg ? 'p-0 overflow-hidden' : 'px-3.5 py-2 space-y-1'
+                          } ${
                             isOutbound
                               ? 'bg-primary text-primary-foreground rounded-tr-sm'
                               : 'bg-muted text-foreground rounded-tl-sm'
                           }`}
                         >
                           {m.sender === 'ai' && (
-                            <div className="flex items-center gap-1 text-[10px] font-bold opacity-85">
+                            <div className={`flex items-center gap-1 text-[10px] font-bold opacity-85 ${isImageMsg ? 'px-2.5 pt-1.5 pb-1' : ''}`}>
                               <Bot className="h-3 w-3" /> {m.senderName || 'AI Auto-Reply'}
                             </div>
                           )}
                           {m.sender === 'admin' && activeConv.channel === 'fb_comment' && m.senderName && (
-                            <div className="text-[10px] font-bold opacity-85">
+                            <div className={`text-[10px] font-bold opacity-85 ${isImageMsg ? 'px-2.5 pt-1.5 pb-1' : ''}`}>
                               {m.senderName}
                             </div>
                           )}
                           {m.mediaUrl && (
-                            !m.mediaType || m.mediaType === 'image' ? (
+                            isImageMsg ? (
                               <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="block">
                                 <Image
                                   src={m.mediaUrl}
                                   alt="Chat attachment"
-                                  width={220}
-                                  height={220}
+                                  width={260}
+                                  height={260}
                                   unoptimized
-                                  className="rounded-lg max-h-48 w-auto object-cover border border-border/30"
+                                  className="block max-h-60 max-w-[260px] w-auto object-cover"
                                 />
                               </a>
                             ) : m.mediaType === 'audio' ? (
@@ -2349,33 +2360,48 @@ export default function JiaPixelUnifiedInboxPage() {
                               </a>
                             )
                           )}
-                          {m.text && <div>{m.text}</div>}
-                          <div className="flex items-center justify-end gap-1 text-[9px] mt-0.5">
-                            <span className="opacity-75">
-                              {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                            {isOutbound && (
-                              m.deliveryStatus === 'read' ? (
-                                <span
-                                  className="inline-flex items-center rounded-full bg-background px-1 py-[1px] text-primary shadow-xs"
-                                  title="Read"
-                                >
-                                  <CheckCheck className="h-2.5 w-2.5 stroke-[2.75]" />
-                                </span>
-                              ) : m.deliveryStatus === 'delivered' ? (
-                                <span className="inline-flex items-center opacity-85" title="Delivered">
-                                  <CheckCheck className="h-2.5 w-2.5" />
-                                </span>
-                              ) : m.deliveryStatus === 'failed' ? (
-                                <span className="inline-flex items-center text-destructive-foreground" title="Failed">
-                                  <AlertTriangle className="h-2.5 w-2.5" />
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center opacity-70" title="Sent">
-                                  <Check className="h-2.5 w-2.5" />
-                                </span>
-                              )
+                          {displayMsgText && (
+                            <div className={isImageMsg ? 'px-2.5 pt-1.5' : ''}>{displayMsgText}</div>
+                          )}
+                          <div className={`flex items-center ${isImageMsg ? 'justify-between gap-3 px-2.5 py-1' : 'justify-end gap-1 mt-0.5'} text-[9px]`}>
+                            {isImageMsg && m.mediaUrl && (
+                              <a
+                                href={m.mediaUrl}
+                                download
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[10px] font-semibold underline opacity-85 hover:opacity-100"
+                              >
+                                Download
+                              </a>
                             )}
+                            <div className="flex items-center gap-1 ml-auto">
+                              <span className="opacity-75">
+                                {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                              {isOutbound && (
+                                m.deliveryStatus === 'read' ? (
+                                  <span
+                                    className="inline-flex items-center rounded-full bg-background px-1 py-[1px] text-primary shadow-xs"
+                                    title="Read"
+                                  >
+                                    <CheckCheck className="h-2.5 w-2.5 stroke-[2.75]" />
+                                  </span>
+                                ) : m.deliveryStatus === 'delivered' ? (
+                                  <span className="inline-flex items-center opacity-85" title="Delivered">
+                                    <CheckCheck className="h-2.5 w-2.5" />
+                                  </span>
+                                ) : m.deliveryStatus === 'failed' ? (
+                                  <span className="inline-flex items-center text-destructive-foreground" title="Failed">
+                                    <AlertTriangle className="h-2.5 w-2.5" />
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center opacity-70" title="Sent">
+                                    <Check className="h-2.5 w-2.5" />
+                                  </span>
+                                )
+                              )}
+                            </div>
                           </div>
                         </div>
                         {commentActionId && !isCommentDeleted && (
