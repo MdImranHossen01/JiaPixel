@@ -419,25 +419,9 @@ export default function JiaPixelUnifiedInboxPage() {
       }
       return '';
     }
-    if (conv.channel === 'fb_comment') {
-      if (conv.postUrl) return conv.postUrl;
-      const name = (conv.customerName || '').trim();
-      if (name && !isGenericCustomerName(name)) {
-        return `https://www.facebook.com/search/people/?q=${encodeURIComponent(name)}`;
-      }
-      return '';
-    }
-    if (conv.channel === 'messenger') {
-      const name = (conv.customerName || '').trim();
-      if (name && !isGenericCustomerName(name)) {
-        return `https://www.facebook.com/search/people/?q=${encodeURIComponent(name)}`;
-      }
-      return '';
-    }
     if (conv.channel === 'whatsapp') {
       return buildWaHref(conv.customerPhone || conv.externalId);
     }
-    if (conv.customerProfileUrl) return conv.customerProfileUrl;
     return '';
   };
 
