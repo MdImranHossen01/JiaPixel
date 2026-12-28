@@ -67,7 +67,7 @@ const Footer = () => {
 
     {
       icon: <WhatsappIcon className="text-xl" />,
-      href: "https://wa.me/8801919011101",
+      href: "https://wa.me/8801931111911",
       label: "WhatsApp",
     },
   ];

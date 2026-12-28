@@ -70,7 +70,7 @@ export function FloatingCTAs({ source = "ecommerce-sticky-cta", price = 3500 }: 
               size="sm"
               className="rounded-full px-3 h-9 text-[10px] md:text-xs font-bold transition-all hover:bg-accent border border-border/50"
             >
-              <a href="https://wa.me/8801919011101" target="_blank" rel="noopener noreferrer">
+              <a href="https://wa.me/8801931111911" target="_blank" rel="noopener noreferrer">
                 WhatsApp
               </a>
             </Button>

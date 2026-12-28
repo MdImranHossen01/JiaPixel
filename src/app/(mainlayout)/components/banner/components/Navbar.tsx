@@ -257,7 +257,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onSearchClick }) => {
               <div className="hidden md:flex">
                 <Button variant="ghost" size="icon" asChild>
                   <Link
-                    href="https://wa.me/8801919011101"
+                    href="https://wa.me/8801931111911"
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Contact on WhatsApp"

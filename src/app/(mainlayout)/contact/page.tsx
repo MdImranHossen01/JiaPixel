@@ -348,7 +348,7 @@ const ContactPage = () => {
                   <a href="mailto:mail.jiapixel@gmail.com">Email Us Directly</a>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
-                  <a href="wa.me/8801919011101">Call Now</a>
+                  <a href="https://wa.me/8801931111911">Call Now</a>
                 </Button>
               </div>
             </div>
