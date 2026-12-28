@@ -25,7 +25,7 @@ const LandingFooter = () => {
     },
     {
       icon: <WhatsappIcon className="text-xl" />,
-      href: "https://wa.me/8801931111911",
+      href: "https://wa.me/8801919011101",
       label: "WhatsApp",
     },
   ];

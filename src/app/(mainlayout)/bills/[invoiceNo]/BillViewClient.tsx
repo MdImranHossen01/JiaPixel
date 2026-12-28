@@ -266,7 +266,7 @@ export default function BillViewClient({ invoiceNo }: { invoiceNo: string }) {
             <h3 className="font-bold text-gray-700 uppercase tracking-wider mb-2">Service Provider:</h3>
             <div className="font-semibold text-gray-900">Jiapixel</div>
             <div>Email: <a href="mailto:mail.jiapixel@gmail.com" className="text-blue-600 hover:underline">mail.jiapixel@gmail.com</a></div>
-            <div>WhatsApp: <a href="https://wa.me/8801931111911" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">8801931111911</a></div>
+            <div>WhatsApp: <a href="https://wa.me/8801919011101" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">8801919011101</a></div>
             <div>Website: <a href="https://www.jiapixel.com" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">www.jiapixel.com</a></div>
           </div>
         </div>
