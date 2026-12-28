@@ -49,6 +49,8 @@ import {
   History,
   Printer,
   AlertTriangle,
+  Check,
+  CheckCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -94,6 +96,7 @@ interface MessageItem {
   mediaUrl?: string;
   mediaType?: 'image' | 'file' | 'audio' | 'video';
   externalMessageId?: string;
+  deliveryStatus?: 'sent' | 'delivered' | 'read' | 'failed';
   createdAt: string;
 }
 
@@ -700,6 +703,28 @@ export default function JiaPixelUnifiedInboxPage() {
           const parsed = JSON.parse(evt.data);
           if (parsed.event === 'pusher:connection_established' && ws?.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { channel: 'unified-inbox' } }));
+          } else if (parsed.event === 'message-status' && parsed.data) {
+            const payload = typeof parsed.data === 'string' ? JSON.parse(parsed.data) : parsed.data;
+            const convId = payload?.conversationId;
+            const nextStatus = payload?.deliveryStatus as MessageItem['deliveryStatus'] | undefined;
+            if (convId && nextStatus && activeConvIdRef.current === convId) {
+              const upToTime = payload?.upToCreatedAt ? new Date(payload.upToCreatedAt).getTime() : 0;
+              setMessages((prev) =>
+                prev.map((m) => {
+                  if (m.sender === 'customer') return m;
+                  const exactMatch =
+                    (payload.messageId && m._id === payload.messageId) ||
+                    (payload.externalMessageId && m.externalMessageId === payload.externalMessageId);
+                  if (exactMatch) {
+                    return { ...m, deliveryStatus: nextStatus };
+                  }
+                  if (nextStatus === 'read' && upToTime && new Date(m.createdAt).getTime() <= upToTime) {
+                    return { ...m, deliveryStatus: 'read' };
+                  }
+                  return m;
+                })
+              );
+            }
           } else if (parsed.event === 'new-message' && parsed.data) {
             const payload = typeof parsed.data === 'string' ? JSON.parse(parsed.data) : parsed.data;
             const incomingMsg: MessageItem | undefined = payload?.message;
@@ -2154,8 +2179,32 @@ export default function JiaPixelUnifiedInboxPage() {
                             )
                           )}
                           {m.text && <div>{m.text}</div>}
-                          <div className="text-[9px] opacity-70 text-right">
-                            {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          <div className="flex items-center justify-end gap-1 text-[9px] mt-0.5">
+                            <span className="opacity-75">
+                              {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                            {isOutbound && (
+                              m.deliveryStatus === 'read' ? (
+                                <span
+                                  className="inline-flex items-center rounded-full bg-background px-1 py-[1px] text-primary shadow-xs"
+                                  title="Read"
+                                >
+                                  <CheckCheck className="h-2.5 w-2.5 stroke-[2.75]" />
+                                </span>
+                              ) : m.deliveryStatus === 'delivered' ? (
+                                <span className="inline-flex items-center opacity-85" title="Delivered">
+                                  <CheckCheck className="h-2.5 w-2.5" />
+                                </span>
+                              ) : m.deliveryStatus === 'failed' ? (
+                                <span className="inline-flex items-center text-destructive-foreground" title="Failed">
+                                  <AlertTriangle className="h-2.5 w-2.5" />
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center opacity-70" title="Sent">
+                                  <Check className="h-2.5 w-2.5" />
+                                </span>
+                              )
+                            )}
                           </div>
                         </div>
                         {commentActionId && !isCommentDeleted && (

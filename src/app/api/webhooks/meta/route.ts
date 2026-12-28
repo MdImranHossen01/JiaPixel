@@ -225,6 +225,41 @@ export async function POST(req: NextRequest) {
         const changes = Array.isArray(entry?.changes) ? entry.changes : [];
         for (const change of changes) {
           const value = change?.value;
+          const statuses = Array.isArray(value?.statuses) ? value.statuses : [];
+          for (const st of statuses) {
+            const extId = st?.id ? String(st.id) : '';
+            const rawStatus = String(st?.status || '').toLowerCase();
+            if (!extId || !['sent', 'delivered', 'read', 'failed'].includes(rawStatus)) continue;
+            const rank: Record<string, number> = { failed: 0, sent: 1, delivered: 2, read: 3 };
+            const targetMsg = await ChatMessage.findOne({ externalMessageId: extId });
+            if (targetMsg) {
+              const curRank = rank[targetMsg.deliveryStatus || 'sent'] ?? 1;
+              const nextRank = rank[rawStatus] ?? 1;
+              if (rawStatus === 'failed' || nextRank > curRank) {
+                targetMsg.deliveryStatus = rawStatus as any;
+                await targetMsg.save();
+                if (rawStatus === 'read') {
+                  await ChatMessage.updateMany(
+                    {
+                      conversationId: targetMsg.conversationId,
+                      sender: { $in: ['admin', 'ai'] },
+                      createdAt: { $lte: targetMsg.createdAt },
+                      deliveryStatus: { $ne: 'read' },
+                    },
+                    { $set: { deliveryStatus: 'read' } }
+                  );
+                }
+                await triggerPusherEvent(mc, 'unified-inbox', 'message-status', {
+                  conversationId: String(targetMsg.conversationId),
+                  messageId: String(targetMsg._id),
+                  externalMessageId: extId,
+                  deliveryStatus: rawStatus,
+                  upToCreatedAt: targetMsg.createdAt,
+                });
+              }
+            }
+          }
+
           const contacts = Array.isArray(value?.contacts) ? value.contacts : [];
           const messages = Array.isArray(value?.messages) ? value.messages : [];
           for (const msg of messages) {
@@ -282,6 +317,30 @@ export async function POST(req: NextRequest) {
       for (const entry of entries) {
         if (mc.messenger && Array.isArray(entry?.messaging)) {
           for (const event of entry.messaging) {
+            if (event?.read?.watermark && event?.sender?.id) {
+              const conv = await ChatConversation.findOne({
+                channel: 'messenger',
+                externalId: String(event.sender.id),
+              }).select('_id');
+              if (conv) {
+                const upToDate = new Date(Number(event.read.watermark));
+                await ChatMessage.updateMany(
+                  {
+                    conversationId: conv._id,
+                    sender: { $in: ['admin', 'ai'] },
+                    createdAt: { $lte: upToDate },
+                    deliveryStatus: { $ne: 'read' },
+                  },
+                  { $set: { deliveryStatus: 'read' } }
+                );
+                await triggerPusherEvent(mc, 'unified-inbox', 'message-status', {
+                  conversationId: String(conv._id),
+                  deliveryStatus: 'read',
+                  upToCreatedAt: upToDate.toISOString(),
+                });
+              }
+              continue;
+            }
             if (event?.message?.is_echo) continue;
             const senderId = event?.sender?.id;
             if (!senderId || !event?.message) continue;

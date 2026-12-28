@@ -185,6 +185,7 @@ export async function POST(req: NextRequest) {
       mediaUrl: resolvedMediaUrl,
       mediaType: directFile ? directFile.mediaType : resolvedMediaUrl ? 'image' : undefined,
       externalMessageId: dispatch.externalMessageId,
+      deliveryStatus: 'sent',
     });
 
     conversation.lastMessageText = savedText || '[Attachment]';
