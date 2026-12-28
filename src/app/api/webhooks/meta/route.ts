@@ -69,12 +69,14 @@ async function handleIncomingChannelMessage(params: {
 
   let resolvedName = customerName?.trim() || '';
   let resolvedProfileUrl = '';
+  let resolvedAvatarUrl = '';
   const needsProfileLookup =
     (channel === 'messenger' || channel === 'instagram') &&
     (!conversation ||
       !conversation.customerName ||
       conversation.customerName.endsWith('User') ||
-      !conversation.customerProfileUrl);
+      !conversation.customerProfileUrl ||
+      !conversation.customerAvatar);
 
   if (needsProfileLookup) {
     const pageToken = safeDecrypt(mc.metaPageAccessToken)?.trim();
@@ -82,6 +84,7 @@ async function handleIncomingChannelMessage(params: {
       const profile = await fetchMetaSenderProfile(channel, externalId, pageToken);
       if (!resolvedName && profile.name) resolvedName = profile.name;
       if (profile.profileUrl) resolvedProfileUrl = profile.profileUrl;
+      if (profile.avatarUrl) resolvedAvatarUrl = profile.avatarUrl;
     }
   }
 
@@ -91,6 +94,7 @@ async function handleIncomingChannelMessage(params: {
       externalId,
       customerName: resolvedName || `${channel.toUpperCase()} User`,
       customerProfileUrl: resolvedProfileUrl || undefined,
+      customerAvatar: resolvedAvatarUrl || undefined,
       customerPhone: detectedPhone || undefined,
       status: 'open',
       unreadCount: 1,
@@ -104,6 +108,9 @@ async function handleIncomingChannelMessage(params: {
     }
     if (resolvedProfileUrl && !conversation.customerProfileUrl) {
       conversation.customerProfileUrl = resolvedProfileUrl;
+    }
+    if (resolvedAvatarUrl && !conversation.customerAvatar) {
+      conversation.customerAvatar = resolvedAvatarUrl;
     }
     if (detectedPhone && !conversation.customerPhone) {
       conversation.customerPhone = detectedPhone;

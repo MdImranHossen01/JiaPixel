@@ -75,6 +75,7 @@ interface ConversationItem {
   customerEmail?: string;
   businessName?: string;
   customerAddress?: string;
+  customerAvatar?: string;
   customerProfileUrl?: string;
   status: 'open' | 'pending' | 'resolved';
   tags: string[];
@@ -217,6 +218,49 @@ function playInboxChime() {
     osc.start();
     osc.stop(ctx.currentTime + 0.25);
   } catch {}
+}
+
+function UserAvatar({
+  name,
+  avatarUrl,
+  size = 'md',
+}: {
+  name: string;
+  avatarUrl?: string;
+  size?: 'sm' | 'md';
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const cleanName = String(name || '').replace(/^@/, '').trim();
+  const words = cleanName.split(/\s+/).filter(Boolean);
+  const initials =
+    words.length >= 2 && !/^\d+$/.test(cleanName)
+      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+      : cleanName && !/^\d+$/.test(cleanName)
+      ? cleanName.slice(0, 2).toUpperCase()
+      : '#';
+
+  const dimClass = size === 'sm' ? 'h-8 w-8 text-[11px]' : 'h-9 w-9 text-xs';
+
+  if (avatarUrl && !imgFailed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatarUrl}
+        alt={name || 'User'}
+        onError={() => setImgFailed(true)}
+        className={`${dimClass} rounded-full object-cover border border-border shrink-0 bg-muted`}
+      />
+    );
+  }
+
+  return (
+    <span
+      className={`${dimClass} rounded-full inline-flex items-center justify-center shrink-0 bg-primary/15 text-primary border border-primary/25 font-bold select-none`}
+      aria-hidden="true"
+    >
+      {initials}
+    </span>
+  );
 }
 
 function ChannelBadge({ channel }: { channel: string }) {
@@ -1912,36 +1956,41 @@ export default function JiaPixelUnifiedInboxPage() {
                       isSelected ? 'bg-primary/10' : 'hover:bg-muted/50'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-xs text-foreground truncate">{getConversationDisplayName(conv)}</span>
-                      {conv.unreadCount > 0 && (
-                        <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5">
-                          {conv.unreadCount}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <ChannelBadge channel={conv.channel} />
-                      <span className="text-[10px] text-muted-foreground ml-auto">
-                        {new Date(conv.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground truncate mt-1">
-                      {conv.lastMessageSender === 'ai' ? 'AI: ' : conv.lastMessageSender === 'admin' ? 'You: ' : ''}
-                      {conv.lastMessageText || '—'}
-                    </p>
-                    {Array.isArray(conv.tags) && conv.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1.5">
-                        {conv.tags.slice(0, 2).map((t) => (
-                          <span
-                            key={t}
-                            className="inline-block rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-primary/15 text-primary"
-                          >
-                            {t}
+                    <div className="flex items-start gap-2.5">
+                      <UserAvatar name={getConversationDisplayName(conv)} avatarUrl={conv.customerAvatar} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-xs text-foreground truncate">{getConversationDisplayName(conv)}</span>
+                          {conv.unreadCount > 0 && (
+                            <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5">
+                              {conv.unreadCount}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <ChannelBadge channel={conv.channel} />
+                          <span className="text-[10px] text-muted-foreground ml-auto">
+                            {new Date(conv.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
-                        ))}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground truncate mt-1">
+                          {conv.lastMessageSender === 'ai' ? 'AI: ' : conv.lastMessageSender === 'admin' ? 'You: ' : ''}
+                          {conv.lastMessageText || '—'}
+                        </p>
+                        {Array.isArray(conv.tags) && conv.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {conv.tags.slice(0, 2).map((t) => (
+                              <span
+                                key={t}
+                                className="inline-block rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-primary/15 text-primary"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </button>
                 );
               })
@@ -1974,6 +2023,7 @@ export default function JiaPixelUnifiedInboxPage() {
                   >
                     ←
                   </Button>
+                  <UserAvatar name={getConversationDisplayName(activeConv)} avatarUrl={activeConv.customerAvatar} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {(() => {

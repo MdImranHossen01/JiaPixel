@@ -486,10 +486,11 @@ Assistant:`;
 export interface MetaSenderProfile {
   name: string;
   profileUrl: string;
+  avatarUrl: string;
 }
 
 /**
- * Resolves a Messenger PSID or Instagram IGSID to the user's real name and profile URL via Meta Graph API.
+ * Resolves a Messenger PSID or Instagram IGSID to the user's real name, avatar, and profile URL via Meta Graph API.
  * Falls back to `/me/conversations?user_id=...&fields=link,participants` if direct profile lookup is restricted.
  */
 export async function fetchMetaSenderProfile(
@@ -499,13 +500,14 @@ export async function fetchMetaSenderProfile(
 ): Promise<MetaSenderProfile> {
   const token = pageToken?.trim();
   const id = String(senderId || '').trim();
-  if (!token || !id) return { name: '', profileUrl: '' };
+  if (!token || !id) return { name: '', profileUrl: '', avatarUrl: '' };
 
   let name = '';
   let profileUrl = '';
+  let avatarUrl = '';
 
   try {
-    const fields = channel === 'instagram' ? 'name,username' : 'first_name,last_name,name';
+    const fields = channel === 'instagram' ? 'name,username,profile_pic' : 'first_name,last_name,name,profile_pic';
     const profileRes = await fetch(
       `https://graph.facebook.com/v21.0/${encodeURIComponent(id)}?fields=${fields}&access_token=${encodeURIComponent(token)}`,
       { signal: AbortSignal.timeout(4000) }
@@ -517,6 +519,9 @@ export async function fetchMetaSenderProfile(
         String(p?.name || '').trim() ||
         [p?.first_name, p?.last_name].filter(Boolean).join(' ').trim() ||
         (username ? `@${username}` : '');
+      if (p?.profile_pic) {
+        avatarUrl = String(p.profile_pic).trim();
+      }
       if (channel === 'instagram' && username) {
         profileUrl = `https://www.instagram.com/${encodeURIComponent(username)}/`;
       }
@@ -551,7 +556,7 @@ export async function fetchMetaSenderProfile(
     }
   }
 
-  return { name, profileUrl };
+  return { name, profileUrl, avatarUrl };
 }
 
 export async function fetchMetaSenderName(

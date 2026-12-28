@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
       { new: true }
     );
 
-    // Lazy-backfill Messenger / Instagram real sender name & profile URL
+    // Lazy-backfill Messenger / Instagram real sender name, avatar & profile URL
     if (
       updatedConv &&
       (updatedConv.channel === 'messenger' || updatedConv.channel === 'instagram') &&
@@ -40,7 +40,8 @@ export async function GET(req: NextRequest) {
       (!updatedConv.customerName ||
         updatedConv.customerName === updatedConv.externalId ||
         /^(messenger|instagram)\s+user$/i.test(updatedConv.customerName) ||
-        !updatedConv.customerProfileUrl)
+        !updatedConv.customerProfileUrl ||
+        !updatedConv.customerAvatar)
     ) {
       const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
       const pageToken = safeDecrypt(settings?.messagingConfig?.metaPageAccessToken)?.trim();
@@ -58,6 +59,10 @@ export async function GET(req: NextRequest) {
         }
         if (profile.profileUrl && !updatedConv.customerProfileUrl) {
           updatedConv.customerProfileUrl = profile.profileUrl;
+          dirty = true;
+        }
+        if (profile.avatarUrl && !updatedConv.customerAvatar) {
+          updatedConv.customerAvatar = profile.avatarUrl;
           dirty = true;
         }
         if (dirty) await updatedConv.save();
