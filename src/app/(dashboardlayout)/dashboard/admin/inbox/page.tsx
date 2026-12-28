@@ -370,6 +370,19 @@ export default function JiaPixelUnifiedInboxPage() {
     const trimmed = notesDraft.trim();
     if (trimmed === (activeConv.notes || '').trim()) return;
     await patchConversation({ notes: trimmed });
+    const phone = (phoneDraft || activeConv.customerPhone || '').trim();
+    if (phone && syncLead) {
+      fetch('/api/whatsapp-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone,
+          quickNote: trimmed,
+        }),
+      })
+        .then(() => fetchSyncData(phone))
+        .catch(() => {});
+    }
   };
   const [commentStates, setCommentStates] = useState<
     Record<string, { liked?: boolean; hidden?: boolean; deleted?: boolean; busy?: boolean }>
@@ -1046,6 +1059,9 @@ export default function JiaPixelUnifiedInboxPage() {
       toast.error('Save a phone number first');
       return;
     }
+    const currentLabel = (activeConv?.tags || []).find((t) => CUSTOMER_LABELS.includes(t)) || '';
+    const targetLabel = currentLabel || 'Lead';
+    const targetStatus = targetLabel.toLowerCase();
     setAddingLead(true);
     try {
       const res = await fetch('/api/whatsapp-sync', {
@@ -1055,7 +1071,8 @@ export default function JiaPixelUnifiedInboxPage() {
           phone,
           name: nameDraft.trim() || activeConv?.customerName || phone,
           email: emailDraft.trim() || activeConv?.customerEmail || '',
-          status: 'requested',
+          status: targetStatus,
+          quickNote: notesDraft.trim() || undefined,
           price: 3500,
           source: activeConv?.channel || 'whatsapp',
           createIfMissing: true,
@@ -1063,7 +1080,11 @@ export default function JiaPixelUnifiedInboxPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to add lead');
-      toast.success('Lead added to JIA Pixel!');
+      if (!currentLabel && activeConv) {
+        const others = (activeConv.tags || []).filter((t) => !CUSTOMER_LABELS.includes(t));
+        await patchConversation({ tags: ['Lead', ...others] });
+      }
+      toast.success(`Lead saved as "${targetLabel}"!`);
       fetchSyncData(phone);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to add lead');
@@ -1482,16 +1503,25 @@ export default function JiaPixelUnifiedInboxPage() {
     }
     const others = (activeConv.tags || []).filter((t) => !CUSTOMER_LABELS.includes(t));
     patchConversation({ tags: [label, ...others] });
-    // Also sync status to LandingRequest (just like JIA Sync extension)
-    if (activeConv.customerPhone) {
+    // Also sync status to LandingRequest (creating lead with chosen label if missing)
+    const targetPhone = (phoneDraft || activeConv.customerPhone || '').trim();
+    if (targetPhone) {
       fetch('/api/whatsapp-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: activeConv.customerPhone,
+          phone: targetPhone,
+          name: nameDraft.trim() || activeConv.customerName || targetPhone,
+          email: emailDraft.trim() || activeConv.customerEmail || '',
           status: label.toLowerCase(),
+          quickNote: notesDraft.trim() || undefined,
+          price: 3500,
+          source: activeConv.channel || 'whatsapp',
+          createIfMissing: true,
         }),
-      }).catch(() => {});
+      })
+        .then(() => fetchSyncData(targetPhone))
+        .catch(() => {});
     }
   };
 
