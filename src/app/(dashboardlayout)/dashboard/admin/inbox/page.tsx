@@ -411,28 +411,33 @@ export default function JiaPixelUnifiedInboxPage() {
 
   const getCustomerProfileHref = (conv: ConversationItem | null) => {
     if (!conv) return '';
-    if (conv.customerProfileUrl) return conv.customerProfileUrl;
     if (conv.channel === 'instagram') {
+      if (conv.customerProfileUrl) return conv.customerProfileUrl;
       const handle = (conv.customerName || '').trim();
       if (handle.startsWith('@') && handle.length > 1) {
         return `https://www.instagram.com/${encodeURIComponent(handle.slice(1))}/`;
       }
       return '';
     }
-    if (conv.channel === 'messenger' && conv.externalId) {
-      return `https://www.facebook.com/${encodeURIComponent(conv.externalId)}`;
-    }
     if (conv.channel === 'fb_comment') {
-      const parts = String(conv.externalId || '').split('_');
-      const userId = parts.length >= 2 ? parts[parts.length - 1] : '';
-      if (userId && /^\d+$/.test(userId)) {
-        return `https://www.facebook.com/${userId}`;
+      if (conv.postUrl) return conv.postUrl;
+      const name = (conv.customerName || '').trim();
+      if (name && !isGenericCustomerName(name)) {
+        return `https://www.facebook.com/search/people/?q=${encodeURIComponent(name)}`;
       }
-      return conv.postUrl || '';
+      return '';
+    }
+    if (conv.channel === 'messenger') {
+      const name = (conv.customerName || '').trim();
+      if (name && !isGenericCustomerName(name)) {
+        return `https://www.facebook.com/search/people/?q=${encodeURIComponent(name)}`;
+      }
+      return '';
     }
     if (conv.channel === 'whatsapp') {
       return buildWaHref(conv.customerPhone || conv.externalId);
     }
+    if (conv.customerProfileUrl) return conv.customerProfileUrl;
     return '';
   };
 
