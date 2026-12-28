@@ -1735,7 +1735,13 @@ export default function JiaPixelUnifiedInboxPage() {
       )}
 
       {/* Main 3-Column Inbox Shell */}
-      <div className={`${activeConv ? 'h-[calc(100dvh-3.75rem)]' : 'h-[calc(100dvh-7.5rem)]'} lg:h-[calc(100vh-5.75rem)] min-h-[460px] flex flex-col rounded-xl border border-border bg-card overflow-hidden`}>
+      <div
+        className={`${
+          activeConv
+            ? 'fixed inset-x-0 top-16 bottom-0 z-30 rounded-none border-0 md:static md:inset-auto md:-mx-4 md:h-[calc(100dvh-2rem)] md:rounded-none md:border-x-0 md:border-y lg:mx-0 lg:h-[calc(100vh-5.75rem)] lg:min-h-[460px] lg:rounded-xl lg:border'
+            : 'h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-5.75rem)] min-h-[460px] rounded-xl border'
+        } flex flex-col border-border bg-card overflow-hidden`}
+      >
         {/* Meta Business Suite Style Top Channel Tabs */}
         <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} items-center gap-1 px-2 py-1 border-b border-border bg-muted/20 overflow-x-auto shrink-0`}>
           {(
@@ -1999,7 +2005,7 @@ export default function JiaPixelUnifiedInboxPage() {
         </div>
 
         {/* Center: Active Chat Thread */}
-        <div className={`lg:col-span-6 flex flex-col min-h-0 ${activeConv && !showMobileDetails ? 'flex' : 'hidden lg:flex'}`}>
+        <div className={`lg:col-span-6 flex flex-col min-h-0 overflow-hidden ${activeConv && !showMobileDetails ? 'flex' : 'hidden lg:flex'}`}>
           {!activeConv ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
               <MessageSquare className="h-10 w-10 mb-2 opacity-30" />
@@ -2010,7 +2016,7 @@ export default function JiaPixelUnifiedInboxPage() {
             </div>
           ) : (
             <>
-              <div className="px-2 py-1.5 sm:p-3 border-b border-border flex items-center justify-between gap-1.5 sm:gap-2 bg-muted/20">
+              <div className="sticky top-0 z-20 shrink-0 px-2 py-1.5 sm:p-3 border-b border-border flex items-center justify-between gap-1.5 sm:gap-2 bg-card/95 backdrop-blur-sm">
                 <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
                   <Button
                     variant="ghost"
