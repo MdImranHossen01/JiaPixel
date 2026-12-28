@@ -1799,29 +1799,13 @@ export default function JiaPixelUnifiedInboxPage() {
                       isSelected ? 'bg-primary/10' : 'hover:bg-muted/50'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-xs text-foreground truncate">{getConversationDisplayName(conv)}</span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {(() => {
-                          const convDue = isSelected
-                            ? getActiveClientTotalDue()
-                            : Math.max(0, Math.round(Number(conv.totalDue || 0)));
-                          if (convDue <= 0) return null;
-                          return (
-                            <span
-                              className="inline-flex items-center gap-0.5 rounded-full bg-destructive text-destructive-foreground px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap"
-                              title={`Total Due: ৳${convDue.toLocaleString()}`}
-                            >
-                              Due ৳{convDue.toLocaleString()}
-                            </span>
-                          );
-                        })()}
-                        {conv.unreadCount > 0 && (
-                          <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5">
-                            {conv.unreadCount}
-                          </Badge>
-                        )}
-                      </div>
+                      {conv.unreadCount > 0 && (
+                        <Badge className="bg-primary text-primary-foreground text-[10px] h-4 px-1.5">
+                          {conv.unreadCount}
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 mt-1">
                       <ChannelBadge channel={conv.channel} />
@@ -1894,7 +1878,7 @@ export default function JiaPixelUnifiedInboxPage() {
                                 toast.success('Due reminder pasted into reply box');
                               }
                             }}
-                            className="inline-flex items-center gap-1 rounded-full bg-destructive text-destructive-foreground px-2 py-0.5 text-[10px] font-bold hover:opacity-90 cursor-pointer shrink-0 shadow-xs"
+                            className="inline-flex lg:hidden items-center gap-1 rounded-full bg-destructive text-white px-2 py-0.5 text-[10px] font-bold hover:opacity-90 cursor-pointer shrink-0 shadow-xs"
                             title="Click to paste Due reminder into chat"
                           >
                             <AlertTriangle className="h-2.5 w-2.5" /> Due ৳{headerDue.toLocaleString()}
@@ -2448,7 +2432,7 @@ export default function JiaPixelUnifiedInboxPage() {
                     if (detailsDue <= 0) return null;
                     return (
                       <span
-                        className="inline-flex items-center gap-1 rounded-full bg-destructive text-destructive-foreground px-2 py-0.5 text-[10px] font-bold shrink-0 whitespace-nowrap"
+                        className="inline-flex items-center gap-1 rounded-full bg-destructive text-white px-2 py-0.5 text-[10px] font-bold shrink-0 whitespace-nowrap"
                         title={`Total Due: ৳${detailsDue.toLocaleString()}`}
                       >
                         <AlertTriangle className="h-2.5 w-2.5" /> Due ৳{detailsDue.toLocaleString()}
