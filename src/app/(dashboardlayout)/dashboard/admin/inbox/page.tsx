@@ -1664,9 +1664,9 @@ export default function JiaPixelUnifiedInboxPage() {
   };
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 -mx-4 -mt-2 lg:mx-0 lg:mt-0">
       {/* Top Bar (hidden on mobile when a chat is open for full-screen native chat feel) */}
-      <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} flex-wrap items-center justify-between gap-1.5`}>
+      <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} flex-wrap items-center justify-between gap-1.5 px-2.5 lg:px-0`}>
         <h1 className="text-base sm:text-lg font-bold tracking-tight flex items-center gap-1.5 min-w-0">
           <MessageSquare className="h-4 w-4 text-primary shrink-0" />
           Unified Inbox
@@ -1743,8 +1743,8 @@ export default function JiaPixelUnifiedInboxPage() {
       <div
         className={`${
           activeConv
-            ? 'fixed inset-x-0 top-16 bottom-0 z-30 rounded-none border-0 md:static md:inset-auto md:-mx-4 md:h-[calc(100dvh-2rem)] md:rounded-none md:border-x-0 md:border-y lg:mx-0 lg:h-[calc(100vh-5.75rem)] lg:min-h-[460px] lg:rounded-xl lg:border'
-            : 'h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-5.75rem)] min-h-[460px] rounded-xl border'
+            ? 'fixed inset-x-0 top-16 bottom-0 z-30 rounded-none border-0 md:static md:inset-auto md:h-[calc(100dvh-2rem)] md:rounded-none md:border-x-0 md:border-y lg:h-[calc(100vh-5.75rem)] lg:min-h-[460px] lg:rounded-xl lg:border'
+            : 'h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-5.75rem)] min-h-[460px] rounded-none border-x-0 border-y lg:rounded-xl lg:border'
         } flex flex-col border-border bg-card overflow-hidden`}
       >
         {/* Meta Business Suite Style Top Channel Tabs */}
