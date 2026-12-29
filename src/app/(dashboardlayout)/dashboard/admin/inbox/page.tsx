@@ -1708,7 +1708,7 @@ export default function JiaPixelUnifiedInboxPage() {
               Alerts
             </Button>
           )}
-          <PhoneCompanionButton />
+          {config?.mobileSmsCall !== false && <PhoneCompanionButton />}
           <Button variant="outline" size="sm" onClick={handleToggleSettings} className="h-7 px-2 gap-1 text-[11px]">
             <Settings className="h-3 w-3" />
             <span>{showSettings ? 'Hide' : 'Controls'}</span>
@@ -1761,7 +1761,7 @@ export default function JiaPixelUnifiedInboxPage() {
               { id: 'fb_comment', label: 'Facebook comments', count: counts.fb_comment || 0 },
               { id: 'instagram', label: 'Instagram', count: counts.instagram },
               { id: 'whatsapp', label: 'WhatsApp', count: counts.whatsapp },
-              { id: 'sms', label: 'SMS', count: counts.sms || 0 },
+              ...(config?.mobileSmsCall !== false ? [{ id: 'sms' as ChannelFilter, label: 'SMS', count: counts.sms || 0 }] : []),
               { id: 'archived', label: 'Archived', count: counts.archived || 0 },
             ] as { id: ChannelFilter; label: string; count: number }[]
           ).map((tab) => {

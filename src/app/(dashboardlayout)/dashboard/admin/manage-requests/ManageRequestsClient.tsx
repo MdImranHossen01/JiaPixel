@@ -153,6 +153,55 @@ const sourceOptions = [
   { value: "ecommerce-sticky-cta", label: "Ecommerce Sticky CTA" },
 ];
 
+function NoteEditorModal({
+  open,
+  onOpenChange,
+  config,
+  isSubmitting,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  config: { id: string; type: "quickNote" | "credential"; value: string; title: string } | null;
+  isSubmitting: boolean;
+  onSave: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(config?.value || "");
+
+  useEffect(() => {
+    if (open) {
+      setDraft(config?.value || "");
+    }
+  }, [open, config?.id, config?.type, config?.value]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[500px]">
+        <DialogHeader>
+          <DialogTitle>{config?.title}</DialogTitle>
+          <DialogDescription>
+            View or edit the {config?.title.toLowerCase()} for this customer.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="py-4">
+          <Textarea
+            className="min-h-[150px] resize-none"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={`Enter ${config?.title.toLowerCase()} here...`}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={() => onSave(draft)} disabled={isSubmitting}>
+            {isSubmitting ? "Saving..." : "Save Changes"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 const ManageRequestsClient = () => {
   const router = useRouter();
   const pathname = usePathname();
@@ -515,10 +564,10 @@ const ManageRequestsClient = () => {
     setIsNoteModalOpen(true);
   };
 
-  const handleSaveNote = async () => {
+  const handleSaveNote = async (value: string) => {
     if (!noteModalConfig) return;
     setIsSubmitting(true);
-    await handleUpdateField(noteModalConfig.id, { [noteModalConfig.type]: noteModalConfig.value });
+    await handleUpdateField(noteModalConfig.id, { [noteModalConfig.type]: value });
     setIsNoteModalOpen(false);
     setIsSubmitting(false);
   };
@@ -2003,31 +2052,14 @@ const ManageRequestsClient = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Note/Credential Modal */}
-      <Dialog open={isNoteModalOpen} onOpenChange={setIsNoteModalOpen}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>{noteModalConfig?.title}</DialogTitle>
-            <DialogDescription>
-              View or edit the {noteModalConfig?.title.toLowerCase()} for this customer.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <Textarea
-              className="min-h-[150px] resize-none"
-              value={noteModalConfig?.value || ""}
-              onChange={(e) => setNoteModalConfig(prev => prev ? { ...prev, value: e.target.value } : null)}
-              placeholder={`Enter ${noteModalConfig?.title.toLowerCase()} here...`}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsNoteModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveNote} disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Note/Credential Modal (isolated state so typing never re-renders the lead table) */}
+      <NoteEditorModal
+        open={isNoteModalOpen}
+        onOpenChange={setIsNoteModalOpen}
+        config={noteModalConfig}
+        isSubmitting={isSubmitting}
+        onSave={handleSaveNote}
+      />
 
       {/* Edit Request Details Modal */}
       <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>

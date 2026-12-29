@@ -23,6 +23,7 @@ export interface IGlobalSettings extends Document {
     whatsapp?: boolean;
     aiAutoReply?: boolean;
     fbCommentAutoReply?: boolean;
+    mobileSmsCall?: boolean;
     welcomeMessage?: string;
     aiSystemPrompt?: string;
     fbCommentKeywords?: string;
@@ -66,6 +67,7 @@ const GlobalSettingsSchema: Schema<IGlobalSettings> = new Schema(
         whatsapp: false,
         aiAutoReply: false,
         fbCommentAutoReply: false,
+        mobileSmsCall: true,
         welcomeMessage: 'Hello! Welcome to Jia Pixel. How can we help you today?',
         fbCommentKeywords: 'price,dam,দাম,কত,koto,order,অর্ডার,inbox,ইনবক্স,website,ওয়েবসাইট,nite chai,নিতে চাই,agrohi,আগ্রহী,demo,ডেমো,demo din,ডেমো দিন,feature,feature jante chai,details,বিস্তারিত,kivabe,কীভাবে,eta kivabe somvob,interested,pp,pm,info,package,প্যাকেজ',
         fbCommentPublicReply: 'ধন্যবাদ! আপনার ইনবক্সে বিস্তারিত পাঠানো হয়েছে।',
