@@ -6,6 +6,7 @@ import { sendTelegramNotification } from "@/lib/telegram";
 import { sendWebPushNotification } from "@/lib/webpush";
 import { sendFacebookCapiEvent, sanitizeFbc, buildValidFbcFromUrl } from "@/lib/facebook-capi";
 import { attachBillSummariesToLeads } from "@/lib/bill-matcher";
+import { dispatchAutoStatusSms } from "@/lib/auto-status-sms";
 
 // GET for admin dashboard
 export async function GET(req: NextRequest) {
@@ -459,6 +460,19 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ message: "Request not found" }, { status: 404 });
     }
 
+    let autoSmsQueued = false;
+    if (status && status !== existingRequest.status && updatedRequest.phone) {
+      const smsRes = await dispatchAutoStatusSms({
+        adminEmail: typeof token.email === "string" ? token.email : undefined,
+        phone: updatedRequest.phone,
+        customerName: updatedRequest.name,
+        status,
+        projectTitle: updatedRequest.projectTitle,
+        leadId: String(updatedRequest._id),
+      });
+      autoSmsQueued = smsRes.queued;
+    }
+
     let purchaseCapiSent = false;
     let purchaseCapiAlreadySent = false;
     let purchaseCapiError: string | undefined;
@@ -508,6 +522,7 @@ export async function PUT(req: NextRequest) {
       ...(updatedRequest?.toObject ? updatedRequest.toObject() : updatedRequest),
       purchaseCapiSent,
       purchaseCapiAlreadySent,
+      autoSmsQueued,
       ...(purchaseCapiError && { purchaseCapiError }),
     });
   } catch (error) {

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useSession } from 'next-auth/react';
 import LeftSideNav from './components/LeftSideNav';
+import { LiveCallScreenPop } from '@/components/admin/PhoneCallCompanion';
 
 export default function DashboardLayout({
   children,
@@ -9,6 +11,8 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const [isPinned, setIsPinned] = useState(false);
+  const { data: session } = useSession();
+  const isAdmin = (session?.user as { role?: string } | undefined)?.role === 'admin';
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -30,6 +34,7 @@ export default function DashboardLayout({
           </main>
         </div>
       </div>
+      {isAdmin && <LiveCallScreenPop />}
     </div>
   );
 }

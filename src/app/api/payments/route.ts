@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db";
 import Payment from "@/models/Payment";
+import MobilePaymentSms from "@/models/MobilePaymentSms";
 import { getToken } from "next-auth/jwt";
 
 // GET /api/payments - Fetch user's own payment history
@@ -49,6 +50,36 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        // Check if matching bKash/Nagad/Rocket SMS was already received
+        let matchedSms: any = null;
+        if (["bKash", "Nagad", "Rocket"].includes(paymentMethod)) {
+            const orClauses: any[] = [];
+            if (typeof transactionId === "string" && transactionId.trim()) {
+                const escapedTrx = transactionId.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                orClauses.push({ trxId: { $regex: `^${escapedTrx}$`, $options: "i" } });
+            }
+            const senderLast10 = String(senderNumber || "").replace(/\D/g, "").slice(-10);
+            if (senderLast10.length >= 9) {
+                const cutoff48h = new Date(Date.now() - 48 * 60 * 60 * 1000);
+                orClauses.push({
+                    provider: paymentMethod,
+                    senderNumber: { $regex: `${senderLast10}$` },
+                    amount: { $gte: Number(amount) - 1, $lte: Number(amount) + 1 },
+                    receivedAt: { $gte: cutoff48h },
+                });
+            }
+            if (orClauses.length > 0) {
+                matchedSms = await MobilePaymentSms.findOne({
+                    status: "unmatched",
+                    $or: orClauses,
+                }).sort({ receivedAt: -1 });
+            }
+        }
+
+        const autoNote = matchedSms
+            ? `[Auto-verified via ${matchedSms.provider} SMS: ${matchedSms.trxId}]`
+            : "";
+
         const newPayment = new Payment({
             user: token?.id || undefined,
             clientName,
@@ -56,12 +87,19 @@ export async function POST(req: NextRequest) {
             clientEmail,
             amount,
             paymentMethod,
-            transactionId,
-            senderNumber,
-            notes,
+            transactionId: transactionId || matchedSms?.trxId || undefined,
+            senderNumber: senderNumber || matchedSms?.senderNumber || undefined,
+            status: matchedSms ? "confirmed" : "pending",
+            notes: autoNote ? (notes ? `${notes}\n${autoNote}` : autoNote) : notes,
         });
 
         await newPayment.save();
+
+        if (matchedSms) {
+            matchedSms.status = "verified";
+            matchedSms.matchedPaymentId = newPayment._id;
+            await matchedSms.save();
+        }
 
         return NextResponse.json(newPayment, { status: 201 });
     } catch (error: any) {

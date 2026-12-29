@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { PhoneCompanionButton, ClickToCallButton, ClickToSmsButton } from "@/components/admin/PhoneCallCompanion";
 import {
   Table,
   TableBody,
@@ -727,6 +728,7 @@ const ManageRequestsClient = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+          <PhoneCompanionButton />
           <NotificationSettingsDialog />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -1148,6 +1150,18 @@ const ManageRequestsClient = () => {
                             </span>
                           )}
                           <div className="flex items-center gap-1 shrink-0">
+                            <ClickToCallButton
+                              phone={phoneItem}
+                              customerName={request.name}
+                              leadId={request._id}
+                              className="h-7 w-7"
+                            />
+                            <ClickToSmsButton
+                              phone={phoneItem}
+                              customerName={request.name}
+                              leadId={request._id}
+                              className="h-7 w-7"
+                            />
                             <button
                               type="button"
                               onClick={() => copyToClipboard(phoneItem, "Phone number")}
@@ -1496,6 +1510,18 @@ const ManageRequestsClient = () => {
                                   <Phone className="w-3 h-3 shrink-0" />
                                   <span>{phoneItem}</span>
                                 </span>
+                                <ClickToCallButton
+                                  phone={phoneItem}
+                                  customerName={request.name}
+                                  leadId={request._id}
+                                  className="h-5 w-5"
+                                />
+                                <ClickToSmsButton
+                                  phone={phoneItem}
+                                  customerName={request.name}
+                                  leadId={request._id}
+                                  className="h-5 w-5"
+                                />
                                 <button
                                   type="button"
                                   onClick={() => copyToClipboard(phoneItem, "Phone number")}

@@ -58,12 +58,13 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
 import { UnifiedMessagingConfigCard } from '@/components/admin/UnifiedMessagingConfigCard';
+import { PhoneCompanionButton, ClickToCallButton, ClickToSmsButton, CustomerCallHistory } from '@/components/admin/PhoneCallCompanion';
 
-type ChannelFilter = 'all' | 'unread' | 'website' | 'messenger' | 'fb_comment' | 'instagram' | 'whatsapp' | 'archived';
+type ChannelFilter = 'all' | 'unread' | 'website' | 'messenger' | 'fb_comment' | 'instagram' | 'whatsapp' | 'sms' | 'archived';
 
 interface ConversationItem {
   _id: string;
-  channel: 'website' | 'messenger' | 'instagram' | 'whatsapp' | 'fb_comment';
+  channel: 'website' | 'messenger' | 'instagram' | 'whatsapp' | 'fb_comment' | 'sms';
   externalId: string;
   postId?: string;
   postMessage?: string;
@@ -273,6 +274,8 @@ function ChannelBadge({ channel }: { channel: string }) {
       ? 'FB Comment'
       : channel === 'instagram'
       ? 'Instagram'
+      : channel === 'sms'
+      ? 'SMS'
       : 'Website';
   return (
     <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 capitalize font-semibold">
@@ -291,6 +294,7 @@ export default function JiaPixelUnifiedInboxPage() {
     instagram: 0,
     whatsapp: 0,
     fb_comment: 0,
+    sms: 0,
     archived: 0,
   });
   const [commentReplyMode, setCommentReplyMode] = useState<'public' | 'private'>('public');
@@ -298,6 +302,7 @@ export default function JiaPixelUnifiedInboxPage() {
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [showMobileDetails, setShowMobileDetails] = useState(false);
   const [showNewWaChat, setShowNewWaChat] = useState(false);
+  const [callHistoryTick, setCallHistoryTick] = useState(0);
   const [newWaPhone, setNewWaPhone] = useState('');
   const [newWaName, setNewWaName] = useState('');
   const [newWaTplName, setNewWaTplName] = useState('hello_world');
@@ -809,6 +814,8 @@ export default function JiaPixelUnifiedInboxPage() {
           const parsed = JSON.parse(evt.data);
           if (parsed.event === 'pusher:connection_established' && ws?.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { channel: 'unified-inbox' } }));
+          } else if (parsed.event === 'call-updated') {
+            setCallHistoryTick((t) => t + 1);
           } else if (parsed.event === 'message-status' && parsed.data) {
             const payload = typeof parsed.data === 'string' ? JSON.parse(parsed.data) : parsed.data;
             const convId = payload?.conversationId;
@@ -1701,6 +1708,7 @@ export default function JiaPixelUnifiedInboxPage() {
               Alerts
             </Button>
           )}
+          <PhoneCompanionButton />
           <Button variant="outline" size="sm" onClick={handleToggleSettings} className="h-7 px-2 gap-1 text-[11px]">
             <Settings className="h-3 w-3" />
             <span>{showSettings ? 'Hide' : 'Controls'}</span>
@@ -1753,6 +1761,7 @@ export default function JiaPixelUnifiedInboxPage() {
               { id: 'fb_comment', label: 'Facebook comments', count: counts.fb_comment || 0 },
               { id: 'instagram', label: 'Instagram', count: counts.instagram },
               { id: 'whatsapp', label: 'WhatsApp', count: counts.whatsapp },
+              { id: 'sms', label: 'SMS', count: counts.sms || 0 },
               { id: 'archived', label: 'Archived', count: counts.archived || 0 },
             ] as { id: ChannelFilter; label: string; count: number }[]
           ).map((tab) => {
@@ -2009,6 +2018,19 @@ export default function JiaPixelUnifiedInboxPage() {
                               >
                                 {rawPhone}
                               </a>
+                              <ClickToCallButton
+                                phone={rawPhone}
+                                customerName={getConversationDisplayName(activeConv)}
+                                conversationId={activeConv._id}
+                                onTriggered={() => setCallHistoryTick((t) => t + 1)}
+                                className="h-5 w-5"
+                              />
+                              <ClickToSmsButton
+                                phone={rawPhone}
+                                customerName={getConversationDisplayName(activeConv)}
+                                conversationId={activeConv._id}
+                                className="h-5 w-5"
+                              />
                               {activeConv.customerEmail && <span className="truncate">• {activeConv.customerEmail}</span>}
                             </>
                           );
@@ -2742,6 +2764,10 @@ export default function JiaPixelUnifiedInboxPage() {
                   {savingMeta ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                   Save Details
                 </Button>
+              <CustomerCallHistory
+                phone={phoneDraft || activeConv.customerPhone || (activeConv.channel === 'whatsapp' ? activeConv.externalId : '')}
+                refreshKey={callHistoryTick}
+              />
               {/* JIA Sync: Live Due Badge, Bills, Edit, History, Receipt PDF, Collect Pay & + Invoice */}
               <div className="pt-2 border-t border-border space-y-2">
                 <div className="flex items-center justify-between gap-1">

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/db";
 import Order from "@/models/Order";
 import { getToken } from "next-auth/jwt";
+import { dispatchAutoStatusSms } from "@/lib/auto-status-sms";
 
 export async function GET(
   req: NextRequest,
@@ -47,14 +48,24 @@ export async function PUT(
   try {
     const body = await req.json();
     const { status } = body;
-    const updatedOrder = await Order.findByIdAndUpdate(
-      orderId,
-      { status },
-      { new: true }
-    );
-    if (!updatedOrder) {
+    const existingOrder: any = await Order.findById(orderId).populate("user", "name phone email");
+    if (!existingOrder) {
       return NextResponse.json({ message: "Order not found" }, { status: 404 });
     }
+    const previousStatus = existingOrder.status;
+    existingOrder.status = status;
+    const updatedOrder = await existingOrder.save();
+
+    if (status && status !== previousStatus && existingOrder.user?.phone) {
+      await dispatchAutoStatusSms({
+        adminEmail: typeof token.email === "string" ? token.email : undefined,
+        phone: existingOrder.user.phone,
+        customerName: existingOrder.user.name,
+        status,
+        orderNumber: existingOrder.orderNumber,
+      });
+    }
+
     return NextResponse.json(updatedOrder);
   } catch (error) {
     return NextResponse.json(

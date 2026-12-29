@@ -41,6 +41,36 @@ const UserSchema = new mongoose.Schema(
     phone: {
       type: String,
     },
+    callDeviceToken: {
+      type: String,
+      index: true,
+      sparse: true,
+    },
+    callDevicePhone: {
+      type: String,
+    },
+    callDeviceName: {
+      type: String,
+    },
+    callDeviceLastSeenAt: {
+      type: Date,
+    },
+    callDevicePreferredSim: {
+      type: Number,
+      default: 0,
+    },
+    callDeviceSims: [
+      {
+        slot: { type: Number },
+        carrier: { type: String },
+        number: { type: String },
+        subscriptionId: { type: Number },
+      },
+    ],
+    autoStatusSmsEnabled: {
+      type: Boolean,
+      default: true,
+    },
     refreshTokens: [RefreshTokenSchema],
   },
   {
