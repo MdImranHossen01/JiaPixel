@@ -71,6 +71,10 @@ const UserSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    callDeviceAutoSpeaker: {
+      type: Boolean,
+      default: false,
+    },
     refreshTokens: [RefreshTokenSchema],
   },
   {
