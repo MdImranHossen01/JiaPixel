@@ -1569,21 +1569,46 @@
       boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
     });
 
+    drawer.style.width = "360px";
+    drawer.style.maxHeight = "82vh";
+    drawer.style.overflowY = "auto";
     drawer.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #2a3942;padding-bottom:6px;">
-        <strong style="color:#25d366;">Lead Details & Quick Note</strong>
+        <strong style="color:#25d366;">Edit Request Details & Note</strong>
         <button id="jp-close-details" style="background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;">✕</button>
       </div>
-      <div style="background:#202c33;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11px;line-height:1.5;">
-        <div style="font-weight:700;font-size:12px;color:#fff;">${activeLead.name || "Unknown"}</div>
-        <div style="color:#94a3b8;">${activeLead.email || "No email"} • ${activeLead.phone || ""}</div>
-        <div style="margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;">
+      <div style="background:#202c33;border-radius:8px;padding:7px 8px;margin-bottom:8px;font-size:11px;line-height:1.4;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span style="background:#0f172a;padding:2px 6px;border-radius:4px;color:#38bdf8;">Source: ${activeLead.source || "N/A"}</span>
           <span style="background:#0f172a;padding:2px 6px;border-radius:4px;color:#4ade80;">Price: ৳${activeLead.price || 3500}</span>
           ${activeLead.purchaseEventSent ? `<span style="background:#064e3b;padding:2px 6px;border-radius:4px;color:#6ee7b7;">✓ FB Purchase Sent</span>` : ""}
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:7px;">
+        <div style="display:flex;gap:6px;">
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Name</div>
+            <input id="jp-det-name" type="text" value="${(activeLead.name || "").replace(/"/g, "&quot;")}" placeholder="Customer Name" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Mobile Number</div>
+            <input id="jp-det-phone" type="text" value="${(activeLead.phone || "").replace(/"/g, "&quot;")}" placeholder="017..., 016..." style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Email Address</div>
+            <input id="jp-det-email" type="email" value="${(activeLead.email || "").replace(/"/g, "&quot;")}" placeholder="email@example.com" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Project Title</div>
+            <input id="jp-det-project" type="text" value="${(activeLead.projectTitle || "").replace(/"/g, "&quot;")}" placeholder="Project Title" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Credential Link (URL)</div>
+          <input id="jp-det-credential" type="text" value="${(activeLead.credential || "").replace(/"/g, "&quot;")}" placeholder="https://..." style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+        </div>
         <div>
           <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Quick Note</div>
           <textarea id="jp-det-note" rows="2" placeholder="e.g. শনিবার পেমেন্ট করবে..." style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;resize:vertical;">${activeLead.quickNote || ""}</textarea>
@@ -1594,13 +1619,19 @@
             <input id="jp-det-payment" type="number" value="${activeLead.payment ?? ""}" placeholder="0" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
           </div>
           <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Renew Fee (৳)</div>
+            <input id="jp-det-renewfee" type="number" value="${activeLead.renewFee ?? ""}" placeholder="e.g. 500" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <div style="flex:1;">
             <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Renew Date</div>
             <input id="jp-det-renew" type="date" value="${renewVal}" style="width:100%;padding:5px 6px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:11px;" />
           </div>
-        </div>
-        <div>
-          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Payment Number / Ref</div>
-          <input id="jp-det-paynum" type="text" value="${activeLead.paymentNumber || ""}" placeholder="bKash/Nagad number" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          <div style="flex:1;">
+            <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Payment Number / Ref</div>
+            <input id="jp-det-paynum" type="text" value="${(activeLead.paymentNumber || "").replace(/"/g, "&quot;")}" placeholder="bKash/Nagad number" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
+          </div>
         </div>
         <div style="display:flex;gap:6px;margin-top:4px;">
           <button id="jp-save-details" style="flex:1;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:7px;font-weight:700;font-size:12px;cursor:pointer;">
@@ -1632,11 +1663,18 @@
       btn.textContent = "Saving...";
 
       const rawPay = drawer.querySelector("#jp-det-payment").value.trim();
+      const rawRenewFee = drawer.querySelector("#jp-det-renewfee").value.trim();
       const res = await chrome.runtime.sendMessage({
         type: "UPDATE_STATUS_ON_WEBSITE",
         phone: lastActivePhone,
+        name: drawer.querySelector("#jp-det-name").value.trim(),
+        updatedPhone: drawer.querySelector("#jp-det-phone").value.trim(),
+        email: drawer.querySelector("#jp-det-email").value.trim(),
+        projectTitle: drawer.querySelector("#jp-det-project").value.trim(),
+        credential: drawer.querySelector("#jp-det-credential").value.trim(),
         quickNote: drawer.querySelector("#jp-det-note").value,
         payment: rawPay === "" ? 0 : Number(rawPay),
+        renewFee: rawRenewFee === "" ? null : Number(rawRenewFee),
         paymentNumber: drawer.querySelector("#jp-det-paynum").value,
         renewDate: drawer.querySelector("#jp-det-renew").value || null,
       });
@@ -1654,7 +1692,7 @@
           }
         }
         drawer.remove();
-        showToast("✓ Saved Note & Payment to JIA Pixel!");
+        showToast("✓ Saved Request Details to JIA Pixel!");
       } else {
         btn.disabled = false;
         btn.textContent = "Save to JIA Pixel";

@@ -165,7 +165,7 @@ export async function GET(req: NextRequest) {
 
       const lead: any = await LandingRequest.findOne(lookupQuery)
         .sort({ updatedAt: -1 })
-        .select("_id name email phone status source price payment paymentNumber renewFee renewDate quickNote purchaseEventSent lastContacted updatedAt createdAt")
+        .select("_id name email phone status source price projectTitle credential payment paymentNumber renewFee renewDate quickNote purchaseEventSent lastContacted updatedAt createdAt")
         .lean();
 
       const origin = req.nextUrl.origin || "https://www.jiapixel.com";
@@ -764,7 +764,13 @@ export async function POST(req: NextRequest) {
       body?.payment !== undefined ||
       body?.paymentNumber !== undefined ||
       body?.renewDate !== undefined ||
-      body?.price !== undefined;
+      body?.price !== undefined ||
+      body?.name !== undefined ||
+      body?.updatedPhone !== undefined ||
+      body?.email !== undefined ||
+      body?.projectTitle !== undefined ||
+      body?.credential !== undefined ||
+      body?.renewFee !== undefined;
 
     // Avoid redundant writes if status is unchanged and no other fields were sent
     if ((!rawStatus || existingRequest.status === rawStatus) && !hasFieldUpdates) {
@@ -781,6 +787,8 @@ export async function POST(req: NextRequest) {
             status: existingRequest.status,
             source: existingRequest.source,
             price: existingRequest.price,
+            projectTitle: existingRequest.projectTitle,
+            credential: existingRequest.credential,
             payment: existingRequest.payment,
             paymentNumber: existingRequest.paymentNumber,
             renewFee: existingRequest.renewFee,
@@ -801,6 +809,29 @@ export async function POST(req: NextRequest) {
     existingRequest.lastContacted = new Date();
     existingRequest.contactedToday = true;
 
+    if (typeof body?.name === "string" && body.name.trim()) {
+      existingRequest.name = body.name.trim();
+    }
+    if (typeof body?.updatedPhone === "string" && body.updatedPhone.trim()) {
+      existingRequest.phone = body.updatedPhone.trim();
+    }
+    if (typeof body?.email === "string") {
+      existingRequest.email = body.email.trim().toLowerCase();
+    }
+    if (typeof body?.projectTitle === "string") {
+      existingRequest.projectTitle = body.projectTitle.trim();
+    }
+    if (typeof body?.credential === "string") {
+      existingRequest.credential = body.credential.trim();
+    }
+    if (body?.renewFee !== undefined) {
+      if (body.renewFee === "" || body.renewFee === null) {
+        existingRequest.renewFee = undefined;
+      } else {
+        const num = Number(body.renewFee);
+        if (!isNaN(num)) existingRequest.renewFee = num;
+      }
+    }
     if (typeof body?.quickNote === "string") {
       existingRequest.quickNote = body.quickNote.trim();
     }
@@ -876,6 +907,8 @@ export async function POST(req: NextRequest) {
           status: existingRequest.status,
           source: existingRequest.source,
           price: existingRequest.price,
+          projectTitle: existingRequest.projectTitle,
+          credential: existingRequest.credential,
           payment: existingRequest.payment,
           paymentNumber: existingRequest.paymentNumber,
           renewFee: existingRequest.renewFee,
