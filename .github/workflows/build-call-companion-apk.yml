@@ -26,13 +26,23 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Build Debug APK
+      - name: Generate Release Keystore
+        working-directory: android-call-companion/app
+        run: |
+          keytool -genkeypair -v -keystore release.keystore -alias jiapixel \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass jiapixel2026 -keypass jiapixel2026 \
+            -dname "CN=JiaPixel, OU=Admin, O=JiaPixel, L=Dhaka, S=Dhaka, C=BD"
+
+      - name: Build Signed Release APK
         working-directory: android-call-companion
-        run: gradle assembleDebug --no-daemon
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/JiaPixel-Call-Companion.apk
 
       - name: Upload JiaPixel-Call-Companion.apk
         uses: actions/upload-artifact@v4
         with:
           name: JiaPixel-Call-Companion-APK
-          path: android-call-companion/app/build/outputs/apk/debug/app-debug.apk
+          path: android-call-companion/app/build/outputs/apk/release/JiaPixel-Call-Companion.apk
           retention-days: 90
