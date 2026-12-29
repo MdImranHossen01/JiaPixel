@@ -18,6 +18,8 @@ import {
   MessageSquareText,
   Send,
   PhoneIncoming,
+  PhoneOff,
+  AlertTriangle,
   ExternalLink,
   Cpu,
   Sparkles,
@@ -822,6 +824,14 @@ interface LiveCallEventPayload {
     name?: string;
     conversationId?: string;
     internalNotes?: string;
+    totalDue?: number;
+    dueBills?: Array<{
+      _id: string;
+      invoiceNo?: string;
+      due: number;
+      total: number;
+      currency?: string;
+    }>;
     leads?: Array<{
       _id: string;
       name?: string;
@@ -860,6 +870,31 @@ function formatLiveTimer(seconds: number): string {
 export function LiveCallScreenPop() {
   const [liveCall, setLiveCall] = useState<LiveCallEventPayload | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [controlling, setControlling] = useState<'answer' | 'end' | null>(null);
+
+  const sendCallControl = async (action: 'answer' | 'end') => {
+    if (controlling) return;
+    setControlling(action);
+    try {
+      const res = await fetch('/api/calls/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.message || `Failed to ${action} call`);
+      } else if (action === 'end') {
+        toast.info('Ending call on your phone...');
+      } else {
+        toast.success('Answering call on your phone...');
+      }
+    } catch {
+      toast.error('Could not reach server');
+    } finally {
+      setControlling(null);
+    }
+  };
 
   // Connect to Pusher unified-inbox via native WebSocket for live call popups + bKash/Nagad/Rocket auto-verify toasts
   useEffect(() => {
@@ -1047,6 +1082,20 @@ export function LiveCallScreenPop() {
           )}
         </div>
 
+        {Number(cust.totalDue || 0) > 0 && (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-destructive font-bold text-xs">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>Total Due: ৳{Number(cust.totalDue).toLocaleString()}</span>
+            </div>
+            {(cust.dueBills?.length || 0) > 0 && (
+              <span className="text-[10px] text-destructive/80 font-mono">
+                {cust.dueBills!.map((b) => b.invoiceNo).filter(Boolean).slice(0, 2).join(', ')}
+              </span>
+            )}
+          </div>
+        )}
+
         {cust.internalNotes && (
           <div className="rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-2">
             <p className="text-[10px] font-bold uppercase text-primary mb-0.5">Inbox Note</p>
@@ -1128,19 +1177,43 @@ export function LiveCallScreenPop() {
           </p>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-1 border-t border-border">
-          <Link
-            href="/dashboard/admin/manage-requests"
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-background hover:bg-muted px-2.5 py-1 text-[11px] font-semibold"
-          >
-            Leads <ExternalLink className="h-3 w-3" />
-          </Link>
-          <Link
-            href="/dashboard/admin/inbox"
-            className="inline-flex items-center gap-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 px-2.5 py-1 text-[11px] font-bold"
-          >
-            Open Inbox <ExternalLink className="h-3 w-3" />
-          </Link>
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border">
+          <div className="flex items-center gap-1.5">
+            {isRinging && isIncoming && (
+              <button
+                type="button"
+                disabled={controlling !== null}
+                onClick={() => sendCallControl('answer')}
+                className="inline-flex items-center gap-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 px-2.5 py-1 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                <PhoneCall className="h-3 w-3" /> Answer
+              </button>
+            )}
+            {(isRinging || isAnswered) && (
+              <button
+                type="button"
+                disabled={controlling !== null}
+                onClick={() => sendCallControl('end')}
+                className="inline-flex items-center gap-1 rounded-md bg-destructive text-destructive-foreground hover:opacity-90 px-2.5 py-1 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                <PhoneOff className="h-3 w-3" /> End Call
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/dashboard/admin/manage-requests"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background hover:bg-muted px-2 py-1 text-[11px] font-semibold"
+            >
+              Leads <ExternalLink className="h-3 w-3" />
+            </Link>
+            <Link
+              href="/dashboard/admin/inbox"
+              className="inline-flex items-center gap-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 px-2 py-1 text-[11px] font-bold"
+            >
+              Inbox <ExternalLink className="h-3 w-3" />
+            </Link>
+          </div>
         </div>
       </div>
     </div>

@@ -6,6 +6,7 @@ import LandingRequest from '@/models/LandingRequest';
 import ChatConversation from '@/models/ChatConversation';
 import Order from '@/models/Order';
 import Payment from '@/models/Payment';
+import Bill from '@/models/Bill';
 import GlobalSettings from '@/models/GlobalSettings';
 import { normalizeBdPhone, triggerPusherEvent } from '@/lib/messaging';
 
@@ -44,10 +45,12 @@ export async function POST(req: NextRequest) {
     let leads: any[] = [];
     let orders: any[] = [];
     let payments: any[] = [];
+    let dueBills: any[] = [];
+    let totalDue = 0;
 
     if (state !== 'ended' && last10.length >= 9) {
       const phoneRegex = new RegExp(`${last10}$`);
-      const [foundLeads, foundConvs, matchedUsers, foundPayments] = await Promise.all([
+      const [foundLeads, foundConvs, matchedUsers, foundPayments, foundBills] = await Promise.all([
         LandingRequest.find({ phone: phoneRegex })
           .sort({ createdAt: -1 })
           .limit(5)
@@ -66,7 +69,39 @@ export async function POST(req: NextRequest) {
           .limit(3)
           .select('_id amount paymentMethod status transactionId createdAt')
           .lean() as Promise<any[]>,
+        Bill.find({
+          clientPhone: phoneRegex,
+          status: 'Due',
+          documentType: { $ne: 'chalan' },
+        })
+          .sort({ date: -1 })
+          .limit(5)
+          .select('_id invoiceNo currentBillDue gTotal cashIn currency clientName')
+          .lean() as Promise<any[]>,
       ]);
+
+      dueBills = foundBills
+        .filter((b) => Number(b.currentBillDue || 0) > 0)
+        .map((b) => ({
+          _id: String(b._id),
+          invoiceNo: b.invoiceNo,
+          due: Number(b.currentBillDue || 0),
+          total: Number(b.gTotal || 0),
+          currency: b.currency || 'BDT',
+        }));
+
+      totalDue = dueBills.reduce((sum, b) => sum + b.due, 0);
+      if (totalDue === 0) {
+        for (const l of foundLeads) {
+          if (l.status === 'due') {
+            const diff = Math.max(0, Number(l.price || 0) - Number(l.payment || 0));
+            totalDue += diff;
+          }
+        }
+      }
+      if (!customerName && foundBills.length > 0 && foundBills[0].clientName) {
+        customerName = foundBills[0].clientName;
+      }
 
       leads = foundLeads.map((l) => ({
         _id: String(l._id),
@@ -136,6 +171,8 @@ export async function POST(req: NextRequest) {
         name: customerName || normalizedPhone || 'Unknown Caller',
         conversationId,
         internalNotes,
+        totalDue,
+        dueBills,
         leads,
         orders,
         payments,
