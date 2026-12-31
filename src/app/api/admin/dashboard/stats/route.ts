@@ -3,6 +3,9 @@ import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import Bill from "@/models/Bill";
 import Expense from "@/models/Expense";
+import Cashflow from "@/models/Cashflow";
+import Cost from "@/models/Cost";
+import Income from "@/models/Income";
 import LedgerAccount from "@/models/LedgerAccount";
 import LedgerTransaction from "@/models/LedgerTransaction";
 import Asset from "@/models/Asset";
@@ -51,48 +54,89 @@ export async function GET(req: NextRequest) {
     prevStartDate.setDate(prevStartDate.getDate() - (days - 1));
     prevStartDate.setHours(0, 0, 0, 0);
 
-    const sixMonthsStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const thirtyDaysStart = new Date(now);
+    thirtyDaysStart.setDate(thirtyDaysStart.getDate() - 29);
+    thirtyDaysStart.setHours(0, 0, 0, 0);
     const twelveMonthsStart = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const twelveYearsStart = new Date(now.getFullYear() - 11, 0, 1);
     const sevenDaysStart = new Date(now);
     sevenDaysStart.setDate(sevenDaysStart.getDate() - 6);
     sevenDaysStart.setHours(0, 0, 0, 0);
 
+    // Zero-double-count filters:
+    // - Cashflow is the primary historical + live source for Cash In / Cash Out.
+    // - Standalone Income/Cost records have no cashflowId.
+    // - Standalone Expense records (e.g. Bill payments BILL-PAY-*, direct entries) do NOT have CF-/COST-/INC- prefixes.
+    const nonSyncedExpenseMatch = {
+      $or: [
+        { reference: { $exists: false } },
+        { reference: null },
+        { reference: { $not: /^(CF-|COST-|INC-)/ } },
+      ],
+    };
+    const standaloneLinkMatch = {
+      $or: [{ cashflowId: { $exists: false } }, { cashflowId: null }],
+    };
+
+    const aggregatePeriodCashflow = async (from: Date, to: Date) => {
+      const [cf, inc, cst, exp] = await Promise.all([
+        Cashflow.aggregate([
+          { $match: { date: { $gte: from, $lte: to } } },
+          { $group: { _id: "$type", total: { $sum: "$amount" } } },
+        ]).catch(() => []),
+        Income.aggregate([
+          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: to } } },
+          { $group: { _id: null, total: { $sum: "$amount" } } },
+        ]).catch(() => []),
+        Cost.aggregate([
+          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: to } } },
+          { $group: { _id: null, total: { $sum: "$amount" } } },
+        ]).catch(() => []),
+        Expense.aggregate([
+          { $match: { ...nonSyncedExpenseMatch, date: { $gte: from, $lte: to } } },
+          { $group: { _id: "$type", total: { $sum: "$amount" } } },
+        ]).catch(() => []),
+      ]);
+
+      const income =
+        Number((cf as any[]).find((x) => x._id === "IN")?.total || 0) +
+        Number((inc as any[])[0]?.total || 0) +
+        Number((exp as any[]).find((x) => x._id === "income")?.total || 0);
+      const expense =
+        Number((cf as any[]).find((x) => x._id === "OUT")?.total || 0) +
+        Number((cst as any[])[0]?.total || 0) +
+        Number((exp as any[]).find((x) => x._id === "expense")?.total || 0);
+
+      return { income, expense };
+    };
+
     const [
-      periodExpensesAgg,
-      prevPeriodExpensesAgg,
+      periodTotals,
+      prevPeriodTotals,
       periodBillsAgg,
       allBillsSummary,
       accounts,
-      twelveMonthCashflowAgg,
-      preTwelveMonthCashflowAgg,
-      dailyRangeAgg,
+      twelveMonthCfAgg,
+      twelveMonthIncAgg,
+      twelveMonthCostAgg,
+      twelveMonthExpAgg,
+      twelveMonthBillsAgg,
+      dailyCfAgg,
+      dailyIncAgg,
+      dailyCostAgg,
+      dailyExpAgg,
       sevenDayBillsAgg,
-      topExpenseCategoriesAgg,
+      topCatCfAgg,
+      topCatCostAgg,
+      topCatExpAgg,
       allAssets,
       counts,
     ] = await Promise.all([
-      // 1. Current period income & expense from Expense collection
-      Expense.aggregate([
-        { $match: { date: { $gte: startDate, $lte: endDate } } },
-        {
-          $group: {
-            _id: "$type",
-            total: { $sum: "$amount" },
-            count: { $sum: 1 },
-          },
-        },
-      ]).catch(() => []),
+      // 1. Current period income & expense (unified across Cashflow + standalone Income/Cost + non-synced Expense)
+      aggregatePeriodCashflow(startDate, endDate),
 
       // 2. Previous period income & expense for comparison %
-      Expense.aggregate([
-        { $match: { date: { $gte: prevStartDate, $lte: prevEndDate } } },
-        {
-          $group: {
-            _id: "$type",
-            total: { $sum: "$amount" },
-          },
-        },
-      ]).catch(() => []),
+      aggregatePeriodCashflow(prevStartDate, prevEndDate),
 
       // 3. Period bills total
       Bill.aggregate([
@@ -128,8 +172,8 @@ export async function GET(req: NextRequest) {
       // 5. All Ledger Accounts
       LedgerAccount.find().sort({ isSystem: -1, createdAt: 1 }).lean(),
 
-      // 6. 12-month Income vs Expense compare & performance trends
-      Expense.aggregate([
+      // 6a. 12-month Cashflow (historical + live)
+      Cashflow.aggregate([
         { $match: { date: { $gte: twelveMonthsStart, $lte: endDate } } },
         {
           $group: {
@@ -142,19 +186,60 @@ export async function GET(req: NextRequest) {
         },
       ]).catch(() => []),
 
-      // 6b. Pre-12-month net cashflow for opening balance anchor
-      Expense.aggregate([
-        { $match: { date: { $lt: twelveMonthsStart } } },
+      // 6b. 12-month standalone Income
+      Income.aggregate([
+        { $match: { ...standaloneLinkMatch, date: { $gte: twelveMonthsStart, $lte: endDate } } },
         {
           $group: {
-            _id: "$type",
+            _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
             total: { $sum: "$amount" },
           },
         },
       ]).catch(() => []),
 
-      // 7. Daily Income & Expense trend in selected range
+      // 6c. 12-month standalone Cost
+      Cost.aggregate([
+        { $match: { ...standaloneLinkMatch, date: { $gte: twelveMonthsStart, $lte: endDate } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
+            total: { $sum: "$amount" },
+          },
+        },
+      ]).catch(() => []),
+
+      // 6d. 12-month non-synced Expense (Bill payments & direct entries)
       Expense.aggregate([
+        { $match: { ...nonSyncedExpenseMatch, date: { $gte: twelveMonthsStart, $lte: endDate } } },
+        {
+          $group: {
+            _id: {
+              month: { $dateToString: { format: "%Y-%m", date: "$date" } },
+              type: "$type",
+            },
+            total: { $sum: "$amount" },
+          },
+        },
+      ]).catch(() => []),
+
+      // 6e. 12-month Bills monthly due for historical AR fallback
+      Bill.aggregate([
+        {
+          $match: {
+            documentType: { $ne: "chalan" },
+            date: { $gte: twelveMonthsStart, $lte: endDate },
+          },
+        },
+        {
+          $group: {
+            _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
+            totalDue: { $sum: { $max: [0, "$currentBillDue"] } },
+          },
+        },
+      ]).catch(() => []),
+
+      // 7a-d. Daily Cashflow / Income / Cost / non-synced Expense in selected range
+      Cashflow.aggregate([
         { $match: { date: { $gte: startDate, $lte: endDate } } },
         {
           $group: {
@@ -163,7 +248,39 @@ export async function GET(req: NextRequest) {
               type: "$type",
             },
             total: { $sum: "$amount" },
-            count: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+
+      Income.aggregate([
+        { $match: { ...standaloneLinkMatch, date: { $gte: startDate, $lte: endDate } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+            total: { $sum: "$amount" },
+          },
+        },
+      ]).catch(() => []),
+
+      Cost.aggregate([
+        { $match: { ...standaloneLinkMatch, date: { $gte: startDate, $lte: endDate } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+            total: { $sum: "$amount" },
+          },
+        },
+      ]).catch(() => []),
+
+      Expense.aggregate([
+        { $match: { ...nonSyncedExpenseMatch, date: { $gte: startDate, $lte: endDate } } },
+        {
+          $group: {
+            _id: {
+              date: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+              type: "$type",
+            },
+            total: { $sum: "$amount" },
           },
         },
       ]).catch(() => []),
@@ -185,21 +302,41 @@ export async function GET(req: NextRequest) {
         },
       ]).catch(() => []),
 
-      // 9. Top Expense Categories in selected range
-      Expense.aggregate([
-        { $match: { type: "expense", date: { $gte: startDate, $lte: endDate } } },
+      // 9a-c. Top Expense Categories in selected range (unified)
+      Cashflow.aggregate([
+        { $match: { type: "OUT", date: { $gte: startDate, $lte: endDate } } },
         {
           $group: {
-            _id: "$category",
+            _id: { $ifNull: ["$category", "Others"] },
             total: { $sum: "$amount" },
             count: { $sum: 1 },
           },
         },
-        { $sort: { total: -1 } },
-        { $limit: 7 },
       ]).catch(() => []),
 
-      // 9b. Assets for 12-month asset curve
+      Cost.aggregate([
+        { $match: { ...standaloneLinkMatch, date: { $gte: startDate, $lte: endDate } } },
+        {
+          $group: {
+            _id: { $ifNull: ["$category", "Others"] },
+            total: { $sum: "$amount" },
+            count: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+
+      Expense.aggregate([
+        { $match: { ...nonSyncedExpenseMatch, type: "expense", date: { $gte: startDate, $lte: endDate } } },
+        {
+          $group: {
+            _id: { $ifNull: ["$category", "Others"] },
+            total: { $sum: "$amount" },
+            count: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+
+      // 9d. Assets for 12-month asset curve
       Asset.find({}).select("buyingPrice buyingDate").lean().catch(() => []),
 
       // 10. Platform counts across all modules
@@ -218,14 +355,10 @@ export async function GET(req: NextRequest) {
     ]);
 
     // KPI math
-    const periodIncome =
-      (periodExpensesAgg as any[]).find((x) => x._id === "income")?.total || 0;
-    const periodExpense =
-      (periodExpensesAgg as any[]).find((x) => x._id === "expense")?.total || 0;
-    const prevIncome =
-      (prevPeriodExpensesAgg as any[]).find((x) => x._id === "income")?.total || 0;
-    const prevExpense =
-      (prevPeriodExpensesAgg as any[]).find((x) => x._id === "expense")?.total || 0;
+    const periodIncome = periodTotals.income;
+    const periodExpense = periodTotals.expense;
+    const prevIncome = prevPeriodTotals.income;
+    const prevExpense = prevPeriodTotals.expense;
 
     const calcPct = (curr: number, prev: number) => {
       if (prev <= 0) return curr > 0 ? 100 : 0;
@@ -316,7 +449,29 @@ export async function GET(req: NextRequest) {
     }
 
     const month12Map = new Map(months12.map((m) => [m.month, m]));
-    (twelveMonthCashflowAgg as any[]).forEach((row) => {
+    (twelveMonthCfAgg as any[]).forEach((row) => {
+      const entry = month12Map.get(row._id?.month);
+      if (entry) {
+        if (row._id?.type === "IN") entry.income += Number(row.total || 0);
+        else if (row._id?.type === "OUT") entry.expense += Number(row.total || 0);
+        entry.net = entry.income - entry.expense;
+      }
+    });
+    (twelveMonthIncAgg as any[]).forEach((row) => {
+      const entry = month12Map.get(row._id);
+      if (entry) {
+        entry.income += Number(row.total || 0);
+        entry.net = entry.income - entry.expense;
+      }
+    });
+    (twelveMonthCostAgg as any[]).forEach((row) => {
+      const entry = month12Map.get(row._id);
+      if (entry) {
+        entry.expense += Number(row.total || 0);
+        entry.net = entry.income - entry.expense;
+      }
+    });
+    (twelveMonthExpAgg as any[]).forEach((row) => {
       const entry = month12Map.get(row._id?.month);
       if (entry) {
         if (row._id?.type === "income") entry.income += Number(row.total || 0);
@@ -332,7 +487,7 @@ export async function GET(req: NextRequest) {
       runningLiquid -= months12[i].net;
     }
 
-    // Anchor AR & AP backwards from live balances
+    // Anchor AR & AP backwards from live balances (LedgerTransaction deltas + historical Bill dues fallback)
     const arDeltaByMonth = new Map<string, number>();
     const apDeltaByMonth = new Map<string, number>();
     (arApMonthlyAgg as any[]).forEach((row) => {
@@ -347,13 +502,21 @@ export async function GET(req: NextRequest) {
       }
     });
 
+    const billDueByMonth = new Map<string, number>();
+    (twelveMonthBillsAgg as any[]).forEach((row) => {
+      if (row._id) billDueByMonth.set(row._id, Number(row.totalDue || 0));
+    });
+
     let runningAr = totalReceivable > 0 ? totalReceivable : Number(arAccount?.currentBalance || 0);
     let runningAp = Number(apAccount?.currentBalance || 0);
     for (let i = months12.length - 1; i >= 0; i--) {
       const mKey = months12[i].month;
       months12[i].ar = Math.max(0, Math.round(runningAr));
       months12[i].ap = Math.max(0, Math.round(runningAp));
-      runningAr -= arDeltaByMonth.get(mKey) || 0;
+      const arDelta = arDeltaByMonth.has(mKey)
+        ? arDeltaByMonth.get(mKey)!
+        : billDueByMonth.get(mKey) || 0;
+      runningAr -= arDelta;
       runningAp -= apDeltaByMonth.get(mKey) || 0;
     }
 
@@ -365,6 +528,195 @@ export async function GET(req: NextRequest) {
       }, 0);
       m.assets = Math.round(fixedAssetsVal + Math.max(0, m.closingBalance) + m.ar);
     }
+
+    // Reusable helper to compute a full Performance Trends series (30 Days / 12 Months / 12 Years)
+    const buildPerformanceSeries = async (
+      from: Date,
+      dateFormat: "%Y-%m-%d" | "%Y-%m" | "%Y",
+      buckets: Array<{ key: string; label: string; periodEnd: Date }>
+    ) => {
+      const [cfAgg, incAgg, costAgg, expAgg, billsAgg, arApAgg] = await Promise.all([
+        Cashflow.aggregate([
+          { $match: { date: { $gte: from, $lte: endDate } } },
+          {
+            $group: {
+              _id: { k: { $dateToString: { format: dateFormat, date: "$date" } }, type: "$type" },
+              total: { $sum: "$amount" },
+            },
+          },
+        ]).catch(() => []),
+        Income.aggregate([
+          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: endDate } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: dateFormat, date: "$date" } },
+              total: { $sum: "$amount" },
+            },
+          },
+        ]).catch(() => []),
+        Cost.aggregate([
+          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: endDate } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: dateFormat, date: "$date" } },
+              total: { $sum: "$amount" },
+            },
+          },
+        ]).catch(() => []),
+        Expense.aggregate([
+          { $match: { ...nonSyncedExpenseMatch, date: { $gte: from, $lte: endDate } } },
+          {
+            $group: {
+              _id: { k: { $dateToString: { format: dateFormat, date: "$date" } }, type: "$type" },
+              total: { $sum: "$amount" },
+            },
+          },
+        ]).catch(() => []),
+        Bill.aggregate([
+          {
+            $match: {
+              documentType: { $ne: "chalan" },
+              date: { $gte: from, $lte: endDate },
+            },
+          },
+          {
+            $group: {
+              _id: { $dateToString: { format: dateFormat, date: "$date" } },
+              totalDue: { $sum: { $max: [0, "$currentBillDue"] } },
+            },
+          },
+        ]).catch(() => []),
+        arApAccountIds.length > 0
+          ? LedgerTransaction.aggregate([
+              {
+                $match: {
+                  account: { $in: arApAccountIds },
+                  date: { $gte: from, $lte: endDate },
+                },
+              },
+              {
+                $group: {
+                  _id: {
+                    account: "$account",
+                    k: { $dateToString: { format: dateFormat, date: "$date" } },
+                  },
+                  debit: { $sum: { $cond: [{ $eq: ["$type", "debit"] }, "$amount", 0] } },
+                  credit: { $sum: { $cond: [{ $eq: ["$type", "credit"] }, "$amount", 0] } },
+                },
+              },
+            ]).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+
+      const rows = buckets.map((b) => ({
+        key: b.key,
+        label: b.label,
+        periodEnd: b.periodEnd,
+        income: 0,
+        expense: 0,
+        net: 0,
+        closingBalance: 0,
+        ar: 0,
+        ap: 0,
+        assets: 0,
+      }));
+      const rowMap = new Map(rows.map((r) => [r.key, r]));
+
+      (cfAgg as any[]).forEach((row) => {
+        const entry = rowMap.get(row._id?.k);
+        if (entry) {
+          if (row._id?.type === "IN") entry.income += Number(row.total || 0);
+          else if (row._id?.type === "OUT") entry.expense += Number(row.total || 0);
+          entry.net = entry.income - entry.expense;
+        }
+      });
+      (incAgg as any[]).forEach((row) => {
+        const entry = rowMap.get(row._id);
+        if (entry) {
+          entry.income += Number(row.total || 0);
+          entry.net = entry.income - entry.expense;
+        }
+      });
+      (costAgg as any[]).forEach((row) => {
+        const entry = rowMap.get(row._id);
+        if (entry) {
+          entry.expense += Number(row.total || 0);
+          entry.net = entry.income - entry.expense;
+        }
+      });
+      (expAgg as any[]).forEach((row) => {
+        const entry = rowMap.get(row._id?.k);
+        if (entry) {
+          if (row._id?.type === "income") entry.income += Number(row.total || 0);
+          else if (row._id?.type === "expense") entry.expense += Number(row.total || 0);
+          entry.net = entry.income - entry.expense;
+        }
+      });
+
+      let rLiquid = liquidBalance;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        rows[i].closingBalance = Math.round(rLiquid);
+        rLiquid -= rows[i].net;
+      }
+
+      const arDeltaMap = new Map<string, number>();
+      const apDeltaMap = new Map<string, number>();
+      (arApAgg as any[]).forEach((row) => {
+        const accIdStr = String(row._id?.account || "");
+        const k = row._id?.k;
+        if (arAccount && accIdStr === String(arAccount._id)) {
+          arDeltaMap.set(k, Number(row.debit || 0) - Number(row.credit || 0));
+        } else if (apAccount && accIdStr === String(apAccount._id)) {
+          apDeltaMap.set(k, Number(row.credit || 0) - Number(row.debit || 0));
+        }
+      });
+      const billDueMap = new Map<string, number>();
+      (billsAgg as any[]).forEach((row) => {
+        if (row._id) billDueMap.set(row._id, Number(row.totalDue || 0));
+      });
+
+      let rAr = totalReceivable > 0 ? totalReceivable : Number(arAccount?.currentBalance || 0);
+      let rAp = Number(apAccount?.currentBalance || 0);
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const k = rows[i].key;
+        rows[i].ar = Math.max(0, Math.round(rAr));
+        rows[i].ap = Math.max(0, Math.round(rAp));
+        const arDelta = arDeltaMap.has(k) ? arDeltaMap.get(k)! : billDueMap.get(k) || 0;
+        rAr -= arDelta;
+        rAp -= apDeltaMap.get(k) || 0;
+      }
+
+      for (const r of rows) {
+        const fixedAssetsVal = (allAssets as any[]).reduce((s, a) => {
+          const bDate = a.buyingDate ? new Date(a.buyingDate) : new Date(0);
+          return bDate <= r.periodEnd ? s + Number(a.buyingPrice || 0) : s;
+        }, 0);
+        r.assets = Math.round(fixedAssetsVal + Math.max(0, r.closingBalance) + r.ar);
+      }
+
+      return rows.map(({ periodEnd: _pe, ...rest }) => rest);
+    };
+
+    const days30Buckets = Array.from({ length: 30 }, (_, idx) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - (29 - idx));
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const label = `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleString("en-US", { month: "short" })}`;
+      const periodEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+      return { key, label, periodEnd };
+    });
+
+    const years12Buckets = Array.from({ length: 12 }, (_, idx) => {
+      const yr = now.getFullYear() - (11 - idx);
+      const key = String(yr);
+      const periodEnd = new Date(yr, 11, 31, 23, 59, 59, 999);
+      return { key, label: key, periodEnd };
+    });
+
+    const [dailyPerformance30, yearlyPerformance12] = await Promise.all([
+      buildPerformanceSeries(thirtyDaysStart, "%Y-%m-%d", days30Buckets),
+      buildPerformanceSeries(twelveYearsStart, "%Y", years12Buckets),
+    ]);
 
     const monthlyPerformance12 = months12.map(({ monthEnd: _me, ...rest }) => rest);
     const monthlyCompare = monthlyPerformance12.slice(-6).map((m) => ({
@@ -385,7 +737,29 @@ export async function GET(req: NextRequest) {
       const label = `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleString("en-US", { month: "short" })}`;
       dailyMap.set(key, { date: key, label, income: 0, expense: 0, net: 0, bills: 0, billedAmount: 0 });
     }
-    (dailyRangeAgg as any[]).forEach((row) => {
+    (dailyCfAgg as any[]).forEach((row) => {
+      const entry = dailyMap.get(row._id?.date);
+      if (entry) {
+        if (row._id?.type === "IN") entry.income += Number(row.total || 0);
+        else if (row._id?.type === "OUT") entry.expense += Number(row.total || 0);
+        entry.net = entry.income - entry.expense;
+      }
+    });
+    (dailyIncAgg as any[]).forEach((row) => {
+      const entry = dailyMap.get(row._id);
+      if (entry) {
+        entry.income += Number(row.total || 0);
+        entry.net = entry.income - entry.expense;
+      }
+    });
+    (dailyCostAgg as any[]).forEach((row) => {
+      const entry = dailyMap.get(row._id);
+      if (entry) {
+        entry.expense += Number(row.total || 0);
+        entry.net = entry.income - entry.expense;
+      }
+    });
+    (dailyExpAgg as any[]).forEach((row) => {
       const entry = dailyMap.get(row._id?.date);
       if (entry) {
         if (row._id?.type === "income") entry.income += Number(row.total || 0);
@@ -411,12 +785,25 @@ export async function GET(req: NextRequest) {
       { name: "Receivable", value: Math.max(0, totalReceivable) },
     ].filter((d) => d.value > 0);
 
-    // Top expense categories
-    const topExpenseCategories = (topExpenseCategoriesAgg as any[]).map((c) => ({
-      name: c._id || "Others",
-      amount: Number(c.total || 0),
-      count: Number(c.count || 0),
-    }));
+    // Top expense categories (merged across Cashflow OUT + standalone Cost + non-synced Expense)
+    const catTotalsMap = new Map<string, { amount: number; count: number }>();
+    const addCatRows = (rows: any[]) => {
+      for (const r of rows) {
+        const name = String(r._id || "Others").trim() || "Others";
+        const cur = catTotalsMap.get(name) || { amount: 0, count: 0 };
+        cur.amount += Number(r.total || 0);
+        cur.count += Number(r.count || 0);
+        catTotalsMap.set(name, cur);
+      }
+    };
+    addCatRows(topCatCfAgg as any[]);
+    addCatRows(topCatCostAgg as any[]);
+    addCatRows(topCatExpAgg as any[]);
+
+    const topExpenseCategories = Array.from(catTotalsMap.entries())
+      .map(([name, v]) => ({ name, amount: v.amount, count: v.count }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 7);
 
     // Bills status pie data
     const billStatusDistribution = (allBillsSummary as any[])
@@ -476,6 +863,11 @@ export async function GET(req: NextRequest) {
       },
       charts: {
         monthlyPerformance12,
+        performanceTrends: {
+          days30: dailyPerformance30,
+          months12: monthlyPerformance12,
+          years12: yearlyPerformance12,
+        },
         monthlyCompare,
         dailyTrend,
         last7Days,

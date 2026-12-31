@@ -101,6 +101,7 @@ function MiniSparkline({ values, color }: { values: number[]; color: string }) {
 
 export default function JiaPixelAdminDashboard() {
   const [range, setRange] = useState<"7d" | "30d" | "90d" | "1y">("30d");
+  const [trendPeriod, setTrendPeriod] = useState<"days30" | "months12" | "years12">("months12");
   const [activeTrendMetric, setActiveTrendMetric] = useState<
     "income" | "expense" | "closingBalance" | "ar" | "ap" | "assets"
   >("income");
@@ -384,38 +385,134 @@ export default function JiaPixelAdminDashboard() {
             </Link>
           </div>
 
-          {/* Row 2: FashionVally-Style Full-Width 12-Month Performance Trends */}
+          {/* Row 2: Interactive Performance Trends (30 Days / 12 Months / 12 Years) */}
           {(() => {
-            const perf12: any[] = charts.monthlyPerformance12 || [];
-            const latestMonth = perf12[perf12.length - 1] || {};
-            const total12Income = perf12.reduce((s, m) => s + Number(m.income || 0), 0);
-            const total12Expense = perf12.reduce((s, m) => s + Number(m.expense || 0), 0);
+            const perfData: any[] =
+              charts.performanceTrends?.[trendPeriod] ||
+              (trendPeriod === "months12" ? charts.monthlyPerformance12 : []) ||
+              [];
+            const latestPoint = perfData[perfData.length - 1] || {};
+            const totalPeriodIncome = perfData.reduce((s, m) => s + Number(m.income || 0), 0);
+            const totalPeriodExpense = perfData.reduce((s, m) => s + Number(m.expense || 0), 0);
+            const periodShort =
+              trendPeriod === "days30" ? "30D" : trendPeriod === "years12" ? "12Y" : "12M";
+            const periodTitle =
+              trendPeriod === "days30"
+                ? "Last 30 Days"
+                : trendPeriod === "years12"
+                ? "Last 12 Years"
+                : "Last 12 Months";
+
+            const metricValues = perfData.map((m) => Number(m[activeTrendMetric] || 0));
             const avgActive =
-              perf12.length > 0
-                ? perf12.reduce((s, m) => s + Number(m[activeTrendMetric] || 0), 0) / perf12.length
+              metricValues.length > 0
+                ? metricValues.reduce((s, v) => s + v, 0) / metricValues.length
                 : 0;
+            const maxVal = metricValues.length > 0 ? Math.max(...metricValues) : 0;
+            const minVal = metricValues.length > 0 ? Math.min(...metricValues) : 0;
+            const topPoint =
+              perfData.find((m) => Number(m[activeTrendMetric] || 0) === maxVal) || null;
+            const lowPoint =
+              perfData.find((m) => Number(m[activeTrendMetric] || 0) === minVal) || null;
 
             const trendTabs = [
-              { key: "income" as const, label: "Cash Inflow (12M)", val: fmt(total12Income), color: "#10b981", gradId: "fillPerfIncome" },
-              { key: "expense" as const, label: "Cash Outflow (12M)", val: fmt(total12Expense), color: "#ef4444", gradId: "fillPerfExpense" },
-              { key: "closingBalance" as const, label: "Closing Balance", val: fmt(latestMonth.closingBalance || 0), color: "#6366f1", gradId: "fillPerfClosing" },
-              { key: "ar" as const, label: "AR (Receivable)", val: fmt(latestMonth.ar || 0), color: "#f59e0b", gradId: "fillPerfAr" },
-              { key: "ap" as const, label: "AP (Payable)", val: fmt(latestMonth.ap || 0), color: "#ec4899", gradId: "fillPerfAp" },
-              { key: "assets" as const, label: "Total Assets", val: fmt(latestMonth.assets || 0), color: "#0ea5e9", gradId: "fillPerfAssets" },
+              { key: "income" as const, label: `Cash Inflow (${periodShort})`, val: fmt(totalPeriodIncome), color: "#10b981", gradId: "fillPerfIncome" },
+              { key: "expense" as const, label: `Cash Outflow (${periodShort})`, val: fmt(totalPeriodExpense), color: "#ef4444", gradId: "fillPerfExpense" },
+              { key: "closingBalance" as const, label: "Closing Balance", val: fmt(latestPoint.closingBalance || 0), color: "#6366f1", gradId: "fillPerfClosing" },
+              { key: "ar" as const, label: "AR (Receivable)", val: fmt(latestPoint.ar || 0), color: "#f59e0b", gradId: "fillPerfAr" },
+              { key: "ap" as const, label: "AP (Payable)", val: fmt(latestPoint.ap || 0), color: "#ec4899", gradId: "fillPerfAp" },
+              { key: "assets" as const, label: "Total Assets", val: fmt(latestPoint.assets || 0), color: "#0ea5e9", gradId: "fillPerfAssets" },
             ];
             const activeTabMeta = trendTabs.find((t) => t.key === activeTrendMetric) || trendTabs[0];
+
+            const periodButtons: Array<{ key: "days30" | "months12" | "years12"; label: string }> = [
+              { key: "days30", label: "30 Days" },
+              { key: "months12", label: "12 Months" },
+              { key: "years12", label: "12 Years" },
+            ];
+
+            const renderTrendTooltip = ({ active, payload, label }: any) => {
+              if (!active || !payload || !payload.length) return null;
+              const val = Number(payload[0]?.value ?? 0);
+              const isTop = maxVal > minVal && val === maxVal;
+              const isLow = maxVal > minVal && val === minVal;
+              const diffFromAvg = val - avgActive;
+              const pctFromAvg =
+                avgActive !== 0
+                  ? Math.round((Math.abs(diffFromAvg) / Math.abs(avgActive)) * 100)
+                  : val > 0
+                  ? 100
+                  : 0;
+              const isAboveAvg = diffFromAvg > 0.5;
+              const isBelowAvg = diffFromAvg < -0.5;
+
+              return (
+                <div className="rounded-xl border border-border bg-popover/95 backdrop-blur-sm p-3 shadow-lg text-xs min-w-[190px] space-y-2">
+                  <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-1.5">
+                    <span className="font-bold text-foreground">{label}</span>
+                    {isTop && (
+                      <span className="inline-flex items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-2 py-0.5 text-[10px] font-extrabold">
+                        ★ Top
+                      </span>
+                    )}
+                    {isLow && (
+                      <span className="inline-flex items-center rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 px-2 py-0.5 text-[10px] font-extrabold">
+                        ↓ Low
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground font-medium">{activeTabMeta.label}</span>
+                    <span className="font-extrabold text-sm" style={{ color: activeTabMeta.color }}>
+                      {fmt(val)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
+                    {isAboveAvg ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 text-[10px] font-bold">
+                        ↑ Higher than Average (+{pctFromAvg}%)
+                      </span>
+                    ) : isBelowAvg ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 px-2 py-0.5 text-[10px] font-bold">
+                        ↓ Below Average (-{pctFromAvg}%)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-500/10 text-slate-600 dark:text-slate-300 px-2 py-0.5 text-[10px] font-bold">
+                        • At Average
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            };
 
             return (
               <Card className="border-border bg-card shadow-xs rounded-2xl overflow-hidden">
                 <CardHeader className="flex flex-col items-stretch border-b border-border p-0 xl:flex-row">
-                  <div className="flex flex-1 flex-col justify-center gap-1 px-5 py-4">
+                  <div className="flex flex-1 flex-col justify-center gap-2.5 px-5 py-4">
                     <CardTitle className="text-lg font-bold flex items-center gap-2">
                       <TrendingUp className="h-5 w-5 text-primary" />
-                      Performance Trends (Last 12 Months)
+                      Performance Trends ({periodTitle})
                     </CardTitle>
-                    <CardDescription className="text-xs">
-                      Month-wise Cash Inflow, Cash Outflow, Closing Balance, Receivable (AR), Payable (AP) &amp; Total Assets with dynamic average line.
-                    </CardDescription>
+                    <div className="inline-flex items-center gap-1 rounded-lg bg-muted/60 p-1 w-fit border border-border/60">
+                      {periodButtons.map((btn) => {
+                        const active = trendPeriod === btn.key;
+                        return (
+                          <button
+                            key={btn.key}
+                            type="button"
+                            onClick={() => setTrendPeriod(btn.key)}
+                            className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                              active
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground hover:bg-background/70"
+                            }`}
+                          >
+                            {btn.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:flex border-t xl:border-t-0 border-border">
                     {trendTabs.map((tab) => {
@@ -447,10 +544,10 @@ export default function JiaPixelAdminDashboard() {
                     })}
                   </div>
                 </CardHeader>
-                <CardContent className="p-4 md:p-6">
+                <CardContent className="p-4 md:p-6 space-y-4">
                   <div className="h-[290px] md:h-[340px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={perf12} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+                      <AreaChart data={perfData} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
                         <defs>
                           {trendTabs.map((t) => (
                             <linearGradient key={t.gradId} id={t.gradId} x1="0" y1="0" x2="0" y2="1">
@@ -475,13 +572,7 @@ export default function JiaPixelAdminDashboard() {
                             `৳${Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : v}`
                           }
                         />
-                        <Tooltip
-                          formatter={(val: any) => [fmt(Number(val)), activeTabMeta.label]}
-                          contentStyle={{
-                            borderRadius: "10px",
-                            fontSize: "12px",
-                          }}
-                        />
+                        <Tooltip content={renderTrendTooltip} />
                         <ReferenceLine
                           y={avgActive}
                           label={{
@@ -506,6 +597,55 @@ export default function JiaPixelAdminDashboard() {
                         />
                       </AreaChart>
                     </ResponsiveContainer>
+                  </div>
+
+                  {/* Bottom Summary Strip: Top, Average, Low */}
+                  <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-border/70">
+                    <div className="rounded-xl border border-emerald-200/70 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/25 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          Top
+                        </p>
+                        <p className="text-sm sm:text-base font-extrabold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                          {fmt(maxVal)}
+                        </p>
+                      </div>
+                      {topPoint?.label && (
+                        <span className="text-[10px] font-semibold text-emerald-700/80 dark:text-emerald-400/80 bg-emerald-500/10 px-2 py-0.5 rounded-full w-fit">
+                          {topPoint.label}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-indigo-200/70 dark:border-indigo-900/50 bg-indigo-50/50 dark:bg-indigo-950/25 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
+                          Average
+                        </p>
+                        <p className="text-sm sm:text-base font-extrabold text-indigo-700 dark:text-indigo-300 mt-0.5">
+                          {fmt(avgActive)}
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-semibold text-indigo-700/80 dark:text-indigo-400/80 bg-indigo-500/10 px-2 py-0.5 rounded-full w-fit">
+                        {periodShort}
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl border border-rose-200/70 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/25 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                          Low
+                        </p>
+                        <p className="text-sm sm:text-base font-extrabold text-rose-700 dark:text-rose-300 mt-0.5">
+                          {fmt(minVal)}
+                        </p>
+                      </div>
+                      {lowPoint?.label && (
+                        <span className="text-[10px] font-semibold text-rose-700/80 dark:text-rose-400/80 bg-rose-500/10 px-2 py-0.5 rounded-full w-fit">
+                          {lowPoint.label}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
