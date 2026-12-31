@@ -801,7 +801,7 @@ export default function CostPage() {
     return (
         <div className="w-full max-w-full overflow-hidden">
             <div className="flex flex-wrap justify-between items-center mb-8 gap-4">
-                <h1 className="text-3xl font-bold text-gray-800">Cost Management</h1>
+                <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-gray-800 whitespace-nowrap truncate">Cost Management</h1>
 
                 {/* Tabs */}
                 <div className="bg-white p-1 rounded-lg border flex flex-wrap justify-end gap-1 shadow-sm">

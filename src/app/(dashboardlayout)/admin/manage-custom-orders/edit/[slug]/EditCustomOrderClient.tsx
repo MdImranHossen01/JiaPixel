@@ -262,11 +262,8 @@ export default function EditCustomOrderClient({ slug }: EditCustomOrderClientPro
     return (
         <div className="max-w-6xl mx-auto space-y-6">
             <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-3xl font-bold text-foreground">Edit Custom Proposal</h1>
-                    <p className="text-muted-foreground mt-2">
-                        Update the project scope and pricing for this proposal
-                    </p>
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Edit Custom Proposal</h1>
                 </div>
                 <button
                     onClick={() => router.push('/admin/manage-custom-orders')}

@@ -97,16 +97,11 @@ export default function AccountLedgerDetailView({
           >
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <History className="w-5 h-5 text-primary" />
-              {title} — Transaction History
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-bold flex items-center gap-2 min-w-0">
+              <History className="w-4 h-4 sm:w-5 sm:h-5 text-primary shrink-0" />
+              <span className="truncate whitespace-nowrap">{title} — History</span>
             </h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Account Code: <strong>{account?.code || accountCode}</strong> • Type:{" "}
-              <strong className="capitalize">{account?.type || (accountCode === "AP" ? "liability" : "asset")}</strong> • Category:{" "}
-              <strong>{account?.category || "Other"}</strong>
-            </p>
           </div>
         </div>
 

@@ -1671,7 +1671,7 @@ export default function JiaPixelUnifiedInboxPage() {
       <div className={`${activeConv ? 'hidden lg:flex' : 'flex'} flex-wrap items-center justify-between gap-1.5 px-2.5 lg:px-0`}>
         <h1 className="text-base sm:text-lg font-bold tracking-tight flex items-center gap-1.5 min-w-0">
           <MessageSquare className="h-4 w-4 text-primary shrink-0" />
-          Unified Inbox
+          <span className="truncate whitespace-nowrap">Unified Inbox</span>
         </h1>
         <div className="flex flex-wrap items-center gap-1">
           <Badge variant="outline" className="gap-1 text-[11px] h-7 px-2 font-medium">

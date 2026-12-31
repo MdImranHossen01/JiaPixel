@@ -484,11 +484,10 @@ export default function AccountsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Bank, Cash &amp; MFS Accounts</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Real-time multi-account cashflow, bank ledgers, mobile wallets and internal fund transfers.
-          </p>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold tracking-tight whitespace-nowrap truncate">
+            Bank, Cash &amp; MFS Accounts
+          </h1>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={openGeneralTransferModal} className="gap-1.5">

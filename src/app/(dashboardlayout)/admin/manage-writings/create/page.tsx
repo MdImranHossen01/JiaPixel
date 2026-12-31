@@ -236,11 +236,8 @@ export default function CreateWritingPage() {
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-3xl font-bold text-foreground">Create New Writing</h1>
-                    <p className="text-muted-foreground mt-2">
-                        Add a new writing piece to your collection
-                    </p>
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Create New Writing</h1>
                 </div>
                 <button
                     onClick={() => router.push('/admin/manage-writings')}

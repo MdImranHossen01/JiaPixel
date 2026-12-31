@@ -108,14 +108,11 @@ export default function ExpenseIncomeCategoriesPage() {
   return (
     <div className="flex-1 space-y-5 p-4 md:p-6 max-w-5xl mx-auto w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
-            <Tags className="h-6 w-6 text-primary" />
-            Expense & Income Categories
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground min-w-0">
+            <Tags className="h-5 w-5 sm:h-6 sm:w-6 text-primary shrink-0" />
+            <span className="truncate whitespace-nowrap">Expense & Income Categories</span>
           </h1>
-          <p className="text-xs md:text-sm text-muted-foreground">
-            Organize your business expenses and income streams for cleaner financial tracking.
-          </p>
         </div>
         <Link href="/admin/expenses-incomes">
           <Button size="sm" variant="outline">

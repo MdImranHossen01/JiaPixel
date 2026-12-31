@@ -170,15 +170,10 @@ export default function PortfolioForm({ initialData, isEdit, originalSlug }: Por
   return (
     <form onSubmit={handleSubmit} className="max-w-4xl mx-auto space-y-8 pb-8">
       <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">
             {isEdit ? "Edit Portfolio" : "Create New Portfolio"}
           </h1>
-          <p className="text-muted-foreground">
-            {isEdit
-              ? `Update your project: ${formData.title}`
-              : "Add a new project to your portfolio website."}
-          </p>
         </div>
       </div>
 

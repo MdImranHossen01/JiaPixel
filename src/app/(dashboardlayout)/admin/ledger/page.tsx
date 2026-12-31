@@ -97,14 +97,11 @@ function LedgerContent() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <BookOpen className="w-7 h-7 text-primary" />
-            Accounts Ledger
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2 min-w-0">
+            <BookOpen className="w-5 h-5 sm:w-7 sm:h-7 text-primary shrink-0" />
+            <span className="truncate whitespace-nowrap">Accounts Ledger</span>
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Track and review transaction journal entries across all accounts.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" onClick={() => fetchLedger(currentPage)} title="Refresh">

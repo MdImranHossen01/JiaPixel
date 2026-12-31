@@ -86,11 +86,8 @@ export default function EditServicePage({ params }: { params: Promise<{ slug: st
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-3xl font-bold text-foreground">Edit Service</h1>
-                <p className="text-muted-foreground mt-2">
-                    Update service details, pricing, and media.
-                </p>
+            <div className="min-w-0">
+                <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Edit Service</h1>
             </div>
 
             {serviceData && (

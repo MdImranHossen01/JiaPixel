@@ -244,11 +244,8 @@ export default function CreateProductPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Create New Product</h1>
-          <p className="text-muted-foreground mt-2">
-            Create a new digital product with subscription pricing
-          </p>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Create New Product</h1>
         </div>
         <button
           onClick={() => router.back()}

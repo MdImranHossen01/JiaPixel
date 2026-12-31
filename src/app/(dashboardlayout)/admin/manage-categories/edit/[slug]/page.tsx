@@ -52,7 +52,7 @@ const EditCategoryPage = ({ params }: PageProps) => {
 
     return (
         <div>
-            <h1 className="text-2xl font-bold mb-6">Edit Category</h1>
+            <h1 className="text-lg sm:text-2xl font-bold mb-6 whitespace-nowrap truncate">Edit Category</h1>
             <CategoryForm initialData={data} isEdit />
         </div>
     );

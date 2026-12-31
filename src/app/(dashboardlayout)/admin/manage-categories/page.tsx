@@ -43,7 +43,7 @@ const ManageCategories = () => {
     return (
         <div>
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-                <h1 className="text-2xl font-bold">Manage Categories</h1>
+                <h1 className="text-lg sm:text-2xl font-bold whitespace-nowrap truncate">Manage Categories</h1>
                 <Link
                     href="/admin/manage-categories/create"
                     className="bg-primary text-white px-4 py-2 rounded-lg flex items-center gap-2"

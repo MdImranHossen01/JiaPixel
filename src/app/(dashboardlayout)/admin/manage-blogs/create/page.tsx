@@ -232,11 +232,8 @@ export default function CreateBlogPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Create New Blog</h1>
-          <p className="text-muted-foreground mt-2">
-            Create and publish engaging blog content with our rich text editor
-          </p>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Create New Blog</h1>
         </div>
         <button
           onClick={() => router.back()}

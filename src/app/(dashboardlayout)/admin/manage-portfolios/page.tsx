@@ -45,9 +45,8 @@ export default async function ManagePortfoliosPage() {
     return (
         <div className="space-y-8">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold text-foreground">Manage Portfolios</h1>
-                    <p className="text-muted-foreground mt-2">Create and manage your portfolio projects</p>
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Manage Portfolios</h1>
                 </div>
                 <Link
                     href="/admin/manage-portfolios/create"

@@ -138,11 +138,8 @@ export default function CreateCustomOrderPage() {
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-3xl font-bold text-foreground">Create Custom Proposal</h1>
-                    <p className="text-muted-foreground mt-2">
-                        Draft a new custom project proposal for a client
-                    </p>
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Create Custom Proposal</h1>
                 </div>
                 <button
                     onClick={() => router.push('/admin/manage-custom-orders')}

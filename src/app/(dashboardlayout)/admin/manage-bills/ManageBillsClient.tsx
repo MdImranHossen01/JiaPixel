@@ -942,12 +942,9 @@ export default function ManageBillsClient() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white dark:bg-gray-900 p-6 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">Billing System</h1>
-          <p className="text-muted-foreground mt-1">
-            Generate and manage invoices, renew dates, service charges, and customer dues.
-          </p>
-          <p className="text-xs text-muted-foreground font-medium mt-1.5">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white whitespace-nowrap truncate">Billing System</h1>
+          <p className="text-xs text-muted-foreground font-medium mt-1">
             Showing <span className="font-bold text-foreground">{filteredBills.length}</span> matching invoice(s) out of{" "}
             <span className="font-bold text-foreground">{bills.length}</span> total bills
           </p>

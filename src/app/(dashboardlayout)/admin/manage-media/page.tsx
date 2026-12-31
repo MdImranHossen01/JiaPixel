@@ -8,11 +8,8 @@ export const metadata = {
 export default function ManageMediaPage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Media & Cloudflare R2 Storage</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage your cloud assets and clean up orphaned images to optimize storage costs.
-        </p>
+      <div className="min-w-0">
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground whitespace-nowrap truncate">Media & Cloudflare R2 Storage</h1>
       </div>
       <R2MediaCleaner />
     </div>

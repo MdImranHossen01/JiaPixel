@@ -199,14 +199,11 @@ export default function ManageChalansPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Truck className="w-7 h-7 text-primary" />
-            Delivery Chalans
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2 min-w-0">
+            <Truck className="w-5 h-5 sm:w-7 sm:h-7 text-primary shrink-0" />
+            <span className="truncate whitespace-nowrap">Delivery Chalans</span>
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Create and print goods/service delivery chalans without pricing
-          </p>
         </div>
         <Button onClick={openCreate} className="gap-1.5">
           <Plus className="w-4 h-4" />

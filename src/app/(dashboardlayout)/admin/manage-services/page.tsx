@@ -57,11 +57,8 @@ const ManageServicesPage = () => {
     return (
       <div className="space-y-6">
         <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Service Management</h1>
-            <p className="text-muted-foreground mt-2">
-              Manage your service offerings and packages
-            </p>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Service Management</h1>
           </div>
           <div className="bg-primary/50 text-primary-foreground px-6 py-3 rounded-lg font-medium animate-pulse">
             Create New Service
@@ -76,11 +73,8 @@ const ManageServicesPage = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Service Management</h1>
-          <p className="text-muted-foreground mt-2">
-            Manage your service offerings and packages
-          </p>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Service Management</h1>
         </div>
         <Link
           href="/admin/manage-services/create"

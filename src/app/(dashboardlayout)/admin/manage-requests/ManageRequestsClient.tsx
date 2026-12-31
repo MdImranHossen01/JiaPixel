@@ -770,9 +770,9 @@ const ManageRequestsClient = () => {
   return (
     <div className="space-y-3 md:space-y-4 -mx-[14px] md:mx-0">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold">Landing Page Requests</h1>
-          <p className="text-sm text-muted-foreground font-medium mt-1">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold whitespace-nowrap truncate">Landing Page Requests</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground font-medium mt-1">
             Showing <span className="font-bold text-foreground">{totalRequests}</span> matching requests out of <span className="font-bold text-foreground">{grandTotalRequests}</span> total leads
           </p>
         </div>

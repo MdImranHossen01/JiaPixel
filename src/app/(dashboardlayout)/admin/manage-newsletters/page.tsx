@@ -36,9 +36,8 @@ export default async function ManageNewslettersPage() {
     return (
         <div className="space-y-8">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold text-foreground">Manage Newsletters</h1>
-                    <p className="text-muted-foreground mt-2">Create, edit, and manage your newsletters</p>
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Manage Newsletters</h1>
                 </div>
                 <Link
                     href="/admin/manage-newsletters/create"

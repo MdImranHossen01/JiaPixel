@@ -156,13 +156,10 @@ export default function JiaPixelAdminDashboard() {
     <div className="flex-1 space-y-6 p-4 md:p-6 max-w-[1440px] mx-auto w-full">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight text-foreground whitespace-nowrap truncate">
             Welcome Back, Admin!
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {updatedAt ? `Updated at ${updatedAt}` : "Loading live business overview..."}
-          </p>
         </div>
 
         <div className="flex items-center gap-2">

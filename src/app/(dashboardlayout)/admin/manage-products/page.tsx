@@ -133,9 +133,8 @@ export default function ManageProductsPage() {
     return (
       <div>
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Manage Products</h1>
-            <p className="text-muted-foreground mt-2">Manage your digital products and subscriptions</p>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Manage Products</h1>
           </div>
           <div className="h-10 w-32 bg-muted rounded-lg animate-pulse"></div>
         </div>
@@ -163,9 +162,8 @@ export default function ManageProductsPage() {
   return (
     <div className="max-w-7xl mx-auto">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Manage Products</h1>
-          <p className="text-muted-foreground mt-2">Manage your digital products and subscriptions</p>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Manage Products</h1>
         </div>
         <Link
           href="/admin/manage-products/create"

@@ -436,11 +436,8 @@ export default function EditPostPage({ params }: PageProps) {
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-3xl font-bold text-foreground">Edit Post</h1>
-                    <p className="text-muted-foreground mt-2">
-                        Update and manage your post content
-                    </p>
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Edit Post</h1>
                 </div>
                 <button
                     onClick={() => router.push('/admin/manage-posts')}

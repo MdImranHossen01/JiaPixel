@@ -43,13 +43,10 @@ export default async function DashboardBlogsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">
             Blog Management
           </h1>
-          <p className="text-muted-foreground mt-2">
-            Create, edit, and manage your blog posts
-          </p>
         </div>
         <Link href="/admin/manage-blogs/create">
           <Button className="bg-primary text-primary-foreground hover:bg-primary/90">

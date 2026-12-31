@@ -155,14 +155,11 @@ function ExpensesIncomesContent() {
     <div className="flex-1 space-y-5 p-4 md:p-6 max-w-7xl mx-auto w-full">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
-            <Wallet className="h-6 w-6 text-primary" />
-            Cash Inflow &amp; Outflow
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground min-w-0">
+            <Wallet className="h-5 w-5 sm:h-6 sm:w-6 text-primary shrink-0" />
+            <span className="truncate whitespace-nowrap">Cash Inflow &amp; Outflow</span>
           </h1>
-          <p className="text-xs md:text-sm text-muted-foreground">
-            Unified log of all Cash In, Cash Out, Bill Payments & Costs synced with Accounts Ledger.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/admin/ledger">

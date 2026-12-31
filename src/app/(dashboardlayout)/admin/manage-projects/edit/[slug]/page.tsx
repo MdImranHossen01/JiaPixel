@@ -38,7 +38,7 @@ export default function EditProjectPage() {
 
     return (
         <div className="space-y-6">
-            <h1 className="text-3xl font-bold">Edit Project - {slug}</h1>
+            <h1 className="text-lg sm:text-2xl md:text-3xl font-bold whitespace-nowrap truncate">Edit Project - {slug}</h1>
             <ProjectForm initialData={project} isEdit={true} />
         </div>
     );

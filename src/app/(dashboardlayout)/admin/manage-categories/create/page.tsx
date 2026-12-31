@@ -6,7 +6,7 @@ import CategoryForm from "../components/CategoryForm";
 const CreateCategoryPage = () => {
     return (
         <div>
-            <h1 className="text-2xl font-bold mb-6">Create New Category</h1>
+            <h1 className="text-lg sm:text-2xl font-bold mb-6 whitespace-nowrap truncate">Create New Category</h1>
             <CategoryForm />
         </div>
     );

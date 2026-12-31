@@ -119,9 +119,8 @@ const AdminManagePayments = () => {
     return (
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-foreground">Manage Payments</h1>
-                    <p className="text-muted-foreground">Verify and process client payment submissions.</p>
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-2xl font-bold text-foreground whitespace-nowrap truncate">Manage Payments</h1>
                 </div>
                 
                 <div className="flex flex-wrap items-center gap-2">

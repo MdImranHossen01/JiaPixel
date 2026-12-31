@@ -165,9 +165,8 @@ export default function ManageUsersPage() {
     return (
       <div>
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Manage Users</h1>
-            <p className="text-muted-foreground mt-2">Manage user accounts and permissions</p>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Manage Users</h1>
           </div>
           <div className="h-10 w-32 bg-muted rounded-lg animate-pulse"></div>
         </div>
@@ -206,9 +205,8 @@ export default function ManageUsersPage() {
   return (
     <div className="max-w-7xl mx-auto">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Manage Users</h1>
-          <p className="text-muted-foreground mt-2">Manage user accounts and permissions</p>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-foreground whitespace-nowrap truncate">Manage Users</h1>
         </div>
         <div className="text-sm text-muted-foreground">
           Total: {users.length} users

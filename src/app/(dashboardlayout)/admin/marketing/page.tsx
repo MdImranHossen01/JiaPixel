@@ -202,11 +202,8 @@ export default function AdminMarketingPage() {
   return (
     <div className="flex-1 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Marketing, Pixels & Server-Side Tracking</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Database values override <code>.env</code> automatically. Leave a field blank to use its <code>.env</code> fallback.
-          </p>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight whitespace-nowrap truncate">Marketing, Pixels & Server-Side Tracking</h1>
         </div>
         <Button type="submit" form="jiapixel-marketing-form" disabled={saving} className="gap-2">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

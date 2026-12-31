@@ -9,7 +9,7 @@ export const metadata = {
 const CreateLocalCategoryPage = () => {
     return (
         <div>
-            <h1 className="text-2xl font-bold mb-6">Create Local Category</h1>
+            <h1 className="text-lg sm:text-2xl font-bold mb-6 whitespace-nowrap truncate">Create Local Category</h1>
             <LocalCategoryForm />
         </div>
     );
