@@ -589,7 +589,7 @@ export default function AccountsPage() {
           ) : (
             <>
               {/* Mobile Card View */}
-              <div className="md:hidden p-3 space-y-3">
+              <div className="md:hidden px-[2px] py-2 space-y-2.5">
                 {accounts.map((acc) => (
                   <div
                     key={acc._id}
@@ -1010,53 +1010,54 @@ export default function AccountsPage() {
 
       {/* Transaction History Modal */}
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-        <DialogContent className="sm:max-w-3xl max-h-[88vh] flex flex-col">
-          <DialogHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-              <div>
-                <DialogTitle className="flex items-center gap-2 text-lg">
-                  <History className="w-5 h-5 text-primary" />
-                  {historyAccount?.name} — Transaction History
-                </DialogTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Account Code: <strong>{historyAccount?.code}</strong> • Type:{" "}
-                  <strong>{historyAccount?.category}</strong>
-                </p>
-              </div>
-              <div className="text-right">
-                <div className="text-[10px] font-bold uppercase text-muted-foreground">Live Balance</div>
-                <div className="text-xl font-extrabold text-primary">
-                  ৳{Number(historyAccount?.currentBalance || 0).toLocaleString()}
-                </div>
-              </div>
-            </div>
+        <DialogContent className="max-w-[calc(100%-4px)] sm:max-w-3xl max-h-[92vh] sm:max-h-[88vh] flex flex-col px-[2px] py-3 sm:p-6 gap-2.5 sm:gap-4">
+          <DialogHeader className="px-2 sm:px-0 space-y-0 text-left">
+            <DialogTitle className="flex items-center gap-1.5 text-sm sm:text-lg font-bold leading-tight min-w-0 pr-7">
+              <History className="w-4 h-4 sm:w-5 sm:h-5 text-primary shrink-0" />
+              <span className="truncate whitespace-nowrap">
+                {historyAccount?.name} — History
+              </span>
+            </DialogTitle>
           </DialogHeader>
 
-          <div className="flex flex-wrap items-center gap-2 py-2">
-            <div className="relative flex-1 min-w-[200px]">
+          <div className="px-2 sm:px-0 space-y-2">
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/50 border px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Live Balance
+                </div>
+                <div className="text-lg sm:text-xl font-extrabold text-primary leading-tight">
+                  {getCurrencySymbol(historyAccount?.currency)}
+                  {Number(historyAccount?.currentBalance || 0).toLocaleString()}
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setHistoryOpen(false);
+                  router.push(`/admin/ledger?accountId=${historyAccount?._id}`);
+                }}
+                className="gap-1.5 shrink-0 h-8 text-xs sm:text-sm"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Full Ledger
+              </Button>
+            </div>
+
+            <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search this account's transactions / ref..."
+                placeholder="Search transactions or ref..."
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
-                className="pl-9"
+                className="pl-9 h-9 text-sm"
               />
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setHistoryOpen(false);
-                router.push(`/admin/ledger?accountId=${historyAccount?._id}`);
-              }}
-              className="gap-1.5"
-            >
-              <BookOpen className="w-4 h-4" />
-              Open Full Ledger
-            </Button>
           </div>
 
-          <div className="flex-1 overflow-y-auto border rounded-lg">
+          <div className="flex-1 overflow-y-auto border-0 sm:border sm:rounded-lg">
             {historyLoading ? (
               <div className="py-12 flex justify-center">
                 <Loader2 className="w-6 h-6 animate-spin text-primary" />
@@ -1068,55 +1069,58 @@ export default function AccountsPage() {
             ) : (
               <>
                 {/* Mobile Transaction Cards */}
-                <div className="md:hidden p-2.5 space-y-2.5">
+                <div className="md:hidden px-[2px] py-1 space-y-2">
                   {filteredHistoryTxs.map((tx) => {
                     const sym = getCurrencySymbol(historyAccount?.currency);
+                    const isDebit = tx.type === "debit";
                     return (
                       <div
                         key={tx._id}
-                        className="rounded-lg border bg-card p-3 space-y-2"
+                        className={`rounded-xl border border-l-[3px] bg-card p-3 shadow-xs space-y-2 ${
+                          isDebit ? "border-l-amber-500" : "border-l-emerald-500"
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-medium text-sm leading-snug break-words">
+                          <div className="min-w-0 space-y-1">
+                            <div className="font-semibold text-[13px] leading-snug text-foreground break-words">
                               {tx.description}
                             </div>
                             {tx.reference && (
-                              <Badge variant="outline" className="text-[10px] mt-1 font-mono">
-                                Ref: {tx.reference}
-                              </Badge>
+                              <span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                                {tx.reference}
+                              </span>
                             )}
                           </div>
-                          <span className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0">
+                          <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap shrink-0">
                             {new Date(tx.date).toLocaleDateString()}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t text-xs">
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
                           <div className="flex items-center gap-1.5">
-                            <Badge
-                              variant="secondary"
-                              className={
-                                tx.type === "debit"
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                                isDebit
                                   ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
                                   : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                              }
+                              }`}
                             >
-                              {tx.type === "debit" ? "Debit" : "Credit"}
-                            </Badge>
+                              {isDebit ? "Debit" : "Credit"}
+                            </span>
                             <span
-                              className={
-                                tx.type === "debit"
-                                  ? "font-semibold text-amber-600"
-                                  : "font-semibold text-emerald-600"
-                              }
+                              className={`text-sm font-bold ${
+                                isDebit ? "text-amber-600" : "text-emerald-600"
+                              }`}
                             >
                               {sym}
                               {Number(tx.amount).toLocaleString()}
                             </span>
                           </div>
                           <div className="text-right">
-                            <span className="text-muted-foreground mr-1">Bal:</span>
-                            <span className="font-bold">
+                            <span className="text-[10px] uppercase tracking-wide text-muted-foreground mr-1">
+                              Bal
+                            </span>
+                            <span className="text-sm font-bold text-foreground">
                               {sym}
                               {Number(tx.balanceAfter || 0).toLocaleString()}
                             </span>
@@ -1174,11 +1178,11 @@ export default function AccountsPage() {
             )}
           </div>
 
-          <DialogFooter className="flex justify-between sm:justify-between pt-2">
+          <DialogFooter className="flex flex-row items-center justify-between sm:justify-between gap-2 pt-2 px-2 sm:px-0 border-t">
             <span className="text-xs text-muted-foreground">
-              Total {filteredHistoryTxs.length} transactions recorded
+              {filteredHistoryTxs.length} transactions
             </span>
-            <Button type="button" variant="outline" onClick={() => setHistoryOpen(false)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setHistoryOpen(false)}>
               Close
             </Button>
           </DialogFooter>
