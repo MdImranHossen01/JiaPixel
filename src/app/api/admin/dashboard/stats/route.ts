@@ -334,10 +334,12 @@ export async function GET(req: NextRequest) {
           ]).catch(() => [])
         : [];
 
-    // Bills summary
+    // Bills summary & unified Total Receivable (includes both Client Due Bills and Personal AR entries)
     const dueBillsRow = (allBillsSummary as any[]).find((b) => b._id === "Due");
     const paidBillsRow = (allBillsSummary as any[]).find((b) => b._id === "Paid");
-    const totalReceivable = Number(dueBillsRow?.totalDue || 0);
+    const billsReceivable = Number(dueBillsRow?.totalDue || 0);
+    const ledgerArBalance = Number(arAccount?.currentBalance || 0);
+    const totalReceivable = ledgerArBalance > 0 ? ledgerArBalance : billsReceivable;
     const dueBillsCount = Number(dueBillsRow?.count || 0);
     const paidBillsCount = Number(paidBillsRow?.count || 0);
 
