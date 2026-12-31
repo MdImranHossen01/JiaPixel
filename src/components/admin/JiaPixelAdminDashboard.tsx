@@ -993,7 +993,7 @@ export default function JiaPixelAdminDashboard() {
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/15 px-2 py-1.5">
                         <p className="text-[10px] font-semibold text-emerald-600/90 dark:text-emerald-400">
-                          Cash Inflow
+                          Income
                         </p>
                         <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
                           {fmt(day.income)}
@@ -1001,7 +1001,7 @@ export default function JiaPixelAdminDashboard() {
                       </div>
                       <div className="rounded-lg bg-rose-500/5 border border-rose-500/15 px-2 py-1.5">
                         <p className="text-[10px] font-semibold text-rose-600/90 dark:text-rose-400">
-                          Cash Outflow
+                          Expense
                         </p>
                         <p className="text-xs font-bold text-rose-600 dark:text-rose-400 mt-0.5 truncate">
                           {fmt(day.expense)}
@@ -1027,8 +1027,8 @@ export default function JiaPixelAdminDashboard() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Date</TableHead>
-                      <TableHead className="text-right text-emerald-600">Cash Inflow</TableHead>
-                      <TableHead className="text-right text-rose-600">Cash Outflow</TableHead>
+                      <TableHead className="text-right text-emerald-600">Income</TableHead>
+                      <TableHead className="text-right text-rose-600">Expense</TableHead>
                       <TableHead className="text-right text-amber-600">Bills Created</TableHead>
                       <TableHead className="text-right text-indigo-600">Net Daily</TableHead>
                     </TableRow>
