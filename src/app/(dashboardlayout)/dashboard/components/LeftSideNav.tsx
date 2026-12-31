@@ -305,6 +305,9 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       adminOnly: true,
       items: [
         { name: 'All Accounts', href: '/dashboard/admin/accounts' },
+        { name: 'Expenses & Incomes', href: '/dashboard/admin/expenses-incomes' },
+        { name: 'Add New Entry', href: '/dashboard/admin/expenses-incomes?action=new' },
+        { name: 'Category', href: '/dashboard/admin/expenses-incomes/categories' },
         { name: 'Accounts Ledger', href: '/dashboard/admin/ledger' },
         { name: 'Account Payable', href: '/dashboard/admin/ledger/payable' },
         { name: 'Account Receivable', href: '/dashboard/admin/ledger/receivable' },

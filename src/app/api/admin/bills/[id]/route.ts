@@ -189,6 +189,44 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     await bill.save();
+
+    // Sync subsequent bill payment to Accounts, Accounts Ledger, AR & Expenses/Incomes
+    if (deltaPayment > 0 && (bill.documentType || "bill") === "bill") {
+      try {
+        const { recordLedgerEntry, resolvePaymentAccountCode } = await import("@/lib/ledger-utils");
+        const ref = `INV-${bill.invoiceNo}`;
+        const payAccCode = await resolvePaymentAccountCode(paymentMethod);
+        const payLedgerResult = await recordLedgerEntry({
+          accountCode: payAccCode,
+          type: "debit",
+          amount: deltaPayment,
+          description: `Payment Received for Bill #${bill.invoiceNo} (${bill.clientName})`,
+          reference: ref,
+        });
+        await recordLedgerEntry({
+          accountCode: "AR",
+          type: "credit",
+          amount: deltaPayment,
+          description: `Payment credit for Bill #${bill.invoiceNo}`,
+          reference: ref,
+        });
+
+        const Expense = (await import("@/models/Expense")).default;
+        await Expense.create({
+          title: `Bill Payment #${bill.invoiceNo} — ${bill.clientName}`,
+          amount: deltaPayment,
+          category: "Sales Revenue",
+          type: "income",
+          paymentAccountId: payLedgerResult?.account?._id,
+          date: new Date(),
+          reference: ref,
+          description: paymentNote || `Payment received for Bill #${bill.invoiceNo} from ${bill.clientName}`,
+        });
+      } catch (ledgerErr) {
+        console.error("Failed to sync bill payment to ledger/expenses:", ledgerErr);
+      }
+    }
+
     return NextResponse.json(bill);
   } catch (error: any) {
     console.error("Error updating bill:", error);

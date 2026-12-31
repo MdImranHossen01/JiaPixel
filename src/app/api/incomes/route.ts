@@ -16,6 +16,38 @@ export async function POST(req: NextRequest) {
             type: type || 'Regular'
         });
 
+        // Mirror to Expenses & Incomes + Accounts Ledger
+        try {
+            const numAmount = Number(income.amount || 0);
+            if (numAmount > 0) {
+                const { recordLedgerEntry } = await import('@/lib/ledger-utils');
+                const incIdStr = String(income._id);
+                const ledgerRes = await recordLedgerEntry({
+                    accountId: body.paymentAccountId || undefined,
+                    accountCode: body.paymentAccountId ? undefined : 'CASH',
+                    type: 'debit',
+                    amount: numAmount,
+                    description: `Income: ${income.source || 'Income'}`,
+                    reference: `INC-${incIdStr}`,
+                    date: income.date || new Date(),
+                });
+
+                const Expense = (await import('@/models/Expense')).default;
+                await Expense.create({
+                    title: income.source || 'Income Entry',
+                    amount: numAmount,
+                    category: income.source || 'Others Income',
+                    type: 'income',
+                    paymentAccountId: ledgerRes?.account?._id,
+                    date: income.date || new Date(),
+                    reference: `INC-${incIdStr}`,
+                    description: income.description || undefined,
+                });
+            }
+        } catch (syncErr) {
+            console.error('Failed to sync income to Expense/Ledger:', syncErr);
+        }
+
         return NextResponse.json({ success: true, data: income }, { status: 201 });
     } catch (error: any) {
         return NextResponse.json({ success: false, error: error.message }, { status: 400 });

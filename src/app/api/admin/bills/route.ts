@@ -250,7 +250,7 @@ export async function POST(req: NextRequest) {
         }
         if (initialCashIn > 0) {
           const payAccCode = await resolvePaymentAccountCode(paymentMethod);
-          await recordLedgerEntry({
+          const payLedgerResult = await recordLedgerEntry({
             accountCode: payAccCode,
             type: "debit",
             amount: initialCashIn,
@@ -264,6 +264,23 @@ export async function POST(req: NextRequest) {
             description: `Payment credit for Bill #${invoiceNo}`,
             reference: ref,
           });
+
+          // Mirror upfront bill collection into Expenses & Incomes (FashionVally style)
+          try {
+            const Expense = (await import("@/models/Expense")).default;
+            await Expense.create({
+              title: `Bill Revenue #${invoiceNo} — ${clientName}`,
+              amount: initialCashIn,
+              category: "Sales Revenue",
+              type: "income",
+              paymentAccountId: payLedgerResult?.account?._id,
+              date: newBill.date || new Date(),
+              reference: ref,
+              description: `Upfront payment received for Bill #${invoiceNo} from ${clientName}`,
+            });
+          } catch (expErr) {
+            console.error("Failed to log bill upfront payment to Expense:", expErr);
+          }
         }
       } catch (ledgerErr) {
         console.error("Failed to log bill in ledger:", ledgerErr);

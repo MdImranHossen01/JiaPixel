@@ -1,6 +1,14 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { COST_CATEGORIES, INCOME_SOURCES } from '@/constants/financials';
+
+interface AccountOption {
+    _id: string;
+    name: string;
+    code: string;
+    category: string;
+    currentBalance: number;
+}
 
 interface QuickTransactionModalProps {
     isOpen: boolean;
@@ -16,13 +24,34 @@ const formatLocalDate = (date: Date) => {
 
 export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ isOpen, onClose }) => {
     const [loading, setLoading] = useState(false);
+    const [accounts, setAccounts] = useState<AccountOption[]>([]);
     const [formData, setFormData] = useState({
         date: formatLocalDate(new Date()),
         type: 'OUT' as 'IN' | 'OUT',
+        paymentAccountId: '',
         amount: '',
         category: '',
         description: ''
     });
+
+    useEffect(() => {
+        if (!isOpen) return;
+        fetch('/api/admin/accounts')
+            .then((r) => (r.ok ? r.json() : []))
+            .then((data) => {
+                const raw: AccountOption[] = Array.isArray(data) ? data : data.accounts || [];
+                const usable = raw.filter((a) => !['AR', 'AP'].includes((a.code || '').toUpperCase()));
+                setAccounts(usable);
+                const cashAcc = usable.find((a) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
+                if (cashAcc) {
+                    setFormData((prev) => ({
+                        ...prev,
+                        paymentAccountId: prev.paymentAccountId || cashAcc._id,
+                    }));
+                }
+            })
+            .catch(() => {});
+    }, [isOpen]);
 
     // Refs for navigation
     const amountRef = useRef<HTMLInputElement>(null);
@@ -47,9 +76,11 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
             const data = await res.json();
             if (data.success) {
                 alert('Transaction added successfully!');
+                const cashAcc = accounts.find((a) => a.code === 'CASH' || a.category === 'Cash') || accounts[0];
                 setFormData({
                     date: formatLocalDate(new Date()),
                     type: 'OUT',
+                    paymentAccountId: cashAcc?._id || formData.paymentAccountId,
                     amount: '',
                     category: '',
                     description: ''
@@ -143,6 +174,26 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
                                 <span className={`text-sm font-medium ${formData.type === 'OUT' ? 'text-rose-700' : 'text-gray-600'}`}>Cash Out</span>
                             </label>
                         </div>
+                    </div>
+
+                    {/* Account Select (Default: Cash) */}
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Account</label>
+                        <select
+                            value={formData.paymentAccountId}
+                            onChange={(e) => setFormData({ ...formData, paymentAccountId: e.target.value })}
+                            className="w-full border border-gray-300 p-2 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white"
+                        >
+                            {accounts.length === 0 ? (
+                                <option value="">Cash in Hand (Cash)</option>
+                            ) : (
+                                accounts.map((acc) => (
+                                    <option key={acc._id} value={acc._id}>
+                                        {acc.name} ({acc.category}) — ৳{Math.round(acc.currentBalance || 0).toLocaleString()}
+                                    </option>
+                                ))
+                            )}
+                        </select>
                     </div>
 
                     {/* Amount */}

@@ -91,6 +91,39 @@ export async function POST(req: NextRequest) {
 
         const cost = await Cost.create(body);
 
+        // Mirror to Expenses & Incomes + Accounts Ledger
+        try {
+            const numAmount = Number(cost.amount || 0);
+            if (numAmount > 0) {
+                const { recordLedgerEntry } = await import('@/lib/ledger-utils');
+                const costIdStr = String(cost._id);
+                const costTitle = body.title || cost.description || cost.category || 'Cost Entry';
+                const ledgerRes = await recordLedgerEntry({
+                    accountId: body.paymentAccountId || undefined,
+                    accountCode: body.paymentAccountId ? undefined : 'CASH',
+                    type: 'credit',
+                    amount: numAmount,
+                    description: `Cost: ${costTitle} (${cost.category || 'Others Expense'})`,
+                    reference: `COST-${costIdStr}`,
+                    date: cost.date || new Date(),
+                });
+
+                const Expense = (await import('@/models/Expense')).default;
+                await Expense.create({
+                    title: costTitle,
+                    amount: numAmount,
+                    category: cost.category || 'Others Expense',
+                    type: 'expense',
+                    paymentAccountId: ledgerRes?.account?._id,
+                    date: cost.date || new Date(),
+                    reference: `COST-${costIdStr}`,
+                    description: cost.description || undefined,
+                });
+            }
+        } catch (syncErr) {
+            console.error('Failed to sync cost to Expense/Ledger:', syncErr);
+        }
+
         return NextResponse.json({ success: true, data: cost }, { status: 201 });
     } catch (error: any) {
         return NextResponse.json(

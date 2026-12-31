@@ -171,13 +171,33 @@ export default function CostPage() {
         startDate: formatLocalDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), // Start of current month
         endDate: formatLocalDate(new Date()) // Today
     });
+    const [ledgerAccounts, setLedgerAccounts] = useState<Array<{ _id: string; name: string; code: string; category: string; currentBalance: number }>>([]);
     const [cashflowForm, setCashflowForm] = useState({
         date: formatLocalDate(new Date()),
         type: 'OUT' as 'IN' | 'OUT',
+        paymentAccountId: '',
         amount: '',
         description: '',
         category: ''
     });
+
+    useEffect(() => {
+        fetch('/api/admin/accounts')
+            .then((r) => (r.ok ? r.json() : []))
+            .then((data) => {
+                const raw = Array.isArray(data) ? data : data.accounts || [];
+                const usable = raw.filter((a: any) => !['AR', 'AP'].includes(String(a.code || '').toUpperCase()));
+                setLedgerAccounts(usable);
+                const cashAcc = usable.find((a: any) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
+                if (cashAcc) {
+                    setCashflowForm((prev) => ({
+                        ...prev,
+                        paymentAccountId: prev.paymentAccountId || cashAcc._id,
+                    }));
+                }
+            })
+            .catch(() => {});
+    }, []);
     const [submittingCashflow, setSubmittingCashflow] = useState(false);
     const [editingCashflow, setEditingCashflow] = useState<CashflowTransaction | null>(null);
     const cashflowAmountRef = useRef<HTMLInputElement>(null);
@@ -419,6 +439,7 @@ export default function CostPage() {
         setCashflowForm({
             date: formatLocalDate(new Date(t.date)),
             type: t.type,
+            paymentAccountId: (t as any).paymentAccountId || cashflowForm.paymentAccountId,
             amount: String(t.amount),
             description: t.description || '',
             category: t.category || ''
@@ -1896,6 +1917,24 @@ export default function CostPage() {
                                                 <span className="text-rose-700 font-medium">Cash Out</span>
                                             </label>
                                         </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Account</label>
+                                        <select
+                                            value={cashflowForm.paymentAccountId}
+                                            onChange={(e) => setCashflowForm({ ...cashflowForm, paymentAccountId: e.target.value })}
+                                            className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                                        >
+                                            {ledgerAccounts.length === 0 ? (
+                                                <option value="">Cash in Hand (Cash)</option>
+                                            ) : (
+                                                ledgerAccounts.map((acc) => (
+                                                    <option key={acc._id} value={acc._id}>
+                                                        {acc.name} ({acc.category}) — ৳{Math.round(acc.currentBalance || 0).toLocaleString()}
+                                                    </option>
+                                                ))
+                                            )}
+                                        </select>
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Amount</label>

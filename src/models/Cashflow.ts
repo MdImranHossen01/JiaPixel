@@ -6,6 +6,7 @@ export interface ICashflow extends Document {
     amount: number;
     description: string;
     category?: string; // Optional: e.g., 'Project Payment', 'Office Rent'
+    paymentAccountId?: mongoose.Types.ObjectId;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -35,6 +36,10 @@ const CashflowSchema: Schema<ICashflow> = new Schema(
         category: {
             type: String,
             trim: true,
+        },
+        paymentAccountId: {
+            type: Schema.Types.ObjectId,
+            ref: "LedgerAccount",
         },
     },
     {

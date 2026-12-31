@@ -110,6 +110,42 @@ export async function POST(req: NextRequest) {
             responseData = createdTx;
         });
 
+        // Sync Cashflow transaction to All Accounts, Accounts Ledger & Expenses/Incomes
+        if (responseData) {
+            try {
+                const { recordLedgerEntry } = await import('@/lib/ledger-utils');
+                const Expense = (await import('@/models/Expense')).default;
+                const cfId = String(responseData._id);
+                const cfRef = `CF-${cfId}`;
+                const numAmount = Number(responseData.amount || 0);
+                const isIn = responseData.type === 'IN';
+                const catLabel = responseData.category || (isIn ? 'Others Income' : 'Others Expense');
+
+                const ledgerRes = await recordLedgerEntry({
+                    accountId: body.paymentAccountId || undefined,
+                    accountCode: body.paymentAccountId ? undefined : 'CASH',
+                    type: isIn ? 'debit' : 'credit',
+                    amount: numAmount,
+                    description: `${isIn ? 'Cash In' : 'Cash Out'}: ${responseData.description} (${catLabel})`,
+                    reference: cfRef,
+                    date: responseData.date || new Date(),
+                });
+
+                await Expense.create({
+                    title: responseData.description || catLabel,
+                    amount: numAmount,
+                    category: catLabel,
+                    type: isIn ? 'income' : 'expense',
+                    paymentAccountId: ledgerRes?.account?._id,
+                    date: responseData.date || new Date(),
+                    reference: cfRef,
+                    description: `Auto-synced from Add Transaction (${isIn ? 'Cash In' : 'Cash Out'})`,
+                });
+            } catch (syncErr) {
+                console.error('Failed to sync cashflow to Ledger/Expense:', syncErr);
+            }
+        }
+
         return NextResponse.json({ success: true, data: responseData }, { status: 201 });
     } catch (error: any) {
         console.error('Error adding cashflow:', error);
@@ -126,11 +162,13 @@ export async function PUT(req: NextRequest) {
         const { id, ...updateData } = body;
 
         let responseData: any = null;
+        let oldTxSnapshot: any = null;
         await session.withTransaction(async () => {
             if (!id) throw new Error('ID is required');
 
             const oldTransaction = await Cashflow.findById(id).session(session);
             if (!oldTransaction) throw new Error('Transaction not found');
+            oldTxSnapshot = oldTransaction.toObject();
 
             // Merge data to handle partial updates correctly
             const mergedData = {
@@ -169,6 +207,58 @@ export async function PUT(req: NextRequest) {
             responseData = updatedTransaction;
         });
 
+        // Re-sync updated Cashflow entry to Accounts, Accounts Ledger & Expenses/Incomes
+        if (responseData && oldTxSnapshot) {
+            try {
+                const Expense = (await import('@/models/Expense')).default;
+                const LedgerAccount = (await import('@/models/LedgerAccount')).default;
+                const LedgerTransaction = (await import('@/models/LedgerTransaction')).default;
+                const { recordLedgerEntry } = await import('@/lib/ledger-utils');
+                const cfRef = `CF-${String(responseData._id)}`;
+
+                // 1. Reverse previous account balance & remove old mirrored records
+                const oldMirrored = await Expense.findOne({ reference: cfRef });
+                const oldAccId = oldMirrored?.paymentAccountId || oldTxSnapshot.paymentAccountId;
+                if (oldAccId) {
+                    const reverseDelta = oldTxSnapshot.type === 'OUT' ? Number(oldTxSnapshot.amount || 0) : -Number(oldTxSnapshot.amount || 0);
+                    await LedgerAccount.findByIdAndUpdate(oldAccId, { $inc: { currentBalance: reverseDelta } });
+                }
+                await Expense.deleteMany({ reference: cfRef });
+                await LedgerTransaction.deleteMany({ reference: cfRef });
+
+                // 2. Post updated entry to Account, Ledger & Expenses/Incomes
+                const numAmount = Number(responseData.amount || 0);
+                const isIn = responseData.type === 'IN';
+                const catLabel = responseData.category || (isIn ? 'Others Income' : 'Others Expense');
+                const targetAccId = updateData.paymentAccountId || (oldAccId ? String(oldAccId) : undefined);
+
+                if (numAmount > 0) {
+                    const ledgerRes = await recordLedgerEntry({
+                        accountId: targetAccId,
+                        accountCode: targetAccId ? undefined : 'CASH',
+                        type: isIn ? 'debit' : 'credit',
+                        amount: numAmount,
+                        description: `${isIn ? 'Cash In' : 'Cash Out'}: ${responseData.description} (${catLabel})`,
+                        reference: cfRef,
+                        date: responseData.date || new Date(),
+                    });
+
+                    await Expense.create({
+                        title: responseData.description || catLabel,
+                        amount: numAmount,
+                        category: catLabel,
+                        type: isIn ? 'income' : 'expense',
+                        paymentAccountId: ledgerRes?.account?._id,
+                        date: responseData.date || new Date(),
+                        reference: cfRef,
+                        description: `Auto-synced from Add Transaction (${isIn ? 'Cash In' : 'Cash Out'})`,
+                    });
+                }
+            } catch (syncErr) {
+                console.error('Failed to re-sync updated cashflow to Ledger/Expense:', syncErr);
+            }
+        }
+
         return NextResponse.json({ success: true, data: responseData });
     } catch (error: any) {
         console.error('Error updating cashflow:', error);
@@ -181,6 +271,7 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
     const session = await (await connectDB()).startSession();
     try {
+        let deletedTx: any = null;
         await session.withTransaction(async () => {
             const { searchParams } = new URL(req.url);
             const id = searchParams.get('id');
@@ -189,6 +280,7 @@ export async function DELETE(req: NextRequest) {
 
             const transaction = await Cashflow.findById(id).session(session);
             if (!transaction) throw new Error('Transaction not found');
+            deletedTx = transaction;
 
             // --- Sync Deletion: Remove corresponding Cost/Income using cashflowId ---
             await Cost.deleteMany({ cashflowId: transaction._id }, { session });
@@ -196,6 +288,26 @@ export async function DELETE(req: NextRequest) {
 
             await Cashflow.findByIdAndDelete(id, { session });
         });
+
+        // Reverse Ledger Account balance & remove mirrored Expense/LedgerTransaction
+        if (deletedTx) {
+            try {
+                const Expense = (await import('@/models/Expense')).default;
+                const LedgerAccount = (await import('@/models/LedgerAccount')).default;
+                const LedgerTransaction = (await import('@/models/LedgerTransaction')).default;
+                const cfRef = `CF-${String(deletedTx._id)}`;
+                const mirrored = await Expense.findOne({ reference: cfRef });
+                const accId = mirrored?.paymentAccountId || deletedTx.paymentAccountId;
+                if (accId) {
+                    const reverseDelta = deletedTx.type === 'OUT' ? Number(deletedTx.amount || 0) : -Number(deletedTx.amount || 0);
+                    await LedgerAccount.findByIdAndUpdate(accId, { $inc: { currentBalance: reverseDelta } });
+                }
+                await Expense.deleteMany({ reference: cfRef });
+                await LedgerTransaction.deleteMany({ reference: cfRef });
+            } catch (revErr) {
+                console.error('Failed to reverse cashflow ledger/expense on delete:', revErr);
+            }
+        }
 
         return NextResponse.json({ success: true, message: 'Transaction and linked records deleted' });
     } catch (error: any) {
