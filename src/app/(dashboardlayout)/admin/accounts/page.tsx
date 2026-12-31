@@ -439,6 +439,15 @@ export default function AccountsPage() {
           <History className="w-4 h-4 mr-2 text-indigo-600" />
           Transaction History
         </DropdownMenuItem>
+        {acc.code === "AR" && (
+          <DropdownMenuItem
+            onClick={() => router.push("/admin/ledger/receivable")}
+            className="cursor-pointer text-primary font-medium"
+          >
+            <ArrowDownCircle className="w-4 h-4 mr-2" />
+            Personal Receivables
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onClick={() => router.push(`/admin/ledger?accountId=${acc._id}`)}
           className="cursor-pointer"
