@@ -392,11 +392,27 @@ export async function GET(req: NextRequest) {
       }
     });
 
-    // Anchor Closing Balance backwards from live liquidBalance so the latest month matches All Accounts exactly
-    let runningLiquid = liquidBalance;
-    for (let i = months12.length - 1; i >= 0; i--) {
-      months12[i].closingBalance = Math.round(runningLiquid);
-      runningLiquid -= months12[i].net;
+    // Compute forward cumulative Closing Balance from pre-period Opening Balance so every month matches /admin/cost exactly
+    const [pre12CfAgg, pre12ExpAgg] = await Promise.all([
+      Cashflow.aggregate([
+        { $match: { date: { $lt: twelveMonthsStart } } },
+        { $group: { _id: "$type", total: { $sum: "$amount" } } },
+      ]).catch(() => []),
+      Expense.aggregate([
+        { $match: { ...nonSyncedExpenseMatch, date: { $lt: twelveMonthsStart } } },
+        { $group: { _id: "$type", total: { $sum: "$amount" } } },
+      ]).catch(() => []),
+    ]);
+
+    let runningClosing =
+      (Number((pre12CfAgg as any[]).find((x) => x._id === "IN")?.total || 0) -
+        Number((pre12CfAgg as any[]).find((x) => x._id === "OUT")?.total || 0)) +
+      (Number((pre12ExpAgg as any[]).find((x) => x._id === "income")?.total || 0) -
+        Number((pre12ExpAgg as any[]).find((x) => x._id === "expense")?.total || 0));
+
+    for (let i = 0; i < months12.length; i++) {
+      runningClosing += months12[i].net;
+      months12[i].closingBalance = Math.round(runningClosing);
     }
 
     // Anchor AR & AP backwards from live balances (LedgerTransaction deltas + historical Bill dues fallback)
@@ -447,7 +463,15 @@ export async function GET(req: NextRequest) {
       dateFormat: "%Y-%m-%d" | "%Y-%m" | "%Y",
       buckets: Array<{ key: string; label: string; periodEnd: Date }>
     ) => {
-      const [cfAgg, expAgg, billsAgg, arApAgg] = await Promise.all([
+      const [preCfAgg, preExpAgg, cfAgg, expAgg, billsAgg, arApAgg] = await Promise.all([
+        Cashflow.aggregate([
+          { $match: { date: { $lt: from } } },
+          { $group: { _id: "$type", total: { $sum: "$amount" } } },
+        ]).catch(() => []),
+        Expense.aggregate([
+          { $match: { ...nonSyncedExpenseMatch, date: { $lt: from } } },
+          { $group: { _id: "$type", total: { $sum: "$amount" } } },
+        ]).catch(() => []),
         Cashflow.aggregate([
           { $match: { date: { $gte: from, $lte: endDate } } },
           {
@@ -533,10 +557,15 @@ export async function GET(req: NextRequest) {
         }
       });
 
-      let rLiquid = liquidBalance;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        rows[i].closingBalance = Math.round(rLiquid);
-        rLiquid -= rows[i].net;
+      let rClosing =
+        (Number((preCfAgg as any[]).find((x) => x._id === "IN")?.total || 0) -
+          Number((preCfAgg as any[]).find((x) => x._id === "OUT")?.total || 0)) +
+        (Number((preExpAgg as any[]).find((x) => x._id === "income")?.total || 0) -
+          Number((preExpAgg as any[]).find((x) => x._id === "expense")?.total || 0));
+
+      for (let i = 0; i < rows.length; i++) {
+        rClosing += rows[i].net;
+        rows[i].closingBalance = Math.round(rClosing);
       }
 
       const arDeltaMap = new Map<string, number>();
