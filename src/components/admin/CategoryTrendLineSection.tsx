@@ -295,61 +295,72 @@ export default function CategoryTrendLineSection({
                   />
 
                   {isMultiLine ? (
-                    <>
-                      <Tooltip
-                        formatter={(val: any, name: any) => [fmt(Number(val)), String(name)]}
-                        contentStyle={{ borderRadius: "12px", fontSize: "12px" }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                      {topMultiCategories.map((cat, idx) => (
+                    <Tooltip
+                      formatter={(val: any, name: any) => [fmt(Number(val)), String(name)]}
+                      contentStyle={{ borderRadius: "12px", fontSize: "12px" }}
+                    />
+                  ) : (
+                    <Tooltip content={renderSingleTooltip} />
+                  )}
+
+                  {isMultiLine && <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />}
+
+                  {!isMultiLine && (
+                    <ReferenceLine
+                      y={singleStats.avg}
+                      label={{
+                        value: `Avg: ${fmt(singleStats.avg)}`,
+                        position: "insideTopRight",
+                        fill: "#64748b",
+                        fontSize: 11,
+                      }}
+                      stroke="#64748b"
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.65}
+                    />
+                  )}
+
+                  {isMultiLine
+                    ? topMultiCategories.map((cat, idx) => (
                         <Line
                           key={cat.name}
                           type="monotone"
                           dataKey={cat.name}
                           name={cat.name}
                           stroke={LINE_PALETTE[idx % LINE_PALETTE.length]}
-                          strokeWidth={2.3}
-                          dot={period !== "days30" ? { r: 3, fill: LINE_PALETTE[idx % LINE_PALETTE.length] } : false}
-                          activeDot={{ r: 5 }}
+                          strokeWidth={2.5}
+                          dot={
+                            period !== "days30"
+                              ? { r: 3.5, fill: LINE_PALETTE[idx % LINE_PALETTE.length] }
+                              : false
+                          }
+                          activeDot={{ r: 5.5 }}
+                          isAnimationActive={false}
                         />
-                      ))}
-                    </>
-                  ) : (
-                    <>
-                      <Tooltip content={renderSingleTooltip} />
-                      <ReferenceLine
-                        y={singleStats.avg}
-                        label={{
-                          value: `Avg: ${fmt(singleStats.avg)}`,
-                          position: "insideTopRight",
-                          fill: "#64748b",
-                          fontSize: 11,
-                        }}
-                        stroke="#64748b"
-                        strokeDasharray="4 4"
-                        strokeOpacity={0.65}
-                      />
-                      <Line
-                        type="natural"
-                        dataKey={effectiveCategory}
-                        name={effectiveCategory}
-                        stroke={accentColor}
-                        strokeWidth={2.5}
-                        dot={{ r: 3.5, fill: accentColor }}
-                        activeDot={{ r: 6 }}
-                      >
-                        {period !== "days30" && (
-                          <LabelList
-                            dataKey={effectiveCategory}
-                            position="top"
-                            offset={10}
-                            formatter={(v: any) => fmtShort(Number(v))}
-                            style={{ fontSize: 10, fontWeight: 700, fill: accentColor }}
-                          />
-                        )}
-                      </Line>
-                    </>
-                  )}
+                      ))
+                    : (
+                        <Line
+                          key={effectiveCategory}
+                          type="natural"
+                          dataKey={effectiveCategory}
+                          name={effectiveCategory}
+                          stroke={accentColor}
+                          strokeWidth={2.5}
+                          dot={{ r: 3.5, fill: accentColor }}
+                          activeDot={{ r: 6 }}
+                          isAnimationActive={false}
+                        >
+                          {period !== "days30" && (
+                            <LabelList
+                              dataKey={effectiveCategory}
+                              position="top"
+                              offset={10}
+                              formatter={(v: any) => fmtShort(Number(v))}
+                              style={{ fontSize: 10, fontWeight: 700, fill: accentColor }}
+                            />
+                          )}
+                        </Line>
+                      )}
                 </LineChart>
               </ResponsiveContainer>
             </div>
