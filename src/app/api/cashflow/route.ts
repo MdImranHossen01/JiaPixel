@@ -39,10 +39,17 @@ export async function GET(req: NextRequest) {
         const openingOut = prePeriodStats[0]?.totalOut || 0;
         const openingBalance = openingIn - openingOut;
 
-        // 2. Fetch Transactions in Range
-        const transactions = await Cashflow.find({
-            date: { $gte: startDate, $lte: adjustedEndDate }
-        }).sort({ date: -1, createdAt: -1 });
+        // 2. Fetch Transactions in Range (ordered by calendar day desc, then newest created first)
+        const transactions = await Cashflow.aggregate([
+            { $match: { date: { $gte: startDate, $lte: adjustedEndDate } } },
+            {
+                $addFields: {
+                    sortDay: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+                },
+            },
+            { $sort: { sortDay: -1, createdAt: -1, _id: -1 } },
+            { $project: { sortDay: 0 } },
+        ]);
 
         // 3. Calculate Period Stats
         let periodIn = 0;
@@ -149,6 +156,14 @@ export async function POST(req: NextRequest) {
                 const isIn = responseData.type === 'IN';
                 const catLabel = responseData.category || (isIn ? 'Others Income' : 'Others Expense');
 
+                // Preserve current timestamp when recording for today so same-day chronological order is accurate
+                const rawDate = responseData.date ? new Date(responseData.date) : new Date();
+                const nowTs = new Date();
+                const effectiveTxDate =
+                    rawDate.toISOString().slice(0, 10) === nowTs.toISOString().slice(0, 10)
+                        ? nowTs
+                        : rawDate;
+
                 const ledgerRes = await recordLedgerEntry({
                     accountId: body.paymentAccountId || undefined,
                     accountCode: body.paymentAccountId ? undefined : 'CASH',
@@ -156,7 +171,7 @@ export async function POST(req: NextRequest) {
                     amount: numAmount,
                     description: `${isIn ? 'Cash In' : 'Cash Out'}: ${responseData.description} (${catLabel})`,
                     reference: cfRef,
-                    date: responseData.date || new Date(),
+                    date: effectiveTxDate,
                 });
 
                 await Expense.create({
@@ -165,7 +180,7 @@ export async function POST(req: NextRequest) {
                     category: catLabel,
                     type: isIn ? 'income' : 'expense',
                     paymentAccountId: ledgerRes?.account?._id,
-                    date: responseData.date || new Date(),
+                    date: effectiveTxDate,
                     reference: cfRef,
                     description: `Auto-synced from Add Transaction (${isIn ? 'Cash In' : 'Cash Out'})`,
                 });

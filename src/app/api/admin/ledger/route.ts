@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import LedgerAccount from "@/models/LedgerAccount";
@@ -33,7 +34,11 @@ export async function GET(req: NextRequest) {
 
     if (accountId && accountId !== "all") {
       targetAccount = accounts.find((a: any) => a._id.toString() === accountId) || null;
-      query.account = accountId;
+      if (targetAccount) {
+        query.account = targetAccount._id;
+      } else if (mongoose.Types.ObjectId.isValid(accountId)) {
+        query.account = new mongoose.Types.ObjectId(accountId);
+      }
     } else if (accountCode && accountCode !== "all") {
       targetAccount = accounts.find((a: any) => a.code === accountCode.toUpperCase()) || null;
       if (targetAccount) {
@@ -75,15 +80,35 @@ export async function GET(req: NextRequest) {
       query.$and = andConditions;
     }
 
-    const [total, transactions] = await Promise.all([
+    const [total, rawTransactions] = await Promise.all([
       LedgerTransaction.countDocuments(query),
-      LedgerTransaction.find(query)
-        .populate("account", "name code category type")
-        .sort({ date: -1, _id: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean(),
+      LedgerTransaction.aggregate([
+        { $match: query },
+        {
+          $addFields: {
+            sortDay: {
+              $dateToString: { format: "%Y-%m-%d", date: "$date" },
+            },
+          },
+        },
+        { $sort: { sortDay: -1, createdAt: -1, _id: -1 } },
+        { $skip: (page - 1) * limit },
+        { $limit: limit },
+        { $project: { sortDay: 0 } },
+      ]),
     ]);
+
+    const accountById = new Map(
+      (accounts as any[]).map((a) => [
+        String(a._id),
+        { _id: a._id, name: a.name, code: a.code, category: a.category, type: a.type },
+      ])
+    );
+
+    const transactions = (rawTransactions as any[]).map((tx) => ({
+      ...tx,
+      account: accountById.get(String(tx.account)) || tx.account,
+    }));
 
     return NextResponse.json({
       accounts,

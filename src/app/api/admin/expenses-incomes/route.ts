@@ -54,10 +54,29 @@ export async function GET(req: NextRequest) {
       ];
     }
 
-    const expenses = await Expense.find(query)
-      .sort({ date: -1, createdAt: -1, _id: -1 })
-      .populate("paymentAccountId", "name code category currentBalance currency")
-      .lean();
+    const [rawExpenses, accounts] = await Promise.all([
+      Expense.aggregate([
+        { $match: query },
+        {
+          $addFields: {
+            sortDay: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+          },
+        },
+        { $sort: { sortDay: -1, createdAt: -1, _id: -1 } },
+        { $project: { sortDay: 0 } },
+      ]),
+      LedgerAccount.find()
+        .select("name code category currentBalance currency")
+        .lean(),
+    ]);
+
+    const accById = new Map((accounts as any[]).map((a) => [String(a._id), a]));
+    const expenses = (rawExpenses as any[]).map((exp) => ({
+      ...exp,
+      paymentAccountId: exp.paymentAccountId
+        ? accById.get(String(exp.paymentAccountId)) || exp.paymentAccountId
+        : undefined,
+    }));
 
     return NextResponse.json(expenses);
   } catch (error: any) {

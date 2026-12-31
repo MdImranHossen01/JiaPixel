@@ -78,10 +78,17 @@ export async function GET(req: NextRequest) {
         start.setHours(0, 0, 0, 0);
         end.setHours(23, 59, 59, 999);
 
-        // 1. Fetch Incomes for Range
-        const incomes = await Income.find({
-            date: { $gte: start, $lte: end }
-        }).sort({ date: -1, createdAt: -1 });
+        // 1. Fetch Incomes for Range (ordered by calendar day desc, then newest created first)
+        const incomes = await Income.aggregate([
+            { $match: { date: { $gte: start, $lte: end } } },
+            {
+                $addFields: {
+                    sortDay: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+                },
+            },
+            { $sort: { sortDay: -1, createdAt: -1, _id: -1 } },
+            { $project: { sortDay: 0 } },
+        ]);
 
         // 2. Calculate Stats for Range
         const total = incomes.reduce((sum, inc) => sum + inc.amount, 0);
