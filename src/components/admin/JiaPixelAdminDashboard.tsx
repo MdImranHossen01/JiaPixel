@@ -772,7 +772,61 @@ export default function JiaPixelAdminDashboard() {
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              {/* Mobile Card View */}
+              <div className="md:hidden p-2.5 space-y-2.5">
+                {(charts.last7Days || []).map((day: any) => (
+                  <div
+                    key={day.date}
+                    className="rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/60">
+                      <span className="text-xs font-bold text-foreground">
+                        {day.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                          day.net >= 0
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                            : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        Net: {day.net >= 0 ? "+" : "-"}
+                        {fmt(Math.abs(day.net))}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/15 px-2 py-1.5">
+                        <p className="text-[10px] font-semibold text-emerald-600/90 dark:text-emerald-400">
+                          Cash Inflow
+                        </p>
+                        <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
+                          {fmt(day.income)}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-rose-500/5 border border-rose-500/15 px-2 py-1.5">
+                        <p className="text-[10px] font-semibold text-rose-600/90 dark:text-rose-400">
+                          Cash Outflow
+                        </p>
+                        <p className="text-xs font-bold text-rose-600 dark:text-rose-400 mt-0.5 truncate">
+                          {fmt(day.expense)}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-amber-500/5 border border-amber-500/15 px-2 py-1.5">
+                        <p className="text-[10px] font-semibold text-amber-600/90 dark:text-amber-400">
+                          Bills
+                        </p>
+                        <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-0.5 truncate">
+                          {day.bills || 0}
+                          {day.billedAmount > 0 ? ` (${fmt(day.billedAmount)})` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
