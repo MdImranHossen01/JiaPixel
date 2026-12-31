@@ -16,6 +16,7 @@ import {
   Clock,
   Phone,
   X,
+  MoreVertical,
 } from "lucide-react";
 import { toast } from "sonner";
 import Swal from "sweetalert2";
@@ -30,6 +31,13 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const fmt = (n: number) => `৳${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
 const fmtDate = (d?: string | Date, withTime = false) => {
@@ -461,14 +469,38 @@ export default function AdminLoansPage() {
                         {loan.loanId} • {fmtDate(loan.date)}
                       </p>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleDelete(loan)}
-                      className="h-8 w-8 text-rose-500 hover:bg-rose-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        {loan.status !== "Paid" && (
+                          <DropdownMenuItem onClick={() => openSettleModal(loan)}>
+                            <CreditCard className="h-4 w-4 mr-2 text-primary" />
+                            <span>{isPayable ? "Repay Now" : "Collect Now"}</span>
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setHistoryLoan(loan);
+                            setHistoryOpen(true);
+                          }}
+                        >
+                          <History className="h-4 w-4 mr-2 text-muted-foreground" />
+                          <span>Payment History ({loan.payments?.length || 0})</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => handleDelete(loan)}
+                          className="text-rose-600 focus:text-rose-600"
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          <span>Delete &amp; Reverse</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-center">
@@ -490,31 +522,6 @@ export default function AdminLoansPage() {
                         {fmt(loan.dueAmount)}
                       </p>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    {loan.status !== "Paid" && (
-                      <Button
-                        size="sm"
-                        className="flex-1 h-8 text-xs font-bold"
-                        onClick={() => openSettleModal(loan)}
-                      >
-                        <CreditCard className="h-3.5 w-3.5 mr-1.5" />
-                        {isPayable ? "Repay Now" : "Collect Now"}
-                      </Button>
-                    )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-xs"
-                      onClick={() => {
-                        setHistoryLoan(loan);
-                        setHistoryOpen(true);
-                      }}
-                    >
-                      <History className="h-3.5 w-3.5 mr-1" />
-                      History ({loan.payments?.length || 0})
-                    </Button>
                   </div>
                 </div>
               );
@@ -605,39 +612,38 @@ export default function AdminLoansPage() {
                           </Badge>
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {loan.status !== "Paid" && (
-                              <Button
-                                size="sm"
-                                className="h-7 px-2.5 text-[11px] font-bold"
-                                onClick={() => openSettleModal(loan)}
-                              >
-                                <CreditCard className="h-3 w-3 mr-1" />
-                                {isPayable ? "Repay" : "Collect"}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <MoreVertical className="h-4 w-4" />
                               </Button>
-                            )}
-                            <Button
-                              variant="outline"
-                              size="icon"
-                              className="h-7 w-7"
-                              title="Payment History"
-                              onClick={() => {
-                                setHistoryLoan(loan);
-                                setHistoryOpen(true);
-                              }}
-                            >
-                              <History className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-rose-500 hover:bg-rose-50"
-                              title="Delete & Reverse"
-                              onClick={() => handleDelete(loan)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-44">
+                              {loan.status !== "Paid" && (
+                                <DropdownMenuItem onClick={() => openSettleModal(loan)}>
+                                  <CreditCard className="h-4 w-4 mr-2 text-primary" />
+                                  <span>{isPayable ? "Repay" : "Collect"}</span>
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  setHistoryLoan(loan);
+                                  setHistoryOpen(true);
+                                }}
+                              >
+                                <History className="h-4 w-4 mr-2 text-muted-foreground" />
+                                <span>Payment History</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => handleDelete(loan)}
+                                className="text-rose-600 focus:text-rose-600"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                <span>Delete &amp; Reverse</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </td>
                       </tr>
                     );

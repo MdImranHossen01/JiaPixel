@@ -1,5 +1,6 @@
 export const COST_CATEGORIES = [
     '5% Freelancing Savings',
+    'Ada',
     'Alu',
     'Ammu',
     'Ata',

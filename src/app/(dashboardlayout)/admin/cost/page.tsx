@@ -34,11 +34,12 @@ const MONTH_NAMES = [
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
 ];
 
-interface PerformanceStat {
-    category: string;
-    yearly: { projection: number; achievement: number; percentage: number };
-    thisMonth: { projection: number; achievement: number; percentage: number };
-    asOfThisMonth: { projection: number; achievement: number; percentage: number };
+interface YearlyIncomeStat {
+    source: string;
+    target: number;
+    earned: number;
+    variance: number;
+    monthlyIncome: number[];
 }
 
 interface AssetData {
@@ -82,12 +83,11 @@ const formatLocalDate = (date: Date) => {
 };
 
 export default function CostPage() {
-    const [activeTab, setActiveTab] = useState<'daily' | 'yearly' | 'income' | 'performance' | 'assets' | 'cashflow'>('cashflow');
+    const [activeTab, setActiveTab] = useState<'daily' | 'yearly' | 'income' | 'incomeTarget' | 'cashflow'>('cashflow');
 
-    // Performance State
-    const [performanceStats, setPerformanceStats] = useState<PerformanceStat[]>([]);
-    const [loadingPerformance, setLoadingPerformance] = useState(false);
-    const [performanceMonth, setPerformanceMonth] = useState(new Date().getMonth() + 1);
+    // Yearly Income Target State
+    const [yearlyIncomeStats, setYearlyIncomeStats] = useState<YearlyIncomeStat[]>([]);
+    const [loadingYearlyIncome, setLoadingYearlyIncome] = useState(false);
 
     // Income State
     const [loadingIncome, setLoadingIncome] = useState(false);
@@ -113,8 +113,6 @@ export default function CostPage() {
     // Cost Search State
     const [costSearchTerm, setCostSearchTerm] = useState('');
     const [editingTarget, setEditingTarget] = useState<{ source: string, value: string } | null>(null);
-    const [editingAchievement, setEditingAchievement] = useState<{ source: string, value: string } | null>(null);
-    const [editingMonthlyProjection, setEditingMonthlyProjection] = useState<{ source: string, value: string } | null>(null);
 
     // Asset State
     const [assets, setAssets] = useState<AssetData[]>([]);
@@ -270,14 +268,12 @@ export default function CostPage() {
             fetchYearlyStats(selectedYear);
         } else if (activeTab === 'income') {
             fetchIncomes(incomeDateRange.startDate, incomeDateRange.endDate);
-        } else if (activeTab === 'performance') {
-            fetchPerformanceStats(selectedYear, performanceMonth);
+        } else if (activeTab === 'incomeTarget') {
+            fetchYearlyIncomeStats(selectedYear);
         } else if (activeTab === 'cashflow') {
             fetchCashflow();
-        } else {
-            fetchAssets(selectedYear);
         }
-    }, [activeTab, dateRange.startDate, dateRange.endDate, incomeDateRange.startDate, incomeDateRange.endDate, selectedYear, performanceMonth, cashflowFilter.startDate, cashflowFilter.endDate]);
+    }, [activeTab, dateRange.startDate, dateRange.endDate, incomeDateRange.startDate, incomeDateRange.endDate, selectedYear, cashflowFilter.startDate, cashflowFilter.endDate]);
 
     // --- Daily Functions ---
     const fetchCosts = async (startDate: string, endDate: string) => {
@@ -552,7 +548,23 @@ export default function CostPage() {
 
 
 
+    const fetchYearlyIncomeStats = async (year: number) => {
+        setLoadingYearlyIncome(true);
+        try {
+            const res = await fetch(`/api/stats/income?year=${year}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (data.success) {
+                setYearlyIncomeStats(data.data || []);
+            }
+        } catch (error) {
+            console.error('Failed to fetch yearly income stats', error);
+        } finally {
+            setLoadingYearlyIncome(false);
+        }
+    };
+
     const handleTargetUpdate = async (source: string, amount: string) => {
+        const numAmount = Number(amount || 0);
         try {
             const res = await fetch('/api/incomes/targets', {
                 method: 'POST',
@@ -560,103 +572,29 @@ export default function CostPage() {
                 body: JSON.stringify({
                     source,
                     year: selectedYear,
-                    amount: Number(amount)
+                    amount: numAmount
                 })
             });
             const data = await res.json();
             if (data.success) {
+                setYearlyIncomeStats(prev => prev.map(item =>
+                    item.source === source
+                        ? { ...item, target: numAmount, variance: item.earned - numAmount }
+                        : item
+                ));
                 setEditingTarget(null);
-                // If we are in performance tab, refresh stats
-                if (activeTab === 'performance') {
-                    fetchPerformanceStats(selectedYear, performanceMonth);
-                }
             }
         } catch (error) {
             console.error('Failed to update target', error);
         }
     };
 
-    // --- Performance Functions ---
-    const fetchPerformanceStats = async (year: number, month: number) => {
-        setLoadingPerformance(true);
-        try {
-            const res = await fetch(`/api/stats/performance?year=${year}&month=${month}`);
-            const data = await res.json();
-            if (data.success) {
-                setPerformanceStats(data.data);
-            }
-        } catch (error) {
-            console.error('Failed to fetch performance stats', error);
-        } finally {
-            setLoadingPerformance(false);
+    const handleTargetKeyDown = (e: React.KeyboardEvent, source: string, amount: string) => {
+        if (e.key === 'Enter') {
+            handleTargetUpdate(source, amount);
+        } else if (e.key === 'Escape') {
+            setEditingTarget(null);
         }
-    };
-
-    const handleAchievementUpdate = async (stat: PerformanceStat, newValue: string) => {
-        const newAmount = Number(newValue);
-        const currentAmount = stat.thisMonth.achievement;
-        const diff = newAmount - currentAmount;
-
-        if (diff === 0) {
-            setEditingAchievement(null);
-            return;
-        }
-
-        try {
-            // Determine type and description based on category
-            let type = 'Regular';
-            let description = `Manual Adjustment for ${stat.category}`;
-
-            if (stat.category === 'Contract') {
-                type = 'Contract';
-            }
-
-            // Create Adjustment Income
-            const res = await fetch('/api/incomes', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    date: new Date(selectedYear, performanceMonth - 1, 1).toISOString(), // 1st of the selected month
-                    source: 'Others', // Default source for manual adjustments
-                    amount: diff,
-                    description,
-                    type
-                }),
-            });
-
-            const data = await res.json();
-            if (data.success) {
-                setEditingAchievement(null);
-                fetchPerformanceStats(selectedYear, performanceMonth);
-            } else {
-                alert('Failed to update achievement: ' + data.error);
-            }
-        } catch (error) {
-            console.error('Failed to update achievement', error);
-        }
-    };
-
-    const handleMonthlyProjectionUpdate = async (source: string, monthlyValue: string) => {
-        const yearlyValue = Number(monthlyValue) * 12;
-        try {
-            await fetch('/api/incomes/targets', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    source,
-                    year: selectedYear,
-                    amount: yearlyValue
-                })
-            });
-        } catch (e) {
-            console.error("Failed to update target via projection", e);
-        }
-        setEditingMonthlyProjection(null);
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-            fetchPerformanceStats(selectedYear, performanceMonth);
-            timerRef.current = null;
-        }, 500);
     };
 
     // --- Asset Functions ---
@@ -830,16 +768,10 @@ export default function CostPage() {
                         Yearly Budget
                     </button>
                     <button
-                        onClick={() => setActiveTab('performance')}
-                        className={`px-3 py-2 rounded-md text-sm font-medium transition whitespace-nowrap ${activeTab === 'performance' ? 'bg-blue-600 text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
+                        onClick={() => setActiveTab('incomeTarget')}
+                        className={`px-3 py-2 rounded-md text-sm font-medium transition whitespace-nowrap ${activeTab === 'incomeTarget' ? 'bg-blue-600 text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
                     >
-                        Performance
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('assets')}
-                        className={`px-3 py-2 rounded-md text-sm font-medium transition whitespace-nowrap ${activeTab === 'assets' ? 'bg-blue-600 text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
-                    >
-                        Asset & Zakat
+                        Yearly Income Target
                     </button>
 
                 </div>
@@ -1392,25 +1324,50 @@ export default function CostPage() {
                 )
             }
 
-            {/* Performance View */}
+            {/* Yearly Income Target View (Same layout & UX as Yearly Budget) */}
             {
-                activeTab === 'performance' && (
-                    <div className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
-                        <div className="p-6 border-b bg-gray-50 flex flex-col md:flex-row justify-between items-center gap-4">
-                            <div>
-                                <h3 className="text-xl font-bold text-gray-800">Performance Report</h3>
-                                <p className="text-sm text-gray-500">Income vs Projection Analysis</p>
+                activeTab === 'incomeTarget' && (
+                    <div className="space-y-8">
+                        {/* Summary Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            {/* Total Target */}
+                            <div className="bg-blue-50 p-4 rounded-xl shadow border border-blue-100">
+                                <p className="text-blue-600 text-xs font-medium">Total Income Target ({selectedYear})</p>
+                                <h3 className="text-2xl font-bold mt-1 text-blue-700">
+                                    {formatBDT(yearlyIncomeStats.reduce((sum, item) => sum + (item.target || 0), 0))}
+                                </h3>
                             </div>
-                            <div className="flex gap-4">
-                                <select
-                                    value={performanceMonth}
-                                    onChange={(e) => setPerformanceMonth(Number(e.target.value))}
-                                    className="border p-2 rounded-lg bg-white"
-                                >
-                                    {MONTH_NAMES.map((m, idx) => (
-                                        <option key={idx} value={idx + 1}>{m}</option>
-                                    ))}
-                                </select>
+
+                            {/* Total Earned */}
+                            <div className="bg-emerald-50 p-4 rounded-xl shadow border border-emerald-100">
+                                <p className="text-emerald-600 text-xs font-medium">Total Earned ({selectedYear})</p>
+                                <h3 className="text-2xl font-bold mt-1 text-emerald-700">
+                                    {formatBDT(yearlyIncomeStats.reduce((sum, item) => sum + (item.earned || 0), 0))}
+                                </h3>
+                            </div>
+
+                            {/* Variance */}
+                            {(() => {
+                                const totalTarget = yearlyIncomeStats.reduce((sum, item) => sum + (item.target || 0), 0);
+                                const totalEarned = yearlyIncomeStats.reduce((sum, item) => sum + (item.earned || 0), 0);
+                                const variance = totalEarned - totalTarget;
+                                return (
+                                    <div className="bg-purple-50 p-4 rounded-xl shadow border border-purple-100">
+                                        <p className="text-purple-600 text-xs font-medium">Variance (Earned - Target)</p>
+                                        <h3 className={`text-2xl font-bold mt-1 ${variance < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                                            {variance >= 0 ? '+' : '-'}{formatBDT(Math.abs(variance))}
+                                        </h3>
+                                    </div>
+                                );
+                            })()}
+                        </div>
+
+                        <div className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
+                            <div className="p-6 border-b bg-gray-50 flex justify-between items-center">
+                                <div>
+                                    <h3 className="text-xl font-bold text-gray-800">Yearly Income Forecast</h3>
+                                    <p className="text-sm text-gray-500">Target vs Actual Income Comparison for {selectedYear}</p>
+                                </div>
                                 <input
                                     type="number"
                                     value={selectedYear}
@@ -1418,464 +1375,74 @@ export default function CostPage() {
                                     className="border p-2 rounded w-24 text-center font-bold"
                                 />
                             </div>
-                        </div>
 
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-center border-collapse">
-                                <thead>
-                                    <tr className="bg-teal-700 text-white">
-                                        <th className="px-2 py-3 border-r border-teal-600 bg-white text-teal-800 font-bold text-left min-w-[200px]" rowSpan={2}>
-                                            Category / Projection
-                                        </th>
-                                        <th className="px-2 py-3 border-r border-teal-600 bg-[#a55282] text-white" colSpan={3}>This Month ({MONTH_NAMES[performanceMonth - 1]} {selectedYear})</th>
-                                        <th className="px-2 py-3 border-r border-teal-600 bg-[#fdeab6] text-black" colSpan={3}>YTD</th>
-                                        <th className="px-2 py-3 bg-[#a55282] text-white" colSpan={3}>Yearly</th>
-                                    </tr>
-                                    <tr className="bg-teal-800 text-white text-xs">
-                                        <th className="px-2 py-2 bg-[#a55282]/90 border-r border-teal-600">Proj</th>
-                                        <th className="px-2 py-2 bg-[#a55282]/90 border-r border-teal-600">Achieved</th>
-                                        <th className="px-2 py-2 bg-[#a55282]/90 border-r border-teal-600">%</th>
-
-                                        <th className="px-2 py-2 bg-[#fdeab6]/90 text-black border-r border-teal-600">Proj</th>
-                                        <th className="px-2 py-2 bg-[#fdeab6]/90 text-black border-r border-teal-600">Achieved</th>
-                                        <th className="px-2 py-2 bg-[#fdeab6]/90 text-black border-r border-teal-600">%</th>
-
-                                        <th className="px-2 py-2 bg-[#a55282]/90 border-r border-teal-600">Proj</th>
-                                        <th className="px-2 py-2 bg-[#a55282]/90 border-r border-teal-600">Achieved</th>
-                                        <th className="px-2 py-2 bg-[#a55282]/90">%</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {loadingPerformance ? (
-                                        <tr><td colSpan={10} className="p-8 text-center text-gray-500">Loading performance data...</td></tr>
-                                    ) : (
-                                        performanceStats.map((stat, idx) => (
-                                            <tr key={stat.category} className={`${stat.category === 'Gross Income' ? 'bg-blue-600 text-white font-bold' : 'hover:bg-gray-50 border-b border-gray-100'} text-sm`}>
-                                                <td className={`px-2 py-3 text-left font-medium ${stat.category === 'Gross Income' ? 'bg-blue-600 text-white' : 'text-gray-600 bg-white border-r border-gray-100'}`}>
-                                                    <div className="flex justify-between items-center">
-                                                        <span>{stat.category}</span>
-                                                        {stat.category !== 'Gross Income' && !['Contract', 'Temporary (<5000)', 'Starter (5000-10000)', 'Standard (10000-20000)', 'Business (>20000)'].includes(stat.category) ? null :
-                                                            (
-                                                                stat.category !== 'Gross Income' ? (
-                                                                    // Editable Projection Logic Reuse
-                                                                    editingTarget && editingTarget.source === stat.category ? (
-                                                                        <input
-                                                                            autoFocus
-                                                                            type="number"
-                                                                            value={editingTarget.value}
-                                                                            onChange={(e) => setEditingTarget({ ...editingTarget, value: e.target.value })}
-                                                                            onBlur={() => {
-                                                                                handleTargetUpdate(stat.category, editingTarget.value);
-                                                                                // Refresh performance stats after update
-                                                                                setTimeout(() => fetchPerformanceStats(selectedYear, performanceMonth), 500);
-                                                                            }}
-                                                                            onKeyDown={(e) => {
-                                                                                if (e.key === 'Enter') {
-                                                                                    handleTargetUpdate(stat.category, editingTarget.value);
-                                                                                    setTimeout(() => fetchPerformanceStats(selectedYear, performanceMonth), 500);
-                                                                                }
-                                                                            }}
-                                                                            className="border p-0.5 w-20 text-right text-black rounded text-sm"
-                                                                        />
-                                                                    ) : (
-                                                                        <span
-                                                                            className="cursor-pointer hover:underline text-gray-500 text-sm ml-2"
-                                                                            onClick={() => setEditingTarget({ source: stat.category, value: String(stat.yearly.projection) })}
-                                                                            title="Edit Annual Target"
-                                                                        >
-                                                                            {formatBDT(stat.yearly.projection)}
-                                                                        </span>
-                                                                    )
-                                                                ) : <span className="text-white ml-auto">{formatBDT(stat.yearly.projection)}</span>
-                                                            )}
-                                                    </div>
-                                                </td>
-
-                                                {/* This Month Data */}
-                                                <td className={`px-2 py-3 bg-[#a55282]/10 ${stat.category === 'Gross Income' ? 'bg-blue-500' : ''}`}>
-                                                    {stat.category !== 'Gross Income' ? (
-                                                        editingMonthlyProjection && editingMonthlyProjection.source === stat.category ? (
-                                                            <input
-                                                                autoFocus
-                                                                type="number"
-                                                                value={editingMonthlyProjection.value}
-                                                                onChange={(e) => setEditingMonthlyProjection({ ...editingMonthlyProjection, value: e.target.value })}
-                                                                onBlur={() => handleMonthlyProjectionUpdate(stat.category, editingMonthlyProjection.value)}
-                                                                onKeyDown={(e) => {
-                                                                    if (e.key === 'Enter') handleMonthlyProjectionUpdate(stat.category, editingMonthlyProjection.value);
-                                                                }}
-                                                                className="border p-0.5 w-20 text-right text-black rounded text-sm"
-                                                            />
-                                                        ) : (
-                                                            <span
-                                                                className="cursor-pointer hover:underline"
-                                                                onClick={() => setEditingMonthlyProjection({ source: stat.category, value: String(Math.round(stat.thisMonth.projection)) })}
-                                                                title="Edit Monthly Projection"
-                                                            >
-                                                                {formatBDT(Math.round(stat.thisMonth.projection))}
-                                                            </span>
-                                                        )
-                                                    ) : <span>{formatBDT(Math.round(stat.thisMonth.projection))}</span>}
-                                                </td>
-
-                                                <td className={`px-2 py-3 bg-[#a55282]/10 ${stat.category === 'Gross Income' ? 'bg-blue-500' : ''}`}>
-                                                    {stat.category !== 'Gross Income' ? (
-                                                        editingAchievement && editingAchievement.source === stat.category ? (
-                                                            <input
-                                                                autoFocus
-                                                                type="number"
-                                                                value={editingAchievement.value}
-                                                                onChange={(e) => setEditingAchievement({ ...editingAchievement, value: e.target.value })}
-                                                                onBlur={() => handleAchievementUpdate(stat, editingAchievement.value)}
-                                                                onKeyDown={(e) => {
-                                                                    if (e.key === 'Enter') handleAchievementUpdate(stat, editingAchievement.value);
-                                                                }}
-                                                                className="border p-0.5 w-24 text-right text-black rounded text-sm"
-                                                            />
-                                                        ) : (
-                                                            <span
-                                                                className="cursor-pointer hover:underline"
-                                                                onClick={() => setEditingAchievement({ source: stat.category, value: String(stat.thisMonth.achievement) })}
-                                                                title="Edit Monthly Achievement"
-                                                            >
-                                                                {formatBDT(stat.thisMonth.achievement)}
-                                                            </span>
-                                                        )
-                                                    ) : <span>{formatBDT(stat.thisMonth.achievement)}</span>}
-                                                </td>
-                                                <td className={`px-2 py-3 bg-[#a55282]/10 ${stat.category === 'Gross Income' ? 'bg-blue-500' : ''}`}>
-                                                    {stat.thisMonth.projection > 0 ? stat.thisMonth.percentage.toFixed(2) + '%' : (stat.thisMonth.achievement > 0 ? 'N/A' : '0.00%')}
-                                                </td>
-
-                                                {/* YTD Data */}
-                                                <td className={`px-2 py-3 bg-[#f5d96e]/20 ${stat.category === 'Gross Income' ? 'bg-blue-600' : ''}`}>{formatBDT(Math.round(stat.asOfThisMonth.projection))}</td>
-                                                <td className={`px-2 py-3 bg-[#f5d96e]/20 ${stat.category === 'Gross Income' ? 'bg-blue-600' : ''}`}>{formatBDT(stat.asOfThisMonth.achievement)}</td>
-                                                <td className={`px-2 py-3 bg-[#f5d96e]/20 ${stat.category === 'Gross Income' ? 'bg-blue-600' : ''}`}>
-                                                    {stat.asOfThisMonth.projection > 0 ? stat.asOfThisMonth.percentage.toFixed(2) + '%' : (stat.asOfThisMonth.achievement > 0 ? 'N/A' : '0.00%')}
-                                                </td>
-
-                                                {/* Yearly Data */}
-                                                <td className={`px-2 py-3 bg-[#a55282]/10 ${stat.category === 'Gross Income' ? 'bg-blue-500' : ''}`}>{formatBDT(stat.yearly.projection)}</td>
-                                                <td className={`px-2 py-3 bg-[#a55282]/10 ${stat.category === 'Gross Income' ? 'bg-blue-500' : ''}`}>{formatBDT(stat.yearly.achievement)}</td>
-                                                <td className={`px-2 py-3 bg-[#a55282]/10 ${stat.category === 'Gross Income' ? 'bg-blue-500' : ''}`}>
-                                                    {stat.yearly.projection > 0 ? stat.yearly.percentage.toFixed(2) + '%' : (stat.yearly.achievement > 0 ? 'N/A' : '0.00%')}
-                                                </td>
-
-                                                {/* Remarks */}
-                                                <td className="p-3 bg-white text-gray-500 border-l border-gray-200">-</td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                )
-            }
-
-            {/* Asset & Zakat View */}
-            {
-                activeTab === 'assets' && (
-                    <div className="space-y-8">
-                        {/* Add Asset Form */}
-                        <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-100 w-full lg:w-2/3 mx-auto">
-                            <h2 className="text-xl font-semibold text-gray-700 mb-6">Add New Asset</h2>
-                            <form onSubmit={handleAssetSubmit} className="space-y-4">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">Asset Name</label>
-                                        <input
-                                            type="text"
-                                            value={assetFormData.name}
-                                            onChange={(e) => setAssetFormData({ ...assetFormData, name: e.target.value })}
-                                            className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            required
-                                        />
-                                    </div>
-                                    <div className="space-y-4">
-                                        <div className="flex items-center space-x-2 pt-8">
-                                            <input
-                                                type="checkbox"
-                                                id="isGift"
-                                                checked={assetFormData.isGift}
-                                                onChange={(e) => setAssetFormData({ ...assetFormData, isGift: e.target.checked, buyingPrice: e.target.checked ? '' : assetFormData.buyingPrice })}
-                                                className="w-4 h-4 text-purple-600 rounded border-gray-300 focus:ring-purple-500"
-                                            />
-                                            <label htmlFor="isGift" className="text-gray-700 font-medium select-none text-sm">Is this a Gift?</label>
-                                        </div>
-                                        {!assetFormData.isGift && (
-                                            <>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-1">Buying Price</label>
-                                                    <input
-                                                        type="number"
-                                                        value={assetFormData.buyingPrice}
-                                                        onChange={(e) => setAssetFormData({ ...assetFormData, buyingPrice: e.target.value })}
-                                                        className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                                        required={!assetFormData.isGift}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-1">Buying Date</label>
-                                                    <input
-                                                        type="date"
-                                                        value={assetFormData.buyingDate}
-                                                        onChange={(e) => setAssetFormData({ ...assetFormData, buyingDate: e.target.value })}
-                                                        className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                                    />
-                                                </div>
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center space-x-2">
-                                    <input
-                                        type="checkbox"
-                                        id="isZakatable"
-                                        checked={assetFormData.isZakatable}
-                                        onChange={(e) => setAssetFormData({ ...assetFormData, isZakatable: e.target.checked })}
-                                        className="w-5 h-5 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
-                                    />
-                                    <label htmlFor="isZakatable" className="text-gray-700 font-medium select-none">Is Zakatable?</label>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">Description (Optional)</label>
-                                    <input
-                                        type="text"
-                                        value={assetFormData.description}
-                                        onChange={(e) => setAssetFormData({ ...assetFormData, description: e.target.value })}
-                                        className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                    />
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={submittingAsset}
-                                    className="w-full py-3 px-4 bg-violet-600 hover:bg-violet-700 text-white rounded-lg font-medium transition shadow-md"
-                                >
-                                    {submittingAsset ? 'Saving...' : 'Save Asset'}
-                                </button>
-                            </form>
-                        </div>
-
-                        {/* Asset Table */}
-                        <div className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
-                            <div className="p-6 border-b bg-gray-50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                                <div>
-                                    <h3 className="text-xl font-bold text-gray-800">Assets & Zakat Management</h3>
-                                    <p className="text-sm text-gray-500">Track asset values and calculate Zakat liability details</p>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-4">
-                                    {zakatYearConfig && (
-                                        <div className="flex flex-wrap items-center gap-2 text-sm">
-                                            <div className="flex flex-col">
-                                                <span className="text-[10px] text-gray-500 font-bold uppercase">Start Date</span>
-                                                <input
-                                                    type="date"
-                                                    value={zakatYearConfig.startDate}
-                                                    onChange={(e) => setZakatYearConfig({ ...zakatYearConfig, startDate: e.target.value })}
-                                                    className="border rounded px-2 py-1 text-xs"
-                                                />
-                                            </div>
-                                            <span className="text-gray-400">-</span>
-                                            <div className="flex flex-col">
-                                                <span className="text-[10px] text-gray-500 font-bold uppercase">End Date</span>
-                                                <input
-                                                    type="date"
-                                                    value={zakatYearConfig.endDate}
-                                                    onChange={(e) => setZakatYearConfig({ ...zakatYearConfig, endDate: e.target.value })}
-                                                    className="border rounded px-2 py-1 text-xs"
-                                                />
-                                            </div>
-                                            <button
-                                                onClick={handleZakatYearConfigSave}
-                                                className="ml-2 bg-purple-600 text-white p-1.5 rounded-md hover:bg-purple-700 transition"
-                                                title="Save Date Range"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
-                                                    <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clipRule="evenodd" />
-                                                </svg>
-                                            </button>
-                                        </div>
-                                    )}
-                                    <div className="flex items-center gap-2 bg-purple-50 px-3 py-1 rounded-lg border border-purple-100">
-                                        <span className="text-sm font-medium text-purple-700">Zakat Year:</span>
-                                        <select
-                                            value={selectedYear}
-                                            onChange={(e) => setSelectedYear(Number(e.target.value))}
-                                            className="border-none bg-transparent font-bold text-purple-900 focus:ring-0 cursor-pointer"
-                                        >
-                                            {[...Array(7)].map((_, i) => {
-                                                const y = 2024 + i;
-                                                return <option key={y} value={y}>{y}</option>;
-                                            })}
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left">
-                                    <thead className="bg-violet-700 text-white">
+                            <div className="overflow-auto max-h-[70vh] w-full border rounded-lg shadow-inner">
+                                <table className="w-full text-left border-collapse relative">
+                                    <thead className="bg-emerald-600 text-white sticky top-0 z-20 shadow-md">
                                         <tr>
-                                            <th className="px-2 py-3 font-medium min-w-[150px]">Asset Name</th>
-                                            <th className="px-2 py-3 font-medium text-right">Buying Info</th>
-                                            <th className="px-2 py-3 font-medium text-center">Zakatable</th>
-                                            <th className="px-2 py-3 font-medium text-right min-w-[120px]">Year Start ₹</th>
-                                            <th className="px-2 py-3 font-medium text-right min-w-[120px]">Target ₹</th>
-                                            <th className="px-2 py-3 font-medium text-right min-w-[120px]">Year End ₹</th>
-                                            <th className="px-2 py-3 font-medium text-right min-w-[120px]">Zakat (2.5%)</th>
-                                            <th className="px-2 py-3 font-medium text-center">Action</th>
+                                            <th className="px-2 py-3 font-medium min-w-[150px] sticky left-0 top-0 z-30 bg-emerald-600 shadow-md">Income Source</th>
+                                            <th className="px-2 py-3 font-medium text-right bg-emerald-600">Target</th>
+                                            <th className="px-2 py-3 font-medium text-right bg-emerald-600">Earned</th>
+                                            {MONTH_NAMES.map(month => (
+                                                <th key={month} className="px-2 py-3 font-medium text-right whitespace-nowrap bg-emerald-600 text-xs">{month}</th>
+                                            ))}
+                                            <th className="px-2 py-3 font-medium text-right bg-emerald-600">Var</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
-                                        {loadingAssets ? (
-                                            <tr><td colSpan={7} className="p-8 text-center text-gray-500">Loading assets...</td></tr>
-                                        ) : assets.length === 0 ? (
-                                            <tr><td colSpan={7} className="p-8 text-center text-gray-500">No assets found.</td></tr>
+                                        {loadingYearlyIncome ? (
+                                            <tr><td colSpan={16} className="p-8 text-center text-gray-500">Loading income targets...</td></tr>
+                                        ) : yearlyIncomeStats.length === 0 ? (
+                                            <tr><td colSpan={16} className="p-8 text-center text-gray-500">No income sources found.</td></tr>
                                         ) : (
-                                            assets.map((asset) => (
-                                                <tr key={asset._id} className="hover:bg-gray-50 transition text-sm">
-                                                    <td className="px-2 py-3 font-medium text-gray-800">
-                                                        {asset.name}
-                                                        {asset.description && <p className="text-[10px] text-gray-400 font-normal">{asset.description}</p>}
-                                                    </td>
-                                                    <td className="px-2 py-3 text-right text-gray-600">
-                                                        {asset.buyingPrice === 0 ? (
-                                                            <span className="bg-purple-100 text-purple-700 text-[10px] px-2 py-1 rounded-full font-bold">GIFT / N/A</span>
-                                                        ) : (
-                                                            <div className="flex flex-col items-end">
-                                                                <span>{formatBDT(asset.buyingPrice)}</span>
-                                                                {asset.buyingDate && <span className="text-[10px] text-gray-400">{new Date(asset.buyingDate).toLocaleDateString()}</span>}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-2 py-3 text-center">
-                                                        <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${asset.isZakatable ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                                                            {asset.isZakatable ? 'YES' : 'NO'}
-                                                        </span>
-                                                    </td>
+                                            yearlyIncomeStats.map((stat) => (
+                                                <tr key={stat.source} className="hover:bg-gray-50 transition text-sm">
+                                                    <td className="px-2 py-3 font-medium text-gray-800 sticky left-0 bg-white shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] z-10">{stat.source}</td>
 
-                                                    {/* Start Price */}
+                                                    {/* Target Column (Editable) */}
                                                     <td className="px-2 py-3 text-right border-l border-gray-100">
-                                                        {editingAssetValue && editingAssetValue.id === asset._id && editingAssetValue.field === 'startPrice' ? (
+                                                        {editingTarget && editingTarget.source === stat.source ? (
                                                             <input
                                                                 autoFocus
                                                                 type="number"
-                                                                value={editingAssetValue.value}
-                                                                onChange={(e) => setEditingAssetValue({ ...editingAssetValue, value: e.target.value })}
-                                                                onBlur={() => handleAssetRecordUpdate(asset._id, 'startPrice', editingAssetValue.value)}
-                                                                onKeyDown={(e) => handleAssetKeyDown(e, asset._id, 'startPrice', editingAssetValue.value)}
-                                                                className="border p-1 w-24 text-right rounded"
+                                                                placeholder="Enter target"
+                                                                value={editingTarget.value}
+                                                                onChange={(e) => setEditingTarget({ ...editingTarget, value: e.target.value })}
+                                                                onBlur={() => handleTargetUpdate(stat.source, editingTarget.value)}
+                                                                onKeyDown={(e) => handleTargetKeyDown(e, stat.source, editingTarget.value)}
+                                                                className="border p-1 w-32 text-right rounded"
                                                             />
                                                         ) : (
                                                             <div
-                                                                onClick={() => setEditingAssetValue({ id: asset._id, field: 'startPrice', value: String(asset.record.startPrice) })}
-                                                                className="cursor-pointer hover:bg-gray-100 px-2 py-1 rounded text-right"
+                                                                onClick={() => setEditingTarget({ source: stat.source, value: stat.target > 0 ? String(stat.target) : '' })}
+                                                                className="cursor-pointer hover:bg-gray-100 py-1 px-2 rounded inline-flex items-center gap-2 group/target"
+                                                                title="Click to set income target"
                                                             >
-                                                                {formatBDT(asset.record.startPrice)}
+                                                                <span className={stat.target === 0 ? "text-gray-400 italic" : "font-medium"}>
+                                                                    {stat.target === 0 ? "Target" : formatBDT(stat.target)}
+                                                                </span>
+                                                                <Edit2 size={14} className="text-gray-400 opacity-50 group-hover/target:opacity-100 transition-opacity" />
                                                             </div>
                                                         )}
                                                     </td>
 
-                                                    {/* Target Value & Achieve Button */}
-                                                    <td className="px-2 py-3 text-right border-l border-gray-100 group">
-                                                        <div className="flex items-center justify-end gap-2">
-                                                            {editingAssetValue && editingAssetValue.id === asset._id && editingAssetValue.field === 'targetValue' ? (
-                                                                <input
-                                                                    autoFocus
-                                                                    type="number"
-                                                                    value={editingAssetValue.value}
-                                                                    onChange={(e) => setEditingAssetValue({ ...editingAssetValue, value: e.target.value })}
-                                                                    onBlur={() => handleAssetRecordUpdate(asset._id, 'targetValue', editingAssetValue.value)}
-                                                                    onKeyDown={(e) => handleAssetKeyDown(e, asset._id, 'targetValue', editingAssetValue.value)}
-                                                                    className="border p-1 w-20 text-right rounded"
-                                                                />
-                                                            ) : (
-                                                                <div
-                                                                    onClick={() => setEditingAssetValue({ id: asset._id, field: 'targetValue', value: String(asset.record.targetValue) })}
-                                                                    className="cursor-pointer hover:bg-gray-100 px-2 py-1 rounded text-right"
-                                                                >
-                                                                    {formatBDT(asset.record.targetValue)}
-                                                                </div>
-                                                            )}
+                                                    <td className="px-2 py-3 text-right font-medium text-emerald-700 border-l border-gray-100">{formatBDT(stat.earned)}</td>
 
-                                                            {asset.record.targetValue > 0 && (
-                                                                <button
-                                                                    onClick={() => handleAchieveTarget(asset)}
-                                                                    className="opacity-0 group-hover:opacity-100 transition-opacity bg-green-100 text-green-700 p-1 rounded hover:bg-green-200 text-xs"
-                                                                    title="Mark as Achieved"
-                                                                >
-                                                                    ✓
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    </td>
+                                                    {/* Monthly Columns */}
+                                                    {stat.monthlyIncome && stat.monthlyIncome.map((amount, idx) => (
+                                                        <td key={idx} className="px-2 py-3 text-right text-gray-600 border-l border-gray-100/50 text-xs">
+                                                            {amount > 0 ? amount.toLocaleString('en-BD') : '-'}
+                                                        </td>
+                                                    ))}
 
-                                                    {/* End Price */}
-                                                    <td className="px-2 py-3 text-right border-l border-gray-100">
-                                                        {editingAssetValue && editingAssetValue.id === asset._id && editingAssetValue.field === 'endPrice' ? (
-                                                            <input
-                                                                autoFocus
-                                                                type="number"
-                                                                value={editingAssetValue.value}
-                                                                onChange={(e) => setEditingAssetValue({ ...editingAssetValue, value: e.target.value })}
-                                                                onBlur={() => handleAssetRecordUpdate(asset._id, 'endPrice', editingAssetValue.value)}
-                                                                onKeyDown={(e) => handleAssetKeyDown(e, asset._id, 'endPrice', editingAssetValue.value)}
-                                                                className="border p-1 w-24 text-right rounded"
-                                                            />
-                                                        ) : (
-                                                            <div
-                                                                onClick={() => setEditingAssetValue({ id: asset._id, field: 'endPrice', value: String(asset.record.endPrice) })}
-                                                                className="cursor-pointer hover:bg-gray-100 px-2 py-1 rounded text-right font-medium"
-                                                            >
-                                                                {formatBDT(asset.record.endPrice)}
-                                                            </div>
-                                                        )}
-                                                    </td>
-
-                                                    {/* Zakat Payment */}
-                                                    <td className="px-2 py-3 text-right font-bold text-violet-700 bg-violet-50/50">
-                                                        {asset.isZakatable ? (
-                                                            `৳${(Math.min(asset.record.startPrice, asset.record.endPrice) * 0.025).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                                        ) : '-'}
-                                                    </td>
-
-                                                    {/* Action */}
-                                                    <td className="px-2 py-3 text-center">
-                                                        <button
-                                                            onClick={() => handleDeleteAsset(asset._id)}
-                                                            className="text-red-500 hover:text-red-700 transition p-2 rounded-full hover:bg-red-50"
-                                                            title="Delete Asset"
-                                                        >
-                                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="size-4">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                                                            </svg>
-                                                        </button>
+                                                    <td className={`px-2 py-3 text-right font-bold border-l border-gray-100 ${stat.variance < 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                                        {stat.variance < 0 && <AlertCircle size={14} className="inline mr-1" />}
+                                                        {stat.variance >= 0 ? '+' : '-'}{formatBDT(Math.abs(stat.variance))}
                                                     </td>
                                                 </tr>
                                             ))
                                         )}
                                     </tbody>
-                                    <tfoot className="bg-gray-50 border-t-2 border-gray-200">
-                                        <tr>
-                                            <td colSpan={3} className="p-4 font-bold text-gray-700 text-right uppercase">Totals</td>
-                                            <td className="p-4 text-right font-bold text-gray-800">
-                                                {formatBDT(assets.reduce((sum, a) => sum + (a.record.startPrice || 0), 0))}
-                                            </td>
-                                            <td className="p-4 text-right font-bold text-gray-800">
-                                                {formatBDT(assets.reduce((sum, a) => sum + (a.record.targetValue || 0), 0))}
-                                            </td>
-                                            <td className="p-4 text-right font-bold text-gray-800">
-                                                {formatBDT(assets.reduce((sum, a) => sum + (a.record.endPrice || 0), 0))}
-                                            </td>
-                                            <td className="p-4 text-right font-bold text-violet-700 text-lg">
-                                                ৳{assets.reduce((sum, a) => sum + (a.isZakatable ? Math.min(a.record.startPrice || 0, a.record.endPrice || 0) * 0.025 : 0), 0).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                            </td>
-                                        </tr>
-                                    </tfoot>
                                 </table>
                             </div>
                         </div>
