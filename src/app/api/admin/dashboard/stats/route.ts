@@ -4,8 +4,6 @@ import dbConnect from "@/lib/db";
 import Bill from "@/models/Bill";
 import Expense from "@/models/Expense";
 import Cashflow from "@/models/Cashflow";
-import Cost from "@/models/Cost";
-import Income from "@/models/Income";
 import LedgerAccount from "@/models/LedgerAccount";
 import LedgerTransaction from "@/models/LedgerTransaction";
 import Asset from "@/models/Asset";
@@ -64,8 +62,7 @@ export async function GET(req: NextRequest) {
     sevenDaysStart.setHours(0, 0, 0, 0);
 
     // Zero-double-count filters:
-    // - Cashflow is the primary historical + live source for Cash In / Cash Out.
-    // - Standalone Income/Cost records have no cashflowId.
+    // - Cashflow is the single source of truth for historical + live Cash In / Cash Out (Cost & Income are mirrors of Cashflow).
     // - Standalone Expense records (e.g. Bill payments BILL-PAY-*, direct entries) do NOT have CF-/COST-/INC- prefixes.
     const nonSyncedExpenseMatch = {
       $or: [
@@ -74,23 +71,12 @@ export async function GET(req: NextRequest) {
         { reference: { $not: /^(CF-|COST-|INC-)/ } },
       ],
     };
-    const standaloneLinkMatch = {
-      $or: [{ cashflowId: { $exists: false } }, { cashflowId: null }],
-    };
 
     const aggregatePeriodCashflow = async (from: Date, to: Date) => {
-      const [cf, inc, cst, exp] = await Promise.all([
+      const [cf, exp] = await Promise.all([
         Cashflow.aggregate([
           { $match: { date: { $gte: from, $lte: to } } },
           { $group: { _id: "$type", total: { $sum: "$amount" } } },
-        ]).catch(() => []),
-        Income.aggregate([
-          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: to } } },
-          { $group: { _id: null, total: { $sum: "$amount" } } },
-        ]).catch(() => []),
-        Cost.aggregate([
-          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: to } } },
-          { $group: { _id: null, total: { $sum: "$amount" } } },
         ]).catch(() => []),
         Expense.aggregate([
           { $match: { ...nonSyncedExpenseMatch, date: { $gte: from, $lte: to } } },
@@ -100,11 +86,9 @@ export async function GET(req: NextRequest) {
 
       const income =
         Number((cf as any[]).find((x) => x._id === "IN")?.total || 0) +
-        Number((inc as any[])[0]?.total || 0) +
         Number((exp as any[]).find((x) => x._id === "income")?.total || 0);
       const expense =
         Number((cf as any[]).find((x) => x._id === "OUT")?.total || 0) +
-        Number((cst as any[])[0]?.total || 0) +
         Number((exp as any[]).find((x) => x._id === "expense")?.total || 0);
 
       return { income, expense };
@@ -117,22 +101,17 @@ export async function GET(req: NextRequest) {
       allBillsSummary,
       accounts,
       twelveMonthCfAgg,
-      twelveMonthIncAgg,
-      twelveMonthCostAgg,
       twelveMonthExpAgg,
       twelveMonthBillsAgg,
       dailyCfAgg,
-      dailyIncAgg,
-      dailyCostAgg,
       dailyExpAgg,
       sevenDayBillsAgg,
       topCatCfAgg,
-      topCatCostAgg,
       topCatExpAgg,
       allAssets,
       counts,
     ] = await Promise.all([
-      // 1. Current period income & expense (unified across Cashflow + standalone Income/Cost + non-synced Expense)
+      // 1. Current period income & expense (Cashflow + non-synced Expense)
       aggregatePeriodCashflow(startDate, endDate),
 
       // 2. Previous period income & expense for comparison %
@@ -186,29 +165,7 @@ export async function GET(req: NextRequest) {
         },
       ]).catch(() => []),
 
-      // 6b. 12-month standalone Income
-      Income.aggregate([
-        { $match: { ...standaloneLinkMatch, date: { $gte: twelveMonthsStart, $lte: endDate } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
-            total: { $sum: "$amount" },
-          },
-        },
-      ]).catch(() => []),
-
-      // 6c. 12-month standalone Cost
-      Cost.aggregate([
-        { $match: { ...standaloneLinkMatch, date: { $gte: twelveMonthsStart, $lte: endDate } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
-            total: { $sum: "$amount" },
-          },
-        },
-      ]).catch(() => []),
-
-      // 6d. 12-month non-synced Expense (Bill payments & direct entries)
+      // 6b. 12-month non-synced Expense (Bill payments & direct entries)
       Expense.aggregate([
         { $match: { ...nonSyncedExpenseMatch, date: { $gte: twelveMonthsStart, $lte: endDate } } },
         {
@@ -222,7 +179,7 @@ export async function GET(req: NextRequest) {
         },
       ]).catch(() => []),
 
-      // 6e. 12-month Bills monthly due for historical AR fallback
+      // 6c. 12-month Bills monthly due for historical AR fallback
       Bill.aggregate([
         {
           $match: {
@@ -238,7 +195,7 @@ export async function GET(req: NextRequest) {
         },
       ]).catch(() => []),
 
-      // 7a-d. Daily Cashflow / Income / Cost / non-synced Expense in selected range
+      // 7a-b. Daily Cashflow / non-synced Expense in selected range
       Cashflow.aggregate([
         { $match: { date: { $gte: startDate, $lte: endDate } } },
         {
@@ -247,26 +204,6 @@ export async function GET(req: NextRequest) {
               date: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
               type: "$type",
             },
-            total: { $sum: "$amount" },
-          },
-        },
-      ]).catch(() => []),
-
-      Income.aggregate([
-        { $match: { ...standaloneLinkMatch, date: { $gte: startDate, $lte: endDate } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
-            total: { $sum: "$amount" },
-          },
-        },
-      ]).catch(() => []),
-
-      Cost.aggregate([
-        { $match: { ...standaloneLinkMatch, date: { $gte: startDate, $lte: endDate } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
             total: { $sum: "$amount" },
           },
         },
@@ -302,20 +239,9 @@ export async function GET(req: NextRequest) {
         },
       ]).catch(() => []),
 
-      // 9a-c. Top Expense Categories in selected range (unified)
+      // 9a-b. Top Expense Categories in selected range (Cashflow OUT + non-synced Expense)
       Cashflow.aggregate([
         { $match: { type: "OUT", date: { $gte: startDate, $lte: endDate } } },
-        {
-          $group: {
-            _id: { $ifNull: ["$category", "Others"] },
-            total: { $sum: "$amount" },
-            count: { $sum: 1 },
-          },
-        },
-      ]).catch(() => []),
-
-      Cost.aggregate([
-        { $match: { ...standaloneLinkMatch, date: { $gte: startDate, $lte: endDate } } },
         {
           $group: {
             _id: { $ifNull: ["$category", "Others"] },
@@ -457,20 +383,6 @@ export async function GET(req: NextRequest) {
         entry.net = entry.income - entry.expense;
       }
     });
-    (twelveMonthIncAgg as any[]).forEach((row) => {
-      const entry = month12Map.get(row._id);
-      if (entry) {
-        entry.income += Number(row.total || 0);
-        entry.net = entry.income - entry.expense;
-      }
-    });
-    (twelveMonthCostAgg as any[]).forEach((row) => {
-      const entry = month12Map.get(row._id);
-      if (entry) {
-        entry.expense += Number(row.total || 0);
-        entry.net = entry.income - entry.expense;
-      }
-    });
     (twelveMonthExpAgg as any[]).forEach((row) => {
       const entry = month12Map.get(row._id?.month);
       if (entry) {
@@ -535,30 +447,12 @@ export async function GET(req: NextRequest) {
       dateFormat: "%Y-%m-%d" | "%Y-%m" | "%Y",
       buckets: Array<{ key: string; label: string; periodEnd: Date }>
     ) => {
-      const [cfAgg, incAgg, costAgg, expAgg, billsAgg, arApAgg] = await Promise.all([
+      const [cfAgg, expAgg, billsAgg, arApAgg] = await Promise.all([
         Cashflow.aggregate([
           { $match: { date: { $gte: from, $lte: endDate } } },
           {
             $group: {
               _id: { k: { $dateToString: { format: dateFormat, date: "$date" } }, type: "$type" },
-              total: { $sum: "$amount" },
-            },
-          },
-        ]).catch(() => []),
-        Income.aggregate([
-          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: endDate } } },
-          {
-            $group: {
-              _id: { $dateToString: { format: dateFormat, date: "$date" } },
-              total: { $sum: "$amount" },
-            },
-          },
-        ]).catch(() => []),
-        Cost.aggregate([
-          { $match: { ...standaloneLinkMatch, date: { $gte: from, $lte: endDate } } },
-          {
-            $group: {
-              _id: { $dateToString: { format: dateFormat, date: "$date" } },
               total: { $sum: "$amount" },
             },
           },
@@ -627,20 +521,6 @@ export async function GET(req: NextRequest) {
         if (entry) {
           if (row._id?.type === "IN") entry.income += Number(row.total || 0);
           else if (row._id?.type === "OUT") entry.expense += Number(row.total || 0);
-          entry.net = entry.income - entry.expense;
-        }
-      });
-      (incAgg as any[]).forEach((row) => {
-        const entry = rowMap.get(row._id);
-        if (entry) {
-          entry.income += Number(row.total || 0);
-          entry.net = entry.income - entry.expense;
-        }
-      });
-      (costAgg as any[]).forEach((row) => {
-        const entry = rowMap.get(row._id);
-        if (entry) {
-          entry.expense += Number(row.total || 0);
           entry.net = entry.income - entry.expense;
         }
       });
@@ -745,20 +625,6 @@ export async function GET(req: NextRequest) {
         entry.net = entry.income - entry.expense;
       }
     });
-    (dailyIncAgg as any[]).forEach((row) => {
-      const entry = dailyMap.get(row._id);
-      if (entry) {
-        entry.income += Number(row.total || 0);
-        entry.net = entry.income - entry.expense;
-      }
-    });
-    (dailyCostAgg as any[]).forEach((row) => {
-      const entry = dailyMap.get(row._id);
-      if (entry) {
-        entry.expense += Number(row.total || 0);
-        entry.net = entry.income - entry.expense;
-      }
-    });
     (dailyExpAgg as any[]).forEach((row) => {
       const entry = dailyMap.get(row._id?.date);
       if (entry) {
@@ -785,7 +651,7 @@ export async function GET(req: NextRequest) {
       { name: "Receivable", value: Math.max(0, totalReceivable) },
     ].filter((d) => d.value > 0);
 
-    // Top expense categories (merged across Cashflow OUT + standalone Cost + non-synced Expense)
+    // Top expense categories (merged across Cashflow OUT + non-synced Expense)
     const catTotalsMap = new Map<string, { amount: number; count: number }>();
     const addCatRows = (rows: any[]) => {
       for (const r of rows) {
@@ -797,7 +663,6 @@ export async function GET(req: NextRequest) {
       }
     };
     addCatRows(topCatCfAgg as any[]);
-    addCatRows(topCatCostAgg as any[]);
     addCatRows(topCatExpAgg as any[]);
 
     const topExpenseCategories = Array.from(catTotalsMap.entries())
