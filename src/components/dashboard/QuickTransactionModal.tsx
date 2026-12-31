@@ -25,6 +25,8 @@ const formatLocalDate = (date: Date) => {
 export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ isOpen, onClose }) => {
     const [loading, setLoading] = useState(false);
     const [accounts, setAccounts] = useState<AccountOption[]>([]);
+    const [expenseCategories, setExpenseCategories] = useState<string[]>(COST_CATEGORIES);
+    const [incomeCategories, setIncomeCategories] = useState<string[]>(INCOME_SOURCES);
     const [formData, setFormData] = useState({
         date: formatLocalDate(new Date()),
         type: 'OUT' as 'IN' | 'OUT',
@@ -48,6 +50,21 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
                         ...prev,
                         paymentAccountId: prev.paymentAccountId || cashAcc._id,
                     }));
+                }
+            })
+            .catch(() => {});
+
+        fetch('/api/admin/expenses-incomes/categories')
+            .then((r) => (r.ok ? r.json() : { categories: [] }))
+            .then((data) => {
+                const cats = Array.isArray(data.categories) ? data.categories : [];
+                if (cats.length > 0) {
+                    const exp = Array.from(new Set([...COST_CATEGORIES, ...cats.filter((c: any) => c.type === 'expense').map((c: any) => c.name)]))
+                        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+                    const inc = Array.from(new Set([...INCOME_SOURCES, ...cats.filter((c: any) => c.type === 'income').map((c: any) => c.name)]))
+                        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+                    setExpenseCategories(exp);
+                    setIncomeCategories(inc);
                 }
             })
             .catch(() => {});
@@ -232,7 +249,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
                                 className="w-full border border-gray-300 p-2 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white"
                             >
                                 <option value="">Select Category</option>
-                                {COST_CATEGORIES.map(cat => (
+                                {expenseCategories.map(cat => (
                                     <option key={cat} value={cat}>{cat}</option>
                                 ))}
                             </select>
@@ -252,7 +269,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
                                 className="w-full border border-gray-300 p-2 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white"
                             >
                                 <option value="">Select Source</option>
-                                {INCOME_SOURCES.map(src => (
+                                {incomeCategories.map(src => (
                                     <option key={src} value={src}>{src}</option>
                                 ))}
                             </select>

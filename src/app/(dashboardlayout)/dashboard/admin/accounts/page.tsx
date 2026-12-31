@@ -75,7 +75,7 @@ export default function AccountsPage() {
   const [accName, setAccName] = useState("");
   const [accCategory, setAccCategory] = useState<"Bank" | "MFS" | "Cash" | "Other">("Bank");
   const [accCurrency, setAccCurrency] = useState<AccountCurrency>("BDT");
-  const [accOpeningBalance, setAccOpeningBalance] = useState(0);
+  const [accOpeningBalance, setAccOpeningBalance] = useState<string>("");
   const [accNumber, setAccNumber] = useState("");
   const [bankName, setBankName] = useState("");
   const [branchName, setBranchName] = useState("");
@@ -89,7 +89,7 @@ export default function AccountsPage() {
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [entryAccount, setEntryAccount] = useState<any>(null);
   const [entryType, setEntryType] = useState<"debit" | "credit">("debit");
-  const [entryAmount, setEntryAmount] = useState<number>(0);
+  const [entryAmount, setEntryAmount] = useState<string>("");
   const [entryDescription, setEntryDescription] = useState("");
   const [entryReference, setEntryReference] = useState("");
   const [savingEntry, setSavingEntry] = useState(false);
@@ -98,7 +98,7 @@ export default function AccountsPage() {
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [fromAccountId, setFromAccountId] = useState("");
   const [toAccountId, setToAccountId] = useState("");
-  const [transferAmount, setTransferAmount] = useState<number>(0);
+  const [transferAmount, setTransferAmount] = useState<string>("");
   const [transferNote, setTransferNote] = useState("");
   const [savingTransfer, setSavingTransfer] = useState(false);
 
@@ -136,7 +136,7 @@ export default function AccountsPage() {
     setAccName("");
     setAccCategory("Bank");
     setAccCurrency("BDT");
-    setAccOpeningBalance(0);
+    setAccOpeningBalance("");
     setAccNumber("");
     setBankName("");
     setBranchName("");
@@ -156,7 +156,7 @@ export default function AccountsPage() {
         ? (acc.currency as AccountCurrency)
         : "BDT"
     );
-    setAccOpeningBalance(Number(acc.openingBalance || 0));
+    setAccOpeningBalance(acc.openingBalance ? String(acc.openingBalance) : "");
     setAccNumber(acc.accountNumber || "");
     setBankName(acc.bankName || "");
     setBranchName(acc.branchName || "");
@@ -180,7 +180,7 @@ export default function AccountsPage() {
         category: accCategory,
         currency: accCurrency,
         type: "asset",
-        openingBalance: accOpeningBalance,
+        openingBalance: Math.max(0, Number(accOpeningBalance) || 0),
         accountNumber: accNumber,
         bankName,
         branchName,
@@ -227,7 +227,7 @@ export default function AccountsPage() {
           ? "credit"
           : "debit";
     setEntryType(ledgerType);
-    setEntryAmount(0);
+    setEntryAmount("");
     setEntryDescription("");
     setEntryReference("");
     setEntryModalOpen(true);
@@ -235,7 +235,8 @@ export default function AccountsPage() {
 
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!entryAccount || entryAmount <= 0 || !entryDescription.trim()) {
+    const numEntryAmount = Number(entryAmount) || 0;
+    if (!entryAccount || numEntryAmount <= 0 || !entryDescription.trim()) {
       toast.error("Amount and description are required");
       return;
     }
@@ -247,7 +248,7 @@ export default function AccountsPage() {
         body: JSON.stringify({
           accountId: entryAccount._id,
           type: entryType,
-          amount: entryAmount,
+          amount: numEntryAmount,
           description: entryDescription,
           reference: entryReference,
         }),
@@ -271,7 +272,7 @@ export default function AccountsPage() {
     setFromAccountId(fromAcc._id);
     const other = accounts.find((a) => a._id !== fromAcc._id && a.type === "asset");
     setToAccountId(other ? other._id : "");
-    setTransferAmount(0);
+    setTransferAmount("");
     setTransferNote("");
     setTransferModalOpen(true);
   };
@@ -282,7 +283,8 @@ export default function AccountsPage() {
       toast.error("Select different source and destination accounts");
       return;
     }
-    if (transferAmount <= 0) {
+    const numTransferAmount = Number(transferAmount) || 0;
+    if (numTransferAmount <= 0) {
       toast.error("Enter a valid transfer amount");
       return;
     }
@@ -294,7 +296,7 @@ export default function AccountsPage() {
         body: JSON.stringify({
           fromAccountId,
           toAccountId,
-          amount: transferAmount,
+          amount: numTransferAmount,
           description: transferNote,
         }),
       });
@@ -700,6 +702,12 @@ export default function AccountsPage() {
                       <SelectItem value="Nagad">Nagad</SelectItem>
                       <SelectItem value="Rocket">Rocket</SelectItem>
                       <SelectItem value="Upay">Upay</SelectItem>
+                      <SelectItem value="Pathao Pay">Pathao Pay</SelectItem>
+                      <SelectItem value="Muktopay">Muktopay</SelectItem>
+                      <SelectItem value="Gpay">Gpay</SelectItem>
+                      <SelectItem value="MCash">MCash</SelectItem>
+                      <SelectItem value="Celfin">Celfin</SelectItem>
+                      <SelectItem value="Tally Pay">Tally Pay</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -752,8 +760,9 @@ export default function AccountsPage() {
                   <Input
                     type="number"
                     min={0}
+                    placeholder="0"
                     value={accOpeningBalance}
-                    onChange={(e) => setAccOpeningBalance(Math.max(0, Number(e.target.value)))}
+                    onChange={(e) => setAccOpeningBalance(e.target.value)}
                   />
                 </div>
               )}
@@ -796,8 +805,9 @@ export default function AccountsPage() {
               <Input
                 type="number"
                 min={1}
+                placeholder="0"
                 value={entryAmount}
-                onChange={(e) => setEntryAmount(Math.max(0, Number(e.target.value)))}
+                onChange={(e) => setEntryAmount(e.target.value)}
                 required
               />
             </div>
@@ -875,8 +885,9 @@ export default function AccountsPage() {
               <Input
                 type="number"
                 min={1}
+                placeholder="0"
                 value={transferAmount}
-                onChange={(e) => setTransferAmount(Math.max(0, Number(e.target.value)))}
+                onChange={(e) => setTransferAmount(e.target.value)}
                 required
               />
             </div>

@@ -16,6 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ArrowLeft, BookOpen, History, Loader2, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
+import Pagination from "@/components/ui/Pagination";
+
+const PAGE_SIZE = 50;
 
 interface AccountLedgerDetailViewProps {
   accountCode: "AP" | "AR";
@@ -33,15 +36,26 @@ export default function AccountLedgerDetailView({
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
 
-  const fetchDetail = async () => {
+  const fetchDetail = async (targetPage = currentPage, searchTerm = search) => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/admin/ledger?accountCode=${accountCode}`);
+      const params = new URLSearchParams();
+      params.set("accountCode", accountCode);
+      params.set("page", String(targetPage));
+      params.set("limit", String(PAGE_SIZE));
+      if (searchTerm.trim()) params.set("search", searchTerm.trim());
+
+      const res = await fetch(`/api/admin/ledger?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
         setAccount(data.account || null);
         setTransactions(data.transactions || []);
+        setTotalCount(data.pagination?.total ?? (data.transactions?.length || 0));
+        setTotalPages(data.pagination?.totalPages ?? 1);
       } else {
         toast.error(`Failed to load ${title}`);
       }
@@ -53,18 +67,23 @@ export default function AccountLedgerDetailView({
   };
 
   useEffect(() => {
-    fetchDetail();
+    setCurrentPage(1);
+    fetchDetail(1, search);
   }, [accountCode]);
 
-  const filtered = transactions.filter((tx) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      (tx.description || "").toLowerCase().includes(q) ||
-      (tx.reference || "").toLowerCase().includes(q) ||
-      new Date(tx.date).toLocaleDateString().toLowerCase().includes(q)
-    );
-  });
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCurrentPage(1);
+    fetchDetail(1, search);
+  };
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    fetchDetail(page, search);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const filtered = transactions;
 
   return (
     <div className="space-y-6">
@@ -98,22 +117,27 @@ export default function AccountLedgerDetailView({
               ৳{Number(account?.currentBalance || 0).toLocaleString()}
             </div>
           </div>
-          <Button variant="outline" size="icon" onClick={fetchDetail} title="Refresh">
+          <Button variant="outline" size="icon" onClick={() => fetchDetail(currentPage, search)} title="Refresh">
             <RefreshCw className="w-4 h-4" />
           </Button>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search this account's transactions / ref / date..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
+        <form onSubmit={handleSearchSubmit} className="flex gap-2 flex-1 max-w-md">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search this account's transactions / ref..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <Button type="submit" variant="secondary" size="sm" className="h-9">
+            Search
+          </Button>
+        </form>
         <Button
           variant="outline"
           onClick={() =>
@@ -178,6 +202,22 @@ export default function AccountLedgerDetailView({
                 ))}
               </TableBody>
             </Table>
+          )}
+          {!loading && totalCount > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+              <p className="text-xs text-muted-foreground">
+                Showing{" "}
+                <span className="font-semibold text-foreground">
+                  {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, totalCount)}
+                </span>{" "}
+                of <span className="font-semibold text-foreground">{totalCount}</span> entries
+              </p>
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={handlePageChange}
+              />
+            </div>
           )}
         </CardContent>
       </Card>

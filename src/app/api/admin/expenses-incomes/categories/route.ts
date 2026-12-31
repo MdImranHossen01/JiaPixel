@@ -3,8 +3,9 @@ import mongoose from "mongoose";
 import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import TransactionCategory from "@/models/TransactionCategory";
+import { COST_CATEGORIES, INCOME_SOURCES } from "@/constants/financials";
 
-const DEFAULT_CATEGORIES: { name: string; type: "expense" | "income"; isSystem: boolean }[] = [
+const BUSINESS_DEFAULT_CATEGORIES: { name: string; type: "expense" | "income"; isSystem: boolean }[] = [
   // Expense categories
   { name: "Server & Hosting", type: "expense", isSystem: true },
   { name: "Domain & Tools", type: "expense", isSystem: true },
@@ -24,16 +25,27 @@ const DEFAULT_CATEGORIES: { name: string; type: "expense" | "income"; isSystem: 
   { name: "Others Income", type: "income", isSystem: true },
 ];
 
+const ALL_DEFAULT_CATEGORIES: { name: string; type: "expense" | "income"; isSystem: boolean }[] = [
+  ...BUSINESS_DEFAULT_CATEGORIES,
+  ...COST_CATEGORIES.map((name) => ({ name, type: "expense" as const, isSystem: true })),
+  ...INCOME_SOURCES.map((name) => ({ name, type: "income" as const, isSystem: true })),
+];
+
+let mergedDefaultsSeeded = false;
+
 async function ensureDefaultCategories() {
-  const count = await TransactionCategory.countDocuments();
-  if (count > 0) return;
-  for (const cat of DEFAULT_CATEGORIES) {
-    await TransactionCategory.updateOne(
-      { name: cat.name, type: cat.type },
-      { $setOnInsert: cat },
-      { upsert: true }
-    );
+  if (mergedDefaultsSeeded) return;
+  const ops = ALL_DEFAULT_CATEGORIES.map((cat) => ({
+    updateOne: {
+      filter: { name: cat.name, type: cat.type },
+      update: { $setOnInsert: cat },
+      upsert: true,
+    },
+  }));
+  if (ops.length > 0) {
+    await TransactionCategory.bulkWrite(ops, { ordered: false }).catch(() => {});
   }
+  mergedDefaultsSeeded = true;
 }
 
 export async function GET(req: NextRequest) {
@@ -54,7 +66,10 @@ export async function GET(req: NextRequest) {
       query.type = type;
     }
 
-    const categories = await TransactionCategory.find(query).sort({ type: 1, name: 1 }).lean();
+    const categories = await TransactionCategory.find(query).lean();
+    categories.sort((a: any, b: any) =>
+      String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" })
+    );
     return NextResponse.json({ categories });
   } catch (error: any) {
     console.error("Fetch Categories Error:", error);

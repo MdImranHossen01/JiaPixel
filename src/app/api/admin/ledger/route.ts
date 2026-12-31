@@ -19,9 +19,12 @@ export async function GET(req: NextRequest) {
     const accountCode = searchParams.get("accountCode");
     const accountId = searchParams.get("accountId");
     const txType = searchParams.get("type");
+    const category = searchParams.get("category")?.trim() || "";
     const search = searchParams.get("search")?.trim() || "";
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") || "50", 10) || 50));
 
     const accounts = await LedgerAccount.find().sort({ isSystem: -1, createdAt: 1 }).lean();
 
@@ -52,23 +55,46 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const andConditions: any[] = [];
+    if (category && category !== "all") {
+      const escapedCat = category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      andConditions.push({ description: { $regex: escapedCat, $options: "i" } });
+    }
     if (search) {
-      query.$or = [
-        { description: { $regex: search, $options: "i" } },
-        { reference: { $regex: search, $options: "i" } },
-      ];
+      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      andConditions.push({
+        $or: [
+          { description: { $regex: escapedSearch, $options: "i" } },
+          { reference: { $regex: escapedSearch, $options: "i" } },
+        ],
+      });
+    }
+    if (andConditions.length === 1) {
+      Object.assign(query, andConditions[0]);
+    } else if (andConditions.length > 1) {
+      query.$and = andConditions;
     }
 
-    const transactions = await LedgerTransaction.find(query)
-      .populate("account", "name code category type")
-      .sort({ date: -1, _id: -1 })
-      .limit(500)
-      .lean();
+    const [total, transactions] = await Promise.all([
+      LedgerTransaction.countDocuments(query),
+      LedgerTransaction.find(query)
+        .populate("account", "name code category type")
+        .sort({ date: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+    ]);
 
     return NextResponse.json({
       accounts,
       account: targetAccount,
       transactions,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
     });
   } catch (error: any) {
     console.error("Error fetching ledger transactions:", error);

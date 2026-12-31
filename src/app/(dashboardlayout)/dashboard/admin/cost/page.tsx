@@ -172,6 +172,8 @@ export default function CostPage() {
         endDate: formatLocalDate(new Date()) // Today
     });
     const [ledgerAccounts, setLedgerAccounts] = useState<Array<{ _id: string; name: string; code: string; category: string; currentBalance: number }>>([]);
+    const [mergedExpenseCategories, setMergedExpenseCategories] = useState<string[]>(COST_CATEGORIES);
+    const [mergedIncomeCategories, setMergedIncomeCategories] = useState<string[]>(INCOME_SOURCES);
     const [cashflowForm, setCashflowForm] = useState({
         date: formatLocalDate(new Date()),
         type: 'OUT' as 'IN' | 'OUT',
@@ -203,6 +205,20 @@ export default function CostPage() {
 
     useEffect(() => {
         fetchLedgerAccounts();
+        fetch('/api/admin/expenses-incomes/categories')
+            .then((r) => (r.ok ? r.json() : { categories: [] }))
+            .then((data) => {
+                const cats = Array.isArray(data.categories) ? data.categories : [];
+                if (cats.length > 0) {
+                    const exp = Array.from(new Set([...COST_CATEGORIES, ...cats.filter((c: any) => c.type === 'expense').map((c: any) => c.name)]))
+                        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+                    const inc = Array.from(new Set([...INCOME_SOURCES, ...cats.filter((c: any) => c.type === 'income').map((c: any) => c.name)]))
+                        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+                    setMergedExpenseCategories(exp);
+                    setMergedIncomeCategories(inc);
+                }
+            })
+            .catch(() => { });
     }, []);
     const [submittingCashflow, setSubmittingCashflow] = useState(false);
     const [editingCashflow, setEditingCashflow] = useState<CashflowTransaction | null>(null);
@@ -422,7 +438,7 @@ export default function CostPage() {
                 fetchLedgerAccounts();
                 setCashflowForm(prev => ({ ...prev, amount: '', description: '', category: '' }));
                 setEditingCashflow(null);
-                
+
                 // Focus amount field for next entry only if we weren't just editing
                 if (!prevEditing) {
                     if (timerRef.current) clearTimeout(timerRef.current);
@@ -1010,14 +1026,14 @@ export default function CostPage() {
                                                                         </button>
                                                                     </DropdownMenuTrigger>
                                                                     <DropdownMenuContent align="end" className="bg-white">
-                                                                        <DropdownMenuItem 
+                                                                        <DropdownMenuItem
                                                                             onClick={() => handleEdit(cost)}
                                                                             className="flex items-center gap-2 cursor-pointer"
                                                                         >
                                                                             <Edit2 size={14} className="text-blue-500" />
                                                                             <span>Edit</span>
                                                                         </DropdownMenuItem>
-                                                                        <DropdownMenuItem 
+                                                                        <DropdownMenuItem
                                                                             onClick={() => handleDelete(cost._id)}
                                                                             className="flex items-center gap-2 text-red-600 focus:text-red-600 cursor-pointer"
                                                                         >
@@ -1979,14 +1995,14 @@ export default function CostPage() {
                                         >
                                             <option value="">Select Category</option>
                                             {cashflowForm.type === 'IN' ? (
-                                                INCOME_SOURCES.map((source, index) => (
-                                                    <option key={index} value={source}>{source}</option>
-                                                ))
-                                            ) : (
-                                                COST_CATEGORIES.map((category, index) => (
-                                                    <option key={index} value={category}>{category}</option>
-                                                ))
-                                            )}
+                                                    mergedIncomeCategories.map((source, index) => (
+                                                        <option key={index} value={source}>{source}</option>
+                                                    ))
+                                                ) : (
+                                                    mergedExpenseCategories.map((category, index) => (
+                                                        <option key={index} value={category}>{category}</option>
+                                                    ))
+                                                )}
                                         </select>
                                     </div>
                                     <div>
@@ -2092,14 +2108,14 @@ export default function CostPage() {
                                                                     </button>
                                                                 </DropdownMenuTrigger>
                                                                 <DropdownMenuContent align="end" className="bg-white">
-                                                                    <DropdownMenuItem 
+                                                                    <DropdownMenuItem
                                                                         onClick={() => handleCashflowEdit(t)}
                                                                         className="flex items-center gap-2 cursor-pointer"
                                                                     >
                                                                         <Edit2 size={14} className="text-blue-500" />
                                                                         <span>Edit</span>
                                                                     </DropdownMenuItem>
-                                                                    <DropdownMenuItem 
+                                                                    <DropdownMenuItem
                                                                         onClick={() => handleDeleteTransaction(t._id)}
                                                                         className="flex items-center gap-2 text-red-600 focus:text-red-600 cursor-pointer"
                                                                     >

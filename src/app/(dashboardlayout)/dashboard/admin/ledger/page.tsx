@@ -19,6 +19,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Label } from "@/components/ui/label";
 import { BookOpen, Loader2, Plus, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
+import Pagination from "@/components/ui/Pagination";
+
+const PAGE_SIZE = 50;
 
 function LedgerContent() {
   const searchParams = useSearchParams();
@@ -27,9 +30,14 @@ function LedgerContent() {
   const [accounts, setAccounts] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
 
   const [accountFilter, setAccountFilter] = useState(initialAccId);
   const [typeFilter, setTypeFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [categories, setCategories] = useState<Array<{ _id: string; name: string; type: string }>>([]);
   const [search, setSearch] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -38,17 +46,20 @@ function LedgerContent() {
   const [entryOpen, setEntryOpen] = useState(false);
   const [entryAccountId, setEntryAccountId] = useState("");
   const [entryType, setEntryType] = useState<"debit" | "credit">("debit");
-  const [entryAmount, setEntryAmount] = useState(0);
+  const [entryAmount, setEntryAmount] = useState("");
   const [entryDescription, setEntryDescription] = useState("");
   const [entryReference, setEntryReference] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const fetchLedger = async () => {
+  const fetchLedger = async (targetPage = currentPage) => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
+      params.set("page", String(targetPage));
+      params.set("limit", String(PAGE_SIZE));
       if (accountFilter && accountFilter !== "all") params.set("accountId", accountFilter);
       if (typeFilter && typeFilter !== "all") params.set("type", typeFilter);
+      if (categoryFilter && categoryFilter !== "all") params.set("category", categoryFilter);
       if (search.trim()) params.set("search", search.trim());
       if (startDate) params.set("startDate", startDate);
       if (endDate) params.set("endDate", endDate);
@@ -58,6 +69,8 @@ function LedgerContent() {
         const data = await res.json();
         setAccounts(data.accounts || []);
         setTransactions(data.transactions || []);
+        setTotalCount(data.pagination?.total ?? (data.transactions?.length || 0));
+        setTotalPages(data.pagination?.totalPages ?? 1);
         if (!entryAccountId && data.accounts?.length > 0) {
           setEntryAccountId(data.accounts[0]._id);
         }
@@ -72,17 +85,33 @@ function LedgerContent() {
   };
 
   useEffect(() => {
-    fetchLedger();
-  }, [accountFilter, typeFilter, startDate, endDate]);
+    fetch("/api/admin/expenses-incomes/categories")
+      .then((r) => (r.ok ? r.json() : { categories: [] }))
+      .then((data) => setCategories(data.categories || []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    fetchLedger(1);
+  }, [accountFilter, typeFilter, categoryFilter, startDate, endDate]);
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    fetchLedger(page);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchLedger();
+    setCurrentPage(1);
+    fetchLedger(1);
   };
 
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!entryAccountId || entryAmount <= 0 || !entryDescription.trim()) {
+    const numAmount = Number(entryAmount) || 0;
+    if (!entryAccountId || numAmount <= 0 || !entryDescription.trim()) {
       toast.error("Account, amount, and description are required");
       return;
     }
@@ -94,7 +123,7 @@ function LedgerContent() {
         body: JSON.stringify({
           accountId: entryAccountId,
           type: entryType,
-          amount: entryAmount,
+          amount: numAmount,
           description: entryDescription,
           reference: entryReference,
         }),
@@ -102,10 +131,11 @@ function LedgerContent() {
       if (res.ok) {
         toast.success("Ledger entry added!");
         setEntryOpen(false);
-        setEntryAmount(0);
+        setEntryAmount("");
         setEntryDescription("");
         setEntryReference("");
-        fetchLedger();
+        setCurrentPage(1);
+        fetchLedger(1);
       } else {
         const err = await res.json();
         toast.error(err.message || "Failed to add entry");
@@ -134,7 +164,7 @@ function LedgerContent() {
             <Plus className="w-4 h-4" />
             Add Journal Entry
           </Button>
-          <Button variant="outline" size="icon" onClick={fetchLedger} title="Refresh">
+          <Button variant="outline" size="icon" onClick={() => fetchLedger(currentPage)} title="Refresh">
             <RefreshCw className="w-4 h-4" />
           </Button>
         </div>
@@ -167,6 +197,20 @@ function LedgerContent() {
                   <SelectItem value="all">All Types</SelectItem>
                   <SelectItem value="debit">Debit</SelectItem>
                   <SelectItem value="credit">Credit</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                <SelectTrigger className="w-[175px] h-9">
+                  <SelectValue placeholder="All Categories" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  <SelectItem value="all">All Categories</SelectItem>
+                  {categories.map((c) => (
+                    <SelectItem key={c._id} value={c.name}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
 
@@ -252,6 +296,22 @@ function LedgerContent() {
               </TableBody>
             </Table>
           )}
+          {!loading && totalCount > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+              <p className="text-xs text-muted-foreground">
+                Showing{" "}
+                <span className="font-semibold text-foreground">
+                  {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, totalCount)}
+                </span>{" "}
+                of <span className="font-semibold text-foreground">{totalCount}</span> entries
+              </p>
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={handlePageChange}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -295,8 +355,9 @@ function LedgerContent() {
                 <Input
                   type="number"
                   min={1}
+                  placeholder="0"
                   value={entryAmount}
-                  onChange={(e) => setEntryAmount(Math.max(0, Number(e.target.value)))}
+                  onChange={(e) => setEntryAmount(e.target.value)}
                   required
                 />
               </div>
