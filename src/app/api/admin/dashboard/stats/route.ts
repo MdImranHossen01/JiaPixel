@@ -334,10 +334,6 @@ export async function GET(req: NextRequest) {
 
     const arAccount = accounts.find((a: any) => a.code === "AR");
     const apAccount = accounts.find((a: any) => a.code === "AP");
-    const liquidAccountIds = accounts
-      .filter((a: any) => ["Bank", "Cash", "MFS"].includes(a.category))
-      .map((a: any) => a._id);
-    const loanCashRefRegex = /^(AP-LOAN-|AR-LOAN-|AP-SEED-|AR-SEED-)/;
 
     // Fetch monthly AR & AP ledger deltas for last 12 months
     const arApAccountIds = [arAccount?._id, apAccount?._id].filter(Boolean);
@@ -423,8 +419,8 @@ export async function GET(req: NextRequest) {
       }
     });
 
-    // Compute forward cumulative Closing Balance (Cashflow + non-synced Expense + Loan liquid account movements)
-    const [pre12CfAgg, pre12ExpAgg, pre12LoanCashAgg, month12LoanCashAgg] = await Promise.all([
+    // Compute forward cumulative Closing Balance (pure Income - Expense matching /admin/cost; unaffected by personal loans)
+    const [pre12CfAgg, pre12ExpAgg] = await Promise.all([
       Cashflow.aggregate([
         { $match: { date: { $lt: twelveMonthsStart } } },
         { $group: { _id: "$type", total: { $sum: "$amount" } } },
@@ -433,59 +429,16 @@ export async function GET(req: NextRequest) {
         { $match: { ...nonSyncedExpenseMatch, date: { $lt: twelveMonthsStart } } },
         { $group: { _id: "$type", total: { $sum: "$amount" } } },
       ]).catch(() => []),
-      liquidAccountIds.length > 0
-        ? LedgerTransaction.aggregate([
-            {
-              $match: {
-                account: { $in: liquidAccountIds },
-                reference: { $regex: loanCashRefRegex },
-                date: { $lt: twelveMonthsStart },
-              },
-            },
-            {
-              $group: {
-                _id: null,
-                debit: { $sum: { $cond: [{ $eq: ["$type", "debit"] }, "$amount", 0] } },
-                credit: { $sum: { $cond: [{ $eq: ["$type", "credit"] }, "$amount", 0] } },
-              },
-            },
-          ]).catch(() => [])
-        : Promise.resolve([]),
-      liquidAccountIds.length > 0
-        ? LedgerTransaction.aggregate([
-            {
-              $match: {
-                account: { $in: liquidAccountIds },
-                reference: { $regex: loanCashRefRegex },
-                date: { $gte: twelveMonthsStart, $lte: endDate },
-              },
-            },
-            {
-              $group: {
-                _id: { $dateToString: { format: "%Y-%m", date: "$date" } },
-                debit: { $sum: { $cond: [{ $eq: ["$type", "debit"] }, "$amount", 0] } },
-                credit: { $sum: { $cond: [{ $eq: ["$type", "credit"] }, "$amount", 0] } },
-              },
-            },
-          ]).catch(() => [])
-        : Promise.resolve([]),
     ]);
-
-    const loanCashByMonth12 = new Map<string, number>();
-    (month12LoanCashAgg as any[]).forEach((row) => {
-      if (row._id) loanCashByMonth12.set(row._id, Number(row.debit || 0) - Number(row.credit || 0));
-    });
 
     let runningClosing =
       (Number((pre12CfAgg as any[]).find((x) => x._id === "IN")?.total || 0) -
         Number((pre12CfAgg as any[]).find((x) => x._id === "OUT")?.total || 0)) +
       (Number((pre12ExpAgg as any[]).find((x) => x._id === "income")?.total || 0) -
-        Number((pre12ExpAgg as any[]).find((x) => x._id === "expense")?.total || 0)) +
-      (Number((pre12LoanCashAgg as any[])[0]?.debit || 0) -
-        Number((pre12LoanCashAgg as any[])[0]?.credit || 0));
+        Number((pre12ExpAgg as any[]).find((x) => x._id === "expense")?.total || 0));
 
     for (let i = 0; i < months12.length; i++) {
-      runningClosing += months12[i].net + (loanCashByMonth12.get(months12[i].month) || 0);
+      runningClosing += months12[i].net;
       months12[i].closingBalance = Math.round(runningClosing);
     }
 
@@ -537,7 +490,7 @@ export async function GET(req: NextRequest) {
       dateFormat: "%Y-%m-%d" | "%Y-%m" | "%Y",
       buckets: Array<{ key: string; label: string; periodEnd: Date }>
     ) => {
-      const [preCfAgg, preExpAgg, preLoanCashAgg, loanCashAgg, cfAgg, expAgg, billsAgg, arApAgg] = await Promise.all([
+      const [preCfAgg, preExpAgg, cfAgg, expAgg, billsAgg, arApAgg] = await Promise.all([
         Cashflow.aggregate([
           { $match: { date: { $lt: from } } },
           { $group: { _id: "$type", total: { $sum: "$amount" } } },
@@ -546,42 +499,6 @@ export async function GET(req: NextRequest) {
           { $match: { ...nonSyncedExpenseMatch, date: { $lt: from } } },
           { $group: { _id: "$type", total: { $sum: "$amount" } } },
         ]).catch(() => []),
-        liquidAccountIds.length > 0
-          ? LedgerTransaction.aggregate([
-              {
-                $match: {
-                  account: { $in: liquidAccountIds },
-                  reference: { $regex: loanCashRefRegex },
-                  date: { $lt: from },
-                },
-              },
-              {
-                $group: {
-                  _id: null,
-                  debit: { $sum: { $cond: [{ $eq: ["$type", "debit"] }, "$amount", 0] } },
-                  credit: { $sum: { $cond: [{ $eq: ["$type", "credit"] }, "$amount", 0] } },
-                },
-              },
-            ]).catch(() => [])
-          : Promise.resolve([]),
-        liquidAccountIds.length > 0
-          ? LedgerTransaction.aggregate([
-              {
-                $match: {
-                  account: { $in: liquidAccountIds },
-                  reference: { $regex: loanCashRefRegex },
-                  date: { $gte: from, $lte: endDate },
-                },
-              },
-              {
-                $group: {
-                  _id: { $dateToString: { format: dateFormat, date: "$date" } },
-                  debit: { $sum: { $cond: [{ $eq: ["$type", "debit"] }, "$amount", 0] } },
-                  credit: { $sum: { $cond: [{ $eq: ["$type", "credit"] }, "$amount", 0] } },
-                },
-              },
-            ]).catch(() => [])
-          : Promise.resolve([]),
         Cashflow.aggregate([
           { $match: { date: { $gte: from, $lte: endDate } } },
           {
@@ -667,21 +584,14 @@ export async function GET(req: NextRequest) {
         }
       });
 
-      const loanCashByKey = new Map<string, number>();
-      (loanCashAgg as any[]).forEach((row) => {
-        if (row._id) loanCashByKey.set(row._id, Number(row.debit || 0) - Number(row.credit || 0));
-      });
-
       let rClosing =
         (Number((preCfAgg as any[]).find((x) => x._id === "IN")?.total || 0) -
           Number((preCfAgg as any[]).find((x) => x._id === "OUT")?.total || 0)) +
         (Number((preExpAgg as any[]).find((x) => x._id === "income")?.total || 0) -
-          Number((preExpAgg as any[]).find((x) => x._id === "expense")?.total || 0)) +
-        (Number((preLoanCashAgg as any[])[0]?.debit || 0) -
-          Number((preLoanCashAgg as any[])[0]?.credit || 0));
+          Number((preExpAgg as any[]).find((x) => x._id === "expense")?.total || 0));
 
       for (let i = 0; i < rows.length; i++) {
-        rClosing += rows[i].net + (loanCashByKey.get(rows[i].key) || 0);
+        rClosing += rows[i].net;
         rows[i].closingBalance = Math.round(rClosing);
       }
 
