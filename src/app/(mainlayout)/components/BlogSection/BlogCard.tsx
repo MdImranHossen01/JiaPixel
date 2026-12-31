@@ -142,7 +142,7 @@ const BlogCard: React.FC<BlogCardProps> = ({ blog }) => {
                                 onClick={(e) => {
                                     e.preventDefault();
                                     e.stopPropagation();
-                                    router.push(`/dashboard/admin/manage-blogs/edit/${blog.slug}`);
+                                    router.push(`/admin/manage-blogs/edit/${blog.slug}`);
                                 }}
                             >
                                 <Edit className="mr-2 h-4 w-4" />

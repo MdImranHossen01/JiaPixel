@@ -152,7 +152,7 @@ async function handleIncomingChannelMessage(params: {
     await sendWebPushNotification({
       title: `💬 ${channelLabel}: ${conversation.customerName || 'Customer'}`,
       body: previewBody,
-      url: '/dashboard/admin/inbox',
+      url: '/admin/inbox',
       tag: `inbox-${channel}-${String(savedMsg._id)}`,
     });
   } catch (pushErr) {
@@ -482,7 +482,7 @@ export async function POST(req: NextRequest) {
               await sendWebPushNotification({
                 title: `💬 FB Comment: ${conversation.customerName || commenterName}`,
                 body: rawComment.slice(0, 140),
-                url: '/dashboard/admin/inbox',
+                url: '/admin/inbox',
                 tag: `inbox-fb-comment-${String(savedCommentMsg._id)}`,
               });
             } catch (pushErr) {

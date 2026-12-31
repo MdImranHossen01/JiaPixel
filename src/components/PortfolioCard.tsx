@@ -176,7 +176,7 @@ const PortfolioCard: React.FC<PortfolioCardProps> = ({ portfolio }) => {
                                 <Eye className="mr-2 h-4 w-4" /> View Live
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                                onClick={() => router.push(`/dashboard/admin/manage-portfolios/edit/${portfolio.slug}`)}
+                                onClick={() => router.push(`/admin/manage-portfolios/edit/${portfolio.slug}`)}
                                 className="cursor-pointer"
                             >
                                 <Edit className="mr-2 h-4 w-4" /> Edit Details

@@ -6,7 +6,7 @@ export async function POST(req: NextRequest) {
     const result = await sendWebPushNotification({
       title: "🔔 টেস্ট পুশ নোটিফিকেশন (Jiapixel)",
       body: "অভিনন্দন! আপনার মোবাইল ও ল্যাপটপে পুশ নোটিফিকেশন সফলভাবে কাজ করছে।",
-      url: "/dashboard/admin/manage-requests",
+      url: "/admin/manage-requests",
     });
 
     return NextResponse.json({

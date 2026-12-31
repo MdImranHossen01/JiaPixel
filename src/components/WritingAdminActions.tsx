@@ -68,13 +68,13 @@ export default function WritingAdminActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-0 shadow-lg">
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-writings/create")}
+                    onClick={() => router.push("/admin/manage-writings/create")}
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Create New
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-writings")}
+                    onClick={() => router.push("/admin/manage-writings")}
                 >
                     <LayoutGrid className="mr-2 h-4 w-4" />
                     Manage
@@ -82,7 +82,7 @@ export default function WritingAdminActions({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() =>
-                        router.push(`/dashboard/admin/manage-writings/edit/${writingSlug}`)
+                        router.push(`/admin/manage-writings/edit/${writingSlug}`)
                     }
                 >
                     <Edit className="mr-2 h-4 w-4" />

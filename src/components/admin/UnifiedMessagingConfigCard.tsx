@@ -95,7 +95,7 @@ export function UnifiedMessagingConfigCard({ settings, setSettings }: Props) {
             </CardDescription>
           </div>
           {mc.enabled && (
-            <Link href="/dashboard/admin/inbox">
+            <Link href="/admin/inbox">
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-semibold">
                 Open Unified Inbox →
               </Button>

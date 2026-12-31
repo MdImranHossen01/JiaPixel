@@ -45,9 +45,9 @@ function LoginForm() {
         if (callbackUrl) {
           router.push(callbackUrl);
         } else if (role === "admin") {
-          router.push("/dashboard/admin");
+          router.push("/admin/dashboard");
         } else {
-          router.push("/dashboard/client");
+          router.push("/dashboard/user");
         }
         router.refresh();
       }

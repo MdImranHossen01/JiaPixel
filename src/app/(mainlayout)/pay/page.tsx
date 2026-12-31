@@ -154,7 +154,7 @@ const PayPage = () => {
         if (success) {
             toast.success("Payment submitted successfully! Admin will verify it shortly.");
             if (session) {
-                router.push("/dashboard/client/transactions");
+                router.push("/dashboard/user/transactions");
             } else {
                 router.push("/");
             }
@@ -192,7 +192,7 @@ Please verify my payment. Thank you!`;
 
             // Redirect local page
             if (session) {
-                router.push("/dashboard/client/transactions");
+                router.push("/dashboard/user/transactions");
             } else {
                 router.push("/");
             }

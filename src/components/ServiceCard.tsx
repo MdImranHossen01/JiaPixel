@@ -108,7 +108,7 @@ export default function ServiceCard({ service }: any) {
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  router.push(`/dashboard/admin/manage-services/edit/${service.slug}`);
+                  router.push(`/admin/manage-services/edit/${service.slug}`);
                 }}
               >
                 <Edit className="mr-2 h-4 w-4" />

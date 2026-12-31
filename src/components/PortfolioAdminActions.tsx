@@ -84,14 +84,14 @@ export default function PortfolioAdminActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 p-1">
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-portfolios/create")}
+                    onClick={() => router.push("/admin/manage-portfolios/create")}
                     className="cursor-pointer"
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Create New
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-portfolios")}
+                    onClick={() => router.push("/admin/manage-portfolios")}
                     className="cursor-pointer"
                 >
                     <LayoutGrid className="mr-2 h-4 w-4" />
@@ -100,7 +100,7 @@ export default function PortfolioAdminActions({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() =>
-                        router.push(`/dashboard/admin/manage-portfolios/edit/${portfolioSlug}`)
+                        router.push(`/admin/manage-portfolios/edit/${portfolioSlug}`)
                     }
                     className="cursor-pointer"
                 >

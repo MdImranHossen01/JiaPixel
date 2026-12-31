@@ -67,13 +67,13 @@ export default function BlogAdminActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-0 shadow-lg">
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-blogs/create")}
+                    onClick={() => router.push("/admin/manage-blogs/create")}
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Create New
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-blogs")}
+                    onClick={() => router.push("/admin/manage-blogs")}
                 >
                     <LayoutGrid className="mr-2 h-4 w-4" />
                     Manage
@@ -81,7 +81,7 @@ export default function BlogAdminActions({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() =>
-                        router.push(`/dashboard/admin/manage-blogs/edit/${blogSlug}`)
+                        router.push(`/admin/manage-blogs/edit/${blogSlug}`)
                     }
                 >
                     <Edit className="mr-2 h-4 w-4" />

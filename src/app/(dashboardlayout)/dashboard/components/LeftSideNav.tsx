@@ -66,8 +66,8 @@ function isUrlActive(
     if (pathname !== itemPath) {
       if (
         itemPath === '/dashboard' ||
-        itemPath === '/dashboard/admin' ||
-        itemPath === '/dashboard/client'
+        itemPath === '/admin/dashboard' ||
+        itemPath === '/dashboard/user'
       ) {
         return false;
       }
@@ -271,7 +271,7 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
   };
 
   const handleViewProfile = () => {
-    router.push(isAdmin ? '/dashboard/admin' : '/dashboard/client');
+    router.push(isAdmin ? '/admin/dashboard' : '/dashboard/user');
   };
 
   // Grouped Navigation structure matching Swapnobaz nested system
@@ -280,11 +280,8 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       title: 'Overview',
       icon: LayoutDashboard,
       items: [
-        { name: 'Admin Dashboard', href: '/dashboard/admin' },
-        { name: 'Unified Inbox', href: '/dashboard/admin/inbox' },
-        { name: 'Client Portal', href: '/dashboard/client' },
-        { name: 'My Orders', href: '/dashboard/my-orders' },
-        { name: 'My Transactions', href: '/dashboard/client/transactions' },
+        { name: 'Admin Dashboard', href: '/admin/dashboard' },
+        { name: 'Unified Inbox', href: '/admin/inbox' },
       ],
     },
     {
@@ -292,11 +289,11 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       icon: ShoppingBag,
       adminOnly: true,
       items: [
-        { name: 'Custom Orders (Offers)', href: '/dashboard/admin/manage-custom-orders' },
-        { name: 'Manage Bills', href: '/dashboard/admin/manage-bills' },
-        { name: 'Delivery Chalans', href: '/dashboard/admin/chalans' },
-        { name: 'E-Commerce Orders', href: '/dashboard/admin/manage-orders' },
-        { name: 'Landing Requests', href: '/dashboard/admin/manage-requests' },
+        { name: 'Custom Orders (Offers)', href: '/admin/manage-custom-orders' },
+        { name: 'Manage Bills', href: '/admin/manage-bills' },
+        { name: 'Delivery Chalans', href: '/admin/chalans' },
+        { name: 'E-Commerce Orders', href: '/admin/manage-orders' },
+        { name: 'Landing Requests', href: '/admin/manage-requests' },
       ],
     },
     {
@@ -304,14 +301,14 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       icon: CreditCard,
       adminOnly: true,
       items: [
-        { name: 'All Accounts', href: '/dashboard/admin/accounts' },
-        { name: 'Expenses & Incomes', href: '/dashboard/admin/expenses-incomes' },
-        { name: 'Category', href: '/dashboard/admin/expenses-incomes/categories' },
-        { name: 'Accounts Ledger', href: '/dashboard/admin/ledger' },
-        { name: 'Account Payable', href: '/dashboard/admin/ledger/payable' },
-        { name: 'Account Receivable', href: '/dashboard/admin/ledger/receivable' },
-        { name: 'Manage Payments', href: '/dashboard/admin/manage-payments' },
-        { name: 'Manage Costs', href: '/dashboard/admin/cost' },
+        { name: 'All Accounts', href: '/admin/accounts' },
+        { name: 'Cash Inflow & Outflow', href: '/admin/expenses-incomes' },
+        { name: 'Category', href: '/admin/expenses-incomes/categories' },
+        { name: 'Accounts Ledger', href: '/admin/ledger' },
+        { name: 'Account Payable', href: '/admin/ledger/payable' },
+        { name: 'Account Receivable', href: '/admin/ledger/receivable' },
+        { name: 'Manage Payments', href: '/admin/manage-payments' },
+        { name: 'Manage Costs', href: '/admin/cost' },
       ],
     },
     {
@@ -319,10 +316,10 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       icon: Briefcase,
       adminOnly: true,
       items: [
-        { name: 'Manage Projects', href: '/dashboard/admin/manage-projects' },
-        { name: 'Manage Services', href: '/dashboard/admin/manage-services' },
-        { name: 'Manage Products', href: '/dashboard/admin/manage-products' },
-        { name: 'Manage Portfolios', href: '/dashboard/admin/manage-portfolios' },
+        { name: 'Manage Projects', href: '/admin/manage-projects' },
+        { name: 'Manage Services', href: '/admin/manage-services' },
+        { name: 'Manage Products', href: '/admin/manage-products' },
+        { name: 'Manage Portfolios', href: '/admin/manage-portfolios' },
       ],
     },
     {
@@ -330,13 +327,13 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       icon: FileText,
       adminOnly: true,
       items: [
-        { name: 'Manage Blogs', href: '/dashboard/admin/manage-blogs' },
-        { name: 'Manage Posts', href: '/dashboard/admin/manage-posts' },
-        { name: 'Manage Writings', href: '/dashboard/admin/manage-writings' },
-        { name: 'Global Categories', href: '/dashboard/admin/manage-categories' },
-        { name: 'Local Categories', href: '/dashboard/admin/manage-local-categories' },
-        { name: 'Media & Storage', href: '/dashboard/admin/manage-media' },
-        { name: 'Manage Newsletters', href: '/dashboard/admin/manage-newsletters' },
+        { name: 'Manage Blogs', href: '/admin/manage-blogs' },
+        { name: 'Manage Posts', href: '/admin/manage-posts' },
+        { name: 'Manage Writings', href: '/admin/manage-writings' },
+        { name: 'Global Categories', href: '/admin/manage-categories' },
+        { name: 'Local Categories', href: '/admin/manage-local-categories' },
+        { name: 'Media & Storage', href: '/admin/manage-media' },
+        { name: 'Manage Newsletters', href: '/admin/manage-newsletters' },
       ],
     },
     {
@@ -344,8 +341,8 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       icon: Users,
       adminOnly: true,
       items: [
-        { name: 'Manage Clients', href: '/dashboard/admin/manage-client' },
-        { name: 'Manage Users', href: '/dashboard/admin/manage-users' },
+        { name: 'Manage Clients', href: '/admin/manage-client' },
+        { name: 'Manage Users', href: '/admin/manage-users' },
       ],
     },
     {
@@ -353,7 +350,7 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       icon: BarChart3,
       adminOnly: true,
       items: [
-        { name: 'Tracking & Pixels', href: '/dashboard/admin/marketing' },
+        { name: 'Tracking & Pixels', href: '/admin/marketing' },
       ],
     },
   ];
@@ -363,9 +360,9 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
       title: 'Overview',
       icon: LayoutDashboard,
       items: [
-        { name: 'Dashboard', href: '/dashboard/client' },
+        { name: 'Dashboard', href: '/dashboard/user' },
         { name: 'My Orders', href: '/dashboard/my-orders' },
-        { name: 'My Transactions', href: '/dashboard/client/transactions' },
+        { name: 'My Transactions', href: '/dashboard/user/transactions' },
       ],
     },
   ];
@@ -516,13 +513,6 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
               </div>
 
               <div className={`flex items-center gap-1 ${isCompactDesktop ? 'md:hidden' : ''}`}>
-                <button
-                  onClick={handleViewProfile}
-                  className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-lg transition-colors"
-                  title="Profile"
-                >
-                  <User className="h-4 w-4" />
-                </button>
                 <button
                   onClick={handleLogout}
                   className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800/60 rounded-lg transition-colors"

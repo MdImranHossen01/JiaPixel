@@ -246,7 +246,7 @@ export default function ProjectCard({ project, clientMode = false }: ProjectCard
                             <DropdownMenuItem onClick={() => router.push(`/projects/${project.slug}`)}>
                                 <Eye className="mr-2 h-4 w-4" /> View Details
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => router.push(`/dashboard/admin/manage-projects/edit/${project.slug}`)}>
+                            <DropdownMenuItem onClick={() => router.push(`/admin/manage-projects/edit/${project.slug}`)}>
                                 <Edit className="mr-2 h-4 w-4" /> Edit Project
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />

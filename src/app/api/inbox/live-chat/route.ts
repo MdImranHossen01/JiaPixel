@@ -163,7 +163,7 @@ export async function POST(req: NextRequest) {
       await sendWebPushNotification({
         title: `💬 Website Chat: ${conversation.customerName || 'Visitor'}`,
         body: (text || '[Image]').slice(0, 140),
-        url: '/dashboard/admin/inbox',
+        url: '/admin/inbox',
         tag: `inbox-website-${String(customerMsg._id)}`,
       });
     } catch (pushErr) {

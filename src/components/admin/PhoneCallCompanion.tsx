@@ -1338,13 +1338,13 @@ export function LiveCallScreenPop() {
           </div>
           <div className="flex items-center gap-1.5">
             <Link
-              href="/dashboard/admin/manage-requests"
+              href="/admin/manage-requests"
               className="inline-flex items-center gap-1 rounded-md border border-border bg-background hover:bg-muted px-2 py-1 text-[11px] font-semibold"
             >
               Leads <ExternalLink className="h-3 w-3" />
             </Link>
             <Link
-              href="/dashboard/admin/inbox"
+              href="/admin/inbox"
               className="inline-flex items-center gap-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 px-2 py-1 text-[11px] font-bold"
             >
               Inbox <ExternalLink className="h-3 w-3" />

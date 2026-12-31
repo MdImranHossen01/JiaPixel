@@ -79,13 +79,13 @@ export default function NewsletterAdminActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-0 shadow-lg">
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-newsletters/create")}
+                    onClick={() => router.push("/admin/manage-newsletters/create")}
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Create New
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-newsletters")}
+                    onClick={() => router.push("/admin/manage-newsletters")}
                 >
                     <LayoutGrid className="mr-2 h-4 w-4" />
                     Manage
@@ -93,7 +93,7 @@ export default function NewsletterAdminActions({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() =>
-                        router.push(`/dashboard/admin/manage-newsletters/edit/${newsletterSlug}`)
+                        router.push(`/admin/manage-newsletters/edit/${newsletterSlug}`)
                     }
                 >
                     <Edit className="mr-2 h-4 w-4" />

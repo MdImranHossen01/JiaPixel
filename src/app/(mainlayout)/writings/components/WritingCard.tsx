@@ -153,7 +153,7 @@ const WritingCard: React.FC<WritingCardProps> = ({ writing }) => {
                                     e.preventDefault();
                                     e.stopPropagation();
                                     // Make sure this path exists for managing writings
-                                    router.push(`/dashboard/admin/manage-writings/edit/${writing.slug}`);
+                                    router.push(`/admin/manage-writings/edit/${writing.slug}`);
                                 }}
                             >
                                 <Edit className="mr-2 h-4 w-4" />

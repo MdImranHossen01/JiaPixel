@@ -43,7 +43,7 @@ export async function sendWebPushNotification(payload: PushNotificationPayload) 
       body: payload.body || "একজন কাস্টমার নতুন অর্ডার প্লেস করেছেন।",
       icon: payload.icon || "/Jia-Pixel-Logo.png",
       badge: payload.badge || "/Jia-Pixel-Logo.png",
-      url: payload.url || "/dashboard/admin/manage-requests",
+      url: payload.url || "/admin/manage-requests",
       tag: payload.tag || `jiapixel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     });
 

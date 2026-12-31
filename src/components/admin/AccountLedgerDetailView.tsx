@@ -92,7 +92,7 @@ export default function AccountLedgerDetailView({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => router.push("/dashboard/admin/accounts")}
+            onClick={() => router.push("/admin/accounts")}
             className="mt-0.5"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -143,8 +143,8 @@ export default function AccountLedgerDetailView({
           onClick={() =>
             router.push(
               account?._id
-                ? `/dashboard/admin/ledger?accountId=${account._id}`
-                : "/dashboard/admin/ledger"
+                ? `/admin/ledger?accountId=${account._id}`
+                : "/admin/ledger"
             )
           }
           className="gap-1.5"

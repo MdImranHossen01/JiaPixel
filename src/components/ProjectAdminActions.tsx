@@ -41,7 +41,7 @@ export default function ProjectAdminActions({
             });
 
             if (response.ok) {
-                router.push("/dashboard/admin/manage-projects");
+                router.push("/admin/manage-projects");
             } else {
                 alert("Failed to delete project");
             }
@@ -66,13 +66,13 @@ export default function ProjectAdminActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-0 shadow-lg">
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-projects/create")}
+                    onClick={() => router.push("/admin/manage-projects/create")}
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Create New
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-projects")}
+                    onClick={() => router.push("/admin/manage-projects")}
                 >
                     <LayoutGrid className="mr-2 h-4 w-4" />
                     Manage
@@ -80,7 +80,7 @@ export default function ProjectAdminActions({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() =>
-                        router.push(`/dashboard/admin/manage-projects/edit/${projectSlug}`)
+                        router.push(`/admin/manage-projects/edit/${projectSlug}`)
                     }
                 >
                     <Edit className="mr-2 h-4 w-4" />

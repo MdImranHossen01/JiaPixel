@@ -67,13 +67,13 @@ export default function ServiceAdminActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-0 shadow-lg">
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-services/create")}
+                    onClick={() => router.push("/admin/manage-services/create")}
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Create New
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-services")}
+                    onClick={() => router.push("/admin/manage-services")}
                 >
                     <LayoutGrid className="mr-2 h-4 w-4" />
                     Manage
@@ -81,7 +81,7 @@ export default function ServiceAdminActions({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() =>
-                        router.push(`/dashboard/admin/manage-services/edit/${serviceSlug}`)
+                        router.push(`/admin/manage-services/edit/${serviceSlug}`)
                     }
                 >
                     <Edit className="mr-2 h-4 w-4" />

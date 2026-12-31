@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
       body: paymentVerification?.verified
         ? `TrxID: ${paymentVerification.trxId} (${paymentVerification.clientName || paymentVerification.senderNumber})`
         : text.slice(0, 140),
-      url: paymentVerification?.verified ? `/dashboard/admin/manage-payments` : `/dashboard/admin/inbox`,
+      url: paymentVerification?.verified ? `/admin/manage-payments` : `/admin/inbox`,
       tag: `sms-${String(savedMsg._id)}`,
     }).catch(() => {});
 

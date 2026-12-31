@@ -208,6 +208,35 @@
   height: 0;
 }
 
+/* Dashboard Mobile: Hide scrollbars & enforce 2px left/right page padding */
+@media (max-width: 767px) {
+  html.dashboard-page,
+  html.dashboard-page body,
+  html:has(.dashboard-shell),
+  html:has(.dashboard-shell) body,
+  .dashboard-shell,
+  .dashboard-shell * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  html.dashboard-page::-webkit-scrollbar,
+  html.dashboard-page body::-webkit-scrollbar,
+  html:has(.dashboard-shell)::-webkit-scrollbar,
+  html:has(.dashboard-shell) body::-webkit-scrollbar,
+  .dashboard-shell::-webkit-scrollbar,
+  .dashboard-shell *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
+  .dashboard-content-root > * {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}
+
 /* Lenis Recommended Styles */
 html.lenis, html.lenis body {
   height: auto;

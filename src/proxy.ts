@@ -4,97 +4,64 @@ import { getToken } from "next-auth/jwt";
 
 type UserRole = "admin" | "user";
 
-type RouteConfig = {
-  exact: string[];
-  patterns: RegExp[];
-};
-
-const authRoutes = [
-  "/login",
-  "/register"
-];
-
-const commonProtectedRoutes: RouteConfig = {
-  exact: ["/dashboard"],
-  patterns: [/^\/dashboard($|\/)/], // Protect all dashboard routes
-};
-
-const adminProtectedRoutes: RouteConfig = {
-  exact: [],
-  patterns: [/^\/dashboard\/admin/], // Protect admin sub-routes
-};
-
-const isAuthRoute = (pathname: string) => {
-  return authRoutes.some((route: string) => route === pathname);
-};
-
-const isRouteMatches = (pathname: string, routes: RouteConfig): boolean => {
-  if (routes.exact.includes(pathname)) {
-    return true;
-  }
-  return routes.patterns.some((pattern: RegExp) => pattern.test(pathname));
-};
-
-const getRouteOwner = (
-  pathname: string
-): "admin" | "user" | "common" | "null" => {
-  if (isRouteMatches(pathname, adminProtectedRoutes)) {
-    return "admin";
-  }
-  if (isRouteMatches(pathname, commonProtectedRoutes)) {
-    return "common";
-  }
-  return "null";
-};
-
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
+  // Backward-compatible redirects for legacy /dashboard/admin* and /dashboard/client* URLs
+  if (pathname === "/dashboard/admin") {
+    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+  }
+  if (pathname.startsWith("/dashboard/admin/")) {
+    const newPath = pathname.replace(/^\/dashboard\/admin\//, "/admin/");
+    const target = new URL(newPath + request.nextUrl.search, request.url);
+    return NextResponse.redirect(target);
+  }
+  if (pathname === "/dashboard/client") {
+    return NextResponse.redirect(new URL("/dashboard/user", request.url));
+  }
+  if (pathname.startsWith("/dashboard/client/")) {
+    const newPath = pathname.replace(/^\/dashboard\/client\//, "/dashboard/user/");
+    const target = new URL(newPath + request.nextUrl.search, request.url);
+    return NextResponse.redirect(target);
+  }
 
-  // Check if route requires authentication
-  const routeOwner = getRouteOwner(pathname);
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isDashboardRoute = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
 
-  // If route is not protected, proceed immediately WITHOUT calling getToken
-  // This saves significant CPU for all public page visits (home, blogs, etc.)
-  if (routeOwner === "null") {
+  if (!isAdminRoute && !isDashboardRoute) {
     return NextResponse.next();
   }
 
-  // Get the session token using NextAuth (this contains your JWT tokens)
-  // Only fetched for protected routes
   const token = await getToken({
     req: request,
-    secret: process.env.NEXTAUTH_SECRET
+    secret: process.env.NEXTAUTH_SECRET,
   });
 
   const isAuthenticated = !!token;
-  const userRole = token?.role as UserRole || null;
+  const userRole = (token?.role as UserRole) || null;
 
-  // If route is protected and user is not authenticated, redirect to login
   if (!isAuthenticated) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  // Check admin routes - if user is not admin, redirect to unauthorized
-  if (routeOwner === "admin" && userRole !== "admin") {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+  // Protect /admin/* strictly for admin role
+  if (isAdminRoute && userRole !== "admin") {
+    return NextResponse.redirect(new URL("/dashboard/user", request.url));
   }
 
-  // Do not require custom API accessToken here: NextAuth session is sufficient for
-  // dashboard layout. Requiring token.accessToken sent logged-in users to /login
-  // when the JWT field was missing or not decoded the same as on the client.
+  // Admin landing on /dashboard or /dashboard/user -> redirect to /admin/dashboard
+  if (
+    userRole === "admin" &&
+    (pathname === "/dashboard" || pathname === "/dashboard/user" || pathname.startsWith("/dashboard/user/"))
+  ) {
+    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+  }
 
-  // Allow the request to proceed
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: [
-    // Only run proxy on dashboard routes where authentication is needed
-    // This reduces unnecessary proxy calls for all public pages (home, blogs, portfolios, etc.)
-    '/dashboard(.*)',
-
-  ],
+  matcher: ["/dashboard(.*)", "/admin(.*)"],
 };

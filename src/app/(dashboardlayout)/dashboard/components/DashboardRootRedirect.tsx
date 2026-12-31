@@ -23,9 +23,9 @@ export default function DashboardRootRedirect() {
     }
 
     if (session.user?.role === 'admin') {
-      router.replace('/dashboard/admin');
+      router.replace('/admin/dashboard');
     } else {
-      router.replace('/dashboard/client');
+      router.replace('/dashboard/user');
     }
   }, [session, status, router]);
 

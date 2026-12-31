@@ -68,13 +68,13 @@ export default function CategoryAdminActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-0 shadow-lg">
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-categories/create")}
+                    onClick={() => router.push("/admin/manage-categories/create")}
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Create New
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/dashboard/admin/manage-categories")}
+                    onClick={() => router.push("/admin/manage-categories")}
                 >
                     <LayoutGrid className="mr-2 h-4 w-4" />
                     Manage
@@ -82,7 +82,7 @@ export default function CategoryAdminActions({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                     onClick={() =>
-                        router.push(`/dashboard/admin/manage-categories/edit/${categorySlug}`)
+                        router.push(`/admin/manage-categories/edit/${categorySlug}`)
                     }
                 >
                     <Edit className="mr-2 h-4 w-4" />

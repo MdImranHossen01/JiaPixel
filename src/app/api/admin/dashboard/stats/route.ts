@@ -4,6 +4,8 @@ import dbConnect from "@/lib/db";
 import Bill from "@/models/Bill";
 import Expense from "@/models/Expense";
 import LedgerAccount from "@/models/LedgerAccount";
+import LedgerTransaction from "@/models/LedgerTransaction";
+import Asset from "@/models/Asset";
 import CustomOrder from "@/models/CustomOrder";
 import Order from "@/models/Order";
 import LandingRequest from "@/models/LandingRequest";
@@ -50,6 +52,7 @@ export async function GET(req: NextRequest) {
     prevStartDate.setHours(0, 0, 0, 0);
 
     const sixMonthsStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const twelveMonthsStart = new Date(now.getFullYear(), now.getMonth() - 11, 1);
     const sevenDaysStart = new Date(now);
     sevenDaysStart.setDate(sevenDaysStart.getDate() - 6);
     sevenDaysStart.setHours(0, 0, 0, 0);
@@ -60,10 +63,12 @@ export async function GET(req: NextRequest) {
       periodBillsAgg,
       allBillsSummary,
       accounts,
-      sixMonthCashflowAgg,
+      twelveMonthCashflowAgg,
+      preTwelveMonthCashflowAgg,
       dailyRangeAgg,
       sevenDayBillsAgg,
       topExpenseCategoriesAgg,
+      allAssets,
       counts,
     ] = await Promise.all([
       // 1. Current period income & expense from Expense collection
@@ -123,15 +128,26 @@ export async function GET(req: NextRequest) {
       // 5. All Ledger Accounts
       LedgerAccount.find().sort({ isSystem: -1, createdAt: 1 }).lean(),
 
-      // 6. 6-month Income vs Expense compare chart
+      // 6. 12-month Income vs Expense compare & performance trends
       Expense.aggregate([
-        { $match: { date: { $gte: sixMonthsStart, $lte: endDate } } },
+        { $match: { date: { $gte: twelveMonthsStart, $lte: endDate } } },
         {
           $group: {
             _id: {
               month: { $dateToString: { format: "%Y-%m", date: "$date" } },
               type: "$type",
             },
+            total: { $sum: "$amount" },
+          },
+        },
+      ]).catch(() => []),
+
+      // 6b. Pre-12-month net cashflow for opening balance anchor
+      Expense.aggregate([
+        { $match: { date: { $lt: twelveMonthsStart } } },
+        {
+          $group: {
+            _id: "$type",
             total: { $sum: "$amount" },
           },
         },
@@ -183,6 +199,9 @@ export async function GET(req: NextRequest) {
         { $limit: 7 },
       ]).catch(() => []),
 
+      // 9b. Assets for 12-month asset curve
+      Asset.find({}).select("buyingPrice buyingDate").lean().catch(() => []),
+
       // 10. Platform counts across all modules
       Promise.all([
         Category.countDocuments({}).catch(() => 0),
@@ -229,6 +248,33 @@ export async function GET(req: NextRequest) {
       .reduce((s: number, a: any) => s + Number(a.currentBalance || 0), 0);
     const liquidBalance = bankBalance + cashBalance + mfsBalance;
 
+    const arAccount = accounts.find((a: any) => a.code === "AR");
+    const apAccount = accounts.find((a: any) => a.code === "AP");
+
+    // Fetch monthly AR & AP ledger deltas for last 12 months
+    const arApAccountIds = [arAccount?._id, apAccount?._id].filter(Boolean);
+    const arApMonthlyAgg =
+      arApAccountIds.length > 0
+        ? await LedgerTransaction.aggregate([
+            {
+              $match: {
+                account: { $in: arApAccountIds },
+                date: { $gte: twelveMonthsStart, $lte: endDate },
+              },
+            },
+            {
+              $group: {
+                _id: {
+                  account: "$account",
+                  month: { $dateToString: { format: "%Y-%m", date: "$date" } },
+                },
+                debit: { $sum: { $cond: [{ $eq: ["$type", "debit"] }, "$amount", 0] } },
+                credit: { $sum: { $cond: [{ $eq: ["$type", "credit"] }, "$amount", 0] } },
+              },
+            },
+          ]).catch(() => [])
+        : [];
+
     // Bills summary
     const dueBillsRow = (allBillsSummary as any[]).find((b) => b._id === "Due");
     const paidBillsRow = (allBillsSummary as any[]).find((b) => b._id === "Paid");
@@ -236,23 +282,98 @@ export async function GET(req: NextRequest) {
     const dueBillsCount = Number(dueBillsRow?.count || 0);
     const paidBillsCount = Number(paidBillsRow?.count || 0);
 
-    // 6-Month Compare Chart Data
-    const monthlyMap = new Map<string, { month: string; label: string; income: number; expense: number; net: number }>();
-    for (let i = 5; i >= 0; i--) {
+    // Build Last 12 Months Performance Trends (Income, Expense, Closing Balance, AR, AP, Assets)
+    const months12: Array<{
+      month: string;
+      label: string;
+      monthEnd: Date;
+      income: number;
+      expense: number;
+      net: number;
+      closingBalance: number;
+      ar: number;
+      ap: number;
+      assets: number;
+    }> = [];
+
+    for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const label = d.toLocaleString("en-US", { month: "short" });
-      monthlyMap.set(key, { month: key, label, income: 0, expense: 0, net: 0 });
+      const label = `${d.toLocaleString("en-US", { month: "short" })} ${String(d.getFullYear()).slice(-2)}`;
+      const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+      months12.push({
+        month: key,
+        label,
+        monthEnd,
+        income: 0,
+        expense: 0,
+        net: 0,
+        closingBalance: 0,
+        ar: 0,
+        ap: 0,
+        assets: 0,
+      });
     }
-    (sixMonthCashflowAgg as any[]).forEach((row) => {
-      const entry = monthlyMap.get(row._id?.month);
+
+    const month12Map = new Map(months12.map((m) => [m.month, m]));
+    (twelveMonthCashflowAgg as any[]).forEach((row) => {
+      const entry = month12Map.get(row._id?.month);
       if (entry) {
         if (row._id?.type === "income") entry.income += Number(row.total || 0);
         else if (row._id?.type === "expense") entry.expense += Number(row.total || 0);
         entry.net = entry.income - entry.expense;
       }
     });
-    const monthlyCompare = Array.from(monthlyMap.values());
+
+    // Anchor Closing Balance backwards from live liquidBalance so the latest month matches All Accounts exactly
+    let runningLiquid = liquidBalance;
+    for (let i = months12.length - 1; i >= 0; i--) {
+      months12[i].closingBalance = Math.round(runningLiquid);
+      runningLiquid -= months12[i].net;
+    }
+
+    // Anchor AR & AP backwards from live balances
+    const arDeltaByMonth = new Map<string, number>();
+    const apDeltaByMonth = new Map<string, number>();
+    (arApMonthlyAgg as any[]).forEach((row) => {
+      const accIdStr = String(row._id?.account || "");
+      const mKey = row._id?.month;
+      if (arAccount && accIdStr === String(arAccount._id)) {
+        // AR is asset: debit increases, credit decreases
+        arDeltaByMonth.set(mKey, Number(row.debit || 0) - Number(row.credit || 0));
+      } else if (apAccount && accIdStr === String(apAccount._id)) {
+        // AP is liability: credit increases, debit decreases
+        apDeltaByMonth.set(mKey, Number(row.credit || 0) - Number(row.debit || 0));
+      }
+    });
+
+    let runningAr = totalReceivable > 0 ? totalReceivable : Number(arAccount?.currentBalance || 0);
+    let runningAp = Number(apAccount?.currentBalance || 0);
+    for (let i = months12.length - 1; i >= 0; i--) {
+      const mKey = months12[i].month;
+      months12[i].ar = Math.max(0, Math.round(runningAr));
+      months12[i].ap = Math.max(0, Math.round(runningAp));
+      runningAr -= arDeltaByMonth.get(mKey) || 0;
+      runningAp -= apDeltaByMonth.get(mKey) || 0;
+    }
+
+    // Total Assets at each month-end = Fixed/Registered Assets acquired up to monthEnd + max(0, closingBalance) + AR
+    for (const m of months12) {
+      const fixedAssetsVal = (allAssets as any[]).reduce((s, a) => {
+        const bDate = a.buyingDate ? new Date(a.buyingDate) : new Date(0);
+        return bDate <= m.monthEnd ? s + Number(a.buyingPrice || 0) : s;
+      }, 0);
+      m.assets = Math.round(fixedAssetsVal + Math.max(0, m.closingBalance) + m.ar);
+    }
+
+    const monthlyPerformance12 = months12.map(({ monthEnd: _me, ...rest }) => rest);
+    const monthlyCompare = monthlyPerformance12.slice(-6).map((m) => ({
+      month: m.month,
+      label: m.label.split(" ")[0],
+      income: m.income,
+      expense: m.expense,
+      net: m.net,
+    }));
 
     // Daily Trend Chart Data
     const dailyMap = new Map<string, { date: string; label: string; income: number; expense: number; net: number; bills: number; billedAmount: number }>();
@@ -354,6 +475,7 @@ export async function GET(req: NextRequest) {
         accountsCount: accounts.length,
       },
       charts: {
+        monthlyPerformance12,
         monthlyCompare,
         dailyTrend,
         last7Days,

@@ -37,7 +37,7 @@ export async function sendTelegramNotification(data: OrderNotificationData): Pro
 🌐 *সোর্স পেজ:* ${data.source || "Website"}
 ${data.paymentNumber ? `💳 *পেমেন্ট নম্বর:* ${data.paymentNumber}\n` : ""}${data.details ? `📝 *বিবরণ:* ${data.details}\n` : ""}⏰ *সময়:* ${nowFormatted}
 ━━━━━━━━━━━━━━━━━━━━
-🔗 [ড্যাশবোর্ডে দেখুন](https://www.jiapixel.com/dashboard/admin/manage-requests)`;
+🔗 [ড্যাশবোর্ডে দেখুন](https://www.jiapixel.com/admin/manage-requests)`;
 
   try {
     const url = `https://api.telegram.org/bot${botToken}/sendMessage`;

@@ -201,7 +201,7 @@ export default function ServiceWizard({ initialData, isEdit, serviceSlug }: Serv
       if (response.ok) { // Check response.ok instead of relying on result.success for 404/500
         console.log(`Service ${isEdit ? 'updated' : 'created'} successfully:`, result.service);
         toast.success(`Service ${isEdit ? 'updated' : 'created'} successfully!`);
-        router.push('/dashboard/admin/manage-services');
+        router.push('/admin/manage-services');
       } else {
         throw new Error(result.message || "Operation failed");
       }

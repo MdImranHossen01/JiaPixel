@@ -358,7 +358,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onSearchClick }) => {
 
                       {session.user?.role === 'admin' && (
                         <Link
-                          href="/dashboard/admin"
+                          href="/admin/dashboard"
                           onClick={() => setIsDropdownOpen(false)}
                           className="w-full flex items-center space-x-2 px-4 py-2 text-sm text-card-foreground hover:bg-accent transition-colors"
                           aria-label="Open admin panel"
@@ -369,7 +369,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onSearchClick }) => {
                       )}
 
                       <Link
-                        href="/dashboard/client"
+                        href="/dashboard/user"
                         onClick={() => setIsDropdownOpen(false)}
                         className="w-full flex items-center space-x-2 px-4 py-2 text-sm text-card-foreground hover:bg-accent transition-colors"
                         aria-label="Go to dashboard"

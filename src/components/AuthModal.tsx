@@ -1,11 +1,11 @@
 "use client";
 
-import { signIn } from "next-auth/react";
+import { signIn, useSession, getSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { GoogleIcon } from "./CustomIcons";
-import { useSession } from "next-auth/react";
-import { toast } from "sonner";
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 
 interface ServiceTier {
   title: string;
@@ -19,8 +19,8 @@ interface AuthModalProps {
   isOpen: boolean;
   serviceTitle?: string;
   selectedTier?: ServiceTier | null;
-  serviceUrl?: string; // Add service URL prop
-  detailedBreakdown?: string; // Optional detailed breakdown for estimators
+  serviceUrl?: string;
+  detailedBreakdown?: string;
   onClose: () => void;
   onMessageSend?: (message: string) => void;
 }
@@ -32,24 +32,74 @@ const AuthModal = ({
   serviceUrl,
   detailedBreakdown,
   onClose,
-  onMessageSend
+  onMessageSend,
 }: AuthModalProps) => {
-  const { data: session, status } = useSession();
+  const router = useRouter();
+  const { data: session, status, update } = useSession();
   const isLoggedIn = !!session;
-  const isLoading = status === 'loading';
+  const isLoading = status === "loading";
   const [mounted, setMounted] = useState(false);
+
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  const handleCredentialsLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!identifier.trim()) {
+      setError("Please enter your email or mobile number.");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await signIn("credentials", {
+        email: identifier.trim(),
+        password,
+        redirect: false,
+      });
+
+      if (result?.error) {
+        setError(result.error);
+        return;
+      }
+
+      if (result?.ok) {
+        await update();
+        const freshSession = await getSession();
+        const role = (freshSession?.user as any)?.role;
+        router.refresh();
+        if (!onMessageSend) {
+          onClose();
+          router.push(role === "admin" ? "/admin/dashboard" : "/dashboard/user");
+        }
+      }
+    } catch {
+      setError("Login failed. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleGoogleLogin = async () => {
+    setGoogleLoading(true);
+    setError(null);
     try {
       await signIn("google", {
         callbackUrl: window.location.href,
       });
-    } catch (error) {
-      console.error("Google login error:", error);
+    } catch (err) {
+      console.error("Google login error:", err);
+      setError("Google login failed. Please try again.");
+      setGoogleLoading(false);
     }
   };
 
@@ -80,12 +130,12 @@ const AuthModal = ({
 
   return createPortal(
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] p-4">
-      <div className="bg-card rounded-lg w-full max-w-md mx-auto border border-border shadow-lg">
+      <div className="bg-card rounded-xl w-full max-w-md mx-auto border border-border shadow-xl">
         <div className="p-6">
           {/* Header */}
           <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-semibold text-foreground">
-              {isLoggedIn ? 'Send Message to Admin' : 'Login to Continue'}
+            <h3 className="text-lg font-bold text-foreground">
+              {isLoggedIn ? "Send Message to Admin" : "Login to Continue"}
             </h3>
             <button
               onClick={onClose}
@@ -95,9 +145,6 @@ const AuthModal = ({
             </button>
           </div>
 
-
-
-          {/* Content based on auth status */}
           {isLoading ? (
             <div className="text-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
@@ -132,23 +179,98 @@ const AuthModal = ({
               )}
             </div>
           ) : (
-            // Not logged in - show login options
             <div className="space-y-4">
-              <p className="text-sm text-muted-foreground text-center">
-                Please login to send a message about this service
-              </p>
+              {error && (
+                <div className="bg-destructive/10 border border-destructive/40 text-destructive px-3.5 py-2.5 rounded-lg text-xs font-medium">
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleCredentialsLogin} className="space-y-3.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-foreground">
+                    Email or Mobile Number
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="name@example.com or 01XXXXXXXXX"
+                      className="w-full h-10 pl-9 pr-3 rounded-lg border border-input bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                      required
+                      autoComplete="username"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-foreground">
+                      Password
+                    </label>
+                    <span className="text-[11px] text-muted-foreground">
+                      Optional if not set
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Leave blank if no password set"
+                      className="w-full h-10 pl-9 pr-9 rounded-lg border border-input bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      tabIndex={-1}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || googleLoading}
+                  className="w-full h-10 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:opacity-95 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitting ? "Signing in..." : "Sign In"}
+                </button>
+              </form>
+
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-[11px] uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+                </div>
+              </div>
 
               <button
+                type="button"
                 onClick={handleGoogleLogin}
-                className="w-full flex items-center justify-center gap-3 px-4 py-3 border border-border rounded-lg hover:bg-accent transition-colors"
+                disabled={submitting || googleLoading}
+                className="w-full flex items-center justify-center gap-3 px-4 py-2.5 border border-border rounded-lg hover:bg-accent transition-colors disabled:opacity-50"
               >
-                <GoogleIcon className="w-5 h-5" />
-                <span className="text-foreground font-medium">
-                  Sign in with Google
+                {googleLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <GoogleIcon className="w-5 h-5" />
+                )}
+                <span className="text-foreground font-medium text-sm">
+                  {googleLoading ? "Signing in..." : "Sign in with Google"}
                 </span>
               </button>
 
-              <p className="text-xs text-muted-foreground text-center">
+              <p className="text-[11px] text-muted-foreground text-center">
                 By continuing, you agree to our Terms of Service and Privacy Policy
               </p>
             </div>
