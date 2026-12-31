@@ -33,11 +33,13 @@ export const COST_CATEGORIES = [
     'Freelancing Cost',
     'Freelancing Setup',
     'Fruits',
+    'Furniture',
     'Gas',
     'Gold Savings',
     'Hair Cut',
     'Holud',
     'Home',
+    'Home Decor',
     'Home tour',
     'Internet',
     'Kalojira',
@@ -102,6 +104,7 @@ export const COST_CATEGORIES = [
     'Transport',
     'Treatment',
     'TV',
+    'Uncertainty',
     'Vegetable',
     'Water Supply',
     'Zakat'
@@ -113,5 +116,6 @@ export const INCOME_SOURCES = [
     'Jannat',
     'Loan',
     'Opening Balance',
-    'Others'
+    'Others',
+    'Uncertainty'
 ];
