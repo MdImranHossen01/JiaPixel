@@ -35,7 +35,7 @@ export default function DashboardLayout({
         >
           {/* Page content */}
           <main className="flex-1 w-full max-w-full min-w-0 overflow-x-hidden">
-            <div className="dashboard-content-root w-full min-w-0 px-[2px] py-2 md:p-4">
+            <div className="dashboard-content-root w-full min-w-0 px-[2px] py-2 md:px-4 md:py-4">
               {children}
             </div>
           </main>

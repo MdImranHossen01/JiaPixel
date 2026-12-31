@@ -208,7 +208,16 @@
   height: 0;
 }
 
-/* Dashboard Mobile: Hide scrollbars & enforce 2px left/right page padding */
+/* Dashboard Pages: Full-width content with strictly controlled horizontal padding (px-[2px] mobile, px-4 desktop) */
+.dashboard-content-root > * {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+/* Dashboard Mobile: Hide scrollbars */
 @media (max-width: 767px) {
   html.dashboard-page,
   html.dashboard-page body,
@@ -229,11 +238,6 @@
     display: none !important;
     width: 0 !important;
     height: 0 !important;
-  }
-
-  .dashboard-content-root > * {
-    padding-left: 0 !important;
-    padding-right: 0 !important;
   }
 }
 
