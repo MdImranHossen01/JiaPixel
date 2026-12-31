@@ -396,6 +396,91 @@ export default function AccountsPage() {
     setTransferModalOpen(true);
   };
 
+  const renderAccountActions = (acc: any) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="icon" variant="ghost" className="h-8 w-8 rounded-full">
+          <MoreHorizontal className="w-4 h-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem
+          onClick={() => openEntryModal(acc, "add_money")}
+          className="cursor-pointer text-emerald-600 font-medium"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          Credit + (Add Money)
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => openEntryModal(acc, "expense")}
+          className="cursor-pointer text-rose-600 font-medium"
+        >
+          <ArrowDownCircle className="w-4 h-4 mr-2" />
+          Debit - (Expense)
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => openTransferModal(acc)}
+          className="cursor-pointer text-amber-600 font-medium"
+        >
+          <ArrowLeftRight className="w-4 h-4 mr-2" />
+          Transfer Funds
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => openEditModal(acc)}
+          className="cursor-pointer"
+        >
+          <Edit className="w-4 h-4 mr-2 text-amber-600" />
+          Edit Account
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => openHistoryModal(acc)}
+          className="cursor-pointer"
+        >
+          <History className="w-4 h-4 mr-2 text-indigo-600" />
+          Transaction History
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => router.push(`/admin/ledger?accountId=${acc._id}`)}
+          className="cursor-pointer"
+        >
+          <BookOpen className="w-4 h-4 mr-2" />
+          View in Full Ledger
+        </DropdownMenuItem>
+        {!acc.isSystem && !["CASH", "AP", "AR"].includes(acc.code) && (
+          <DropdownMenuItem
+            onClick={() => handleDeleteAccount(acc)}
+            className="cursor-pointer text-rose-600"
+          >
+            <Trash2 className="w-4 h-4 mr-2" />
+            Delete Account
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const renderAccountDetails = (acc: any) => {
+    if (acc.category === "Bank" && acc.bankName) {
+      return (
+        <div>
+          <span className="font-medium text-foreground">{acc.bankName}</span>
+          {acc.branchName ? ` (${acc.branchName})` : ""}
+          {acc.accountNumber ? ` • ${acc.accountNumber}` : ""}
+        </div>
+      );
+    }
+    if (acc.category === "MFS" && acc.mfsProvider) {
+      return (
+        <div>
+          <span className="font-medium text-foreground">{acc.mfsProvider}</span>
+          {acc.mfsType ? ` (${acc.mfsType})` : ""}
+          {acc.accountNumber ? ` • ${acc.accountNumber}` : ""}
+        </div>
+      );
+    }
+    return <span className="italic">Direct account</span>;
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -502,124 +587,115 @@ export default function AccountsPage() {
               <Loader2 className="w-7 h-7 animate-spin text-primary" />
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Account Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Details / Bank Info</TableHead>
-                  <TableHead className="text-right">Opening Balance</TableHead>
-                  <TableHead className="text-right">Current Live Balance</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* Mobile Card View */}
+              <div className="md:hidden p-3 space-y-3">
                 {accounts.map((acc) => (
-                  <TableRow key={acc._id}>
-                    <TableCell>
-                      <div className="flex items-start gap-2.5">
-                        <div className="mt-0.5">{getAccountIcon(acc)}</div>
-                        <div>
-                          <div className="font-semibold">{acc.name}</div>
+                  <div
+                    key={acc._id}
+                    className="rounded-xl border bg-card p-3.5 shadow-xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="mt-0.5 shrink-0">{getAccountIcon(acc)}</div>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm leading-snug break-words">
+                            {acc.name}
+                          </div>
                           {acc.description && (
-                            <div className="text-xs text-muted-foreground">{acc.description}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5 break-words">
+                              {acc.description}
+                            </div>
                           )}
                         </div>
                       </div>
-                    </TableCell>
-                    <TableCell>{getTypeBadge(acc)}</TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {acc.code}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {acc.category === "Bank" && acc.bankName ? (
-                        <div>
-                          <span className="font-medium text-foreground">{acc.bankName}</span>
-                          {acc.accountNumber ? ` • ${acc.accountNumber}` : ""}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {getTypeBadge(acc)}
+                        {renderAccountActions(acc)}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <div className="min-w-0 break-all">{renderAccountDetails(acc)}</div>
+                      <span className="font-mono text-[11px] bg-muted/60 px-1.5 py-0.5 rounded">
+                        {acc.code}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 px-3 py-2">
+                      <div>
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Opening Balance
                         </div>
-                      ) : acc.category === "MFS" && acc.mfsProvider ? (
-                        <div>
-                          <span className="font-medium text-foreground">{acc.mfsProvider}</span>
-                          {acc.mfsType ? ` (${acc.mfsType})` : ""}
-                          {acc.accountNumber ? ` • ${acc.accountNumber}` : ""}
+                        <div className="text-sm font-medium mt-0.5">
+                          {getCurrencySymbol(acc.currency)}
+                          {Number(acc.openingBalance || 0).toLocaleString()}
                         </div>
-                      ) : (
-                        <span className="italic">Direct account</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-medium">
-                      {getCurrencySymbol(acc.currency)}{Number(acc.openingBalance || 0).toLocaleString()}
-                    </TableCell>
-                    <TableCell className="text-right font-bold text-primary">
-                      {getCurrencySymbol(acc.currency)}{Number(acc.currentBalance || 0).toLocaleString()}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button size="icon" variant="ghost" className="h-8 w-8 rounded-full">
-                            <MoreHorizontal className="w-4 h-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48">
-                          <DropdownMenuItem
-                            onClick={() => openEntryModal(acc, "add_money")}
-                            className="cursor-pointer text-emerald-600 font-medium"
-                          >
-                            <Plus className="w-4 h-4 mr-2" />
-                            Credit + (Add Money)
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => openEntryModal(acc, "expense")}
-                            className="cursor-pointer text-rose-600 font-medium"
-                          >
-                            <ArrowDownCircle className="w-4 h-4 mr-2" />
-                            Debit - (Expense)
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => openTransferModal(acc)}
-                            className="cursor-pointer text-amber-600 font-medium"
-                          >
-                            <ArrowLeftRight className="w-4 h-4 mr-2" />
-                            Transfer Funds
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => openEditModal(acc)}
-                            className="cursor-pointer"
-                          >
-                            <Edit className="w-4 h-4 mr-2 text-amber-600" />
-                            Edit Account
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => openHistoryModal(acc)}
-                            className="cursor-pointer"
-                          >
-                            <History className="w-4 h-4 mr-2 text-indigo-600" />
-                            Transaction History
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => router.push(`/admin/ledger?accountId=${acc._id}`)}
-                            className="cursor-pointer"
-                          >
-                            <BookOpen className="w-4 h-4 mr-2" />
-                            View in Full Ledger
-                          </DropdownMenuItem>
-                          {!acc.isSystem && !["CASH", "AP", "AR"].includes(acc.code) && (
-                            <DropdownMenuItem
-                              onClick={() => handleDeleteAccount(acc)}
-                              className="cursor-pointer text-rose-600"
-                            >
-                              <Trash2 className="w-4 h-4 mr-2" />
-                              Delete Account
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Live Balance
+                        </div>
+                        <div className="text-base font-bold text-primary mt-0.5">
+                          {getCurrencySymbol(acc.currency)}
+                          {Number(acc.currentBalance || 0).toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Account Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Code</TableHead>
+                      <TableHead>Details / Bank Info</TableHead>
+                      <TableHead className="text-right">Opening Balance</TableHead>
+                      <TableHead className="text-right">Current Live Balance</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {accounts.map((acc) => (
+                      <TableRow key={acc._id}>
+                        <TableCell>
+                          <div className="flex items-start gap-2.5">
+                            <div className="mt-0.5">{getAccountIcon(acc)}</div>
+                            <div>
+                              <div className="font-semibold">{acc.name}</div>
+                              {acc.description && (
+                                <div className="text-xs text-muted-foreground">{acc.description}</div>
+                              )}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>{getTypeBadge(acc)}</TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {acc.code}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {renderAccountDetails(acc)}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {getCurrencySymbol(acc.currency)}{Number(acc.openingBalance || 0).toLocaleString()}
+                        </TableCell>
+                        <TableCell className="text-right font-bold text-primary">
+                          {getCurrencySymbol(acc.currency)}{Number(acc.currentBalance || 0).toLocaleString()}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {renderAccountActions(acc)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -990,43 +1066,111 @@ export default function AccountsPage() {
                 No transactions recorded for this account.
               </div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead className="text-right">Debit</TableHead>
-                    <TableHead className="text-right">Credit</TableHead>
-                    <TableHead className="text-right">Running Balance</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredHistoryTxs.map((tx) => (
-                    <TableRow key={tx._id}>
-                      <TableCell className="text-xs whitespace-nowrap">
-                        {new Date(tx.date).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium text-sm">{tx.description}</div>
-                        {tx.reference && (
-                          <Badge variant="outline" className="text-[10px] mt-0.5 font-mono">
-                            Ref: {tx.reference}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold text-amber-600">
-                        {tx.type === "debit" ? `৳${Number(tx.amount).toLocaleString()}` : "—"}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold text-emerald-600">
-                        {tx.type === "credit" ? `৳${Number(tx.amount).toLocaleString()}` : "—"}
-                      </TableCell>
-                      <TableCell className="text-right font-bold">
-                        ৳{Number(tx.balanceAfter || 0).toLocaleString()}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <>
+                {/* Mobile Transaction Cards */}
+                <div className="md:hidden p-2.5 space-y-2.5">
+                  {filteredHistoryTxs.map((tx) => {
+                    const sym = getCurrencySymbol(historyAccount?.currency);
+                    return (
+                      <div
+                        key={tx._id}
+                        className="rounded-lg border bg-card p-3 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-medium text-sm leading-snug break-words">
+                              {tx.description}
+                            </div>
+                            {tx.reference && (
+                              <Badge variant="outline" className="text-[10px] mt-1 font-mono">
+                                Ref: {tx.reference}
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0">
+                            {new Date(tx.date).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <Badge
+                              variant="secondary"
+                              className={
+                                tx.type === "debit"
+                                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                              }
+                            >
+                              {tx.type === "debit" ? "Debit" : "Credit"}
+                            </Badge>
+                            <span
+                              className={
+                                tx.type === "debit"
+                                  ? "font-semibold text-amber-600"
+                                  : "font-semibold text-emerald-600"
+                              }
+                            >
+                              {sym}
+                              {Number(tx.amount).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-muted-foreground mr-1">Bal:</span>
+                            <span className="font-bold">
+                              {sym}
+                              {Number(tx.balanceAfter || 0).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Transaction Table */}
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Description</TableHead>
+                        <TableHead className="text-right">Debit</TableHead>
+                        <TableHead className="text-right">Credit</TableHead>
+                        <TableHead className="text-right">Running Balance</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredHistoryTxs.map((tx) => {
+                        const sym = getCurrencySymbol(historyAccount?.currency);
+                        return (
+                          <TableRow key={tx._id}>
+                            <TableCell className="text-xs whitespace-nowrap">
+                              {new Date(tx.date).toLocaleDateString()}
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-medium text-sm">{tx.description}</div>
+                              {tx.reference && (
+                                <Badge variant="outline" className="text-[10px] mt-0.5 font-mono">
+                                  Ref: {tx.reference}
+                                </Badge>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold text-amber-600">
+                              {tx.type === "debit" ? `${sym}${Number(tx.amount).toLocaleString()}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold text-emerald-600">
+                              {tx.type === "credit" ? `${sym}${Number(tx.amount).toLocaleString()}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-bold">
+                              {sym}{Number(tx.balanceAfter || 0).toLocaleString()}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
             )}
           </div>
 
