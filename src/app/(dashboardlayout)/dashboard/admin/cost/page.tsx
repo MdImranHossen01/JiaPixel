@@ -181,22 +181,28 @@ export default function CostPage() {
         category: ''
     });
 
+    const fetchLedgerAccounts = async () => {
+        try {
+            const r = await fetch('/api/admin/accounts', { cache: 'no-store' });
+            if (!r.ok) return;
+            const data = await r.json();
+            const raw = Array.isArray(data) ? data : data.accounts || [];
+            const usable = raw.filter((a: any) => !['AR', 'AP'].includes(String(a.code || '').toUpperCase()));
+            setLedgerAccounts(usable);
+            const cashAcc = usable.find((a: any) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
+            if (cashAcc) {
+                setCashflowForm((prev) => ({
+                    ...prev,
+                    paymentAccountId: prev.paymentAccountId || cashAcc._id,
+                }));
+            }
+        } catch {
+            // ignore
+        }
+    };
+
     useEffect(() => {
-        fetch('/api/admin/accounts')
-            .then((r) => (r.ok ? r.json() : []))
-            .then((data) => {
-                const raw = Array.isArray(data) ? data : data.accounts || [];
-                const usable = raw.filter((a: any) => !['AR', 'AP'].includes(String(a.code || '').toUpperCase()));
-                setLedgerAccounts(usable);
-                const cashAcc = usable.find((a: any) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
-                if (cashAcc) {
-                    setCashflowForm((prev) => ({
-                        ...prev,
-                        paymentAccountId: prev.paymentAccountId || cashAcc._id,
-                    }));
-                }
-            })
-            .catch(() => {});
+        fetchLedgerAccounts();
     }, []);
     const [submittingCashflow, setSubmittingCashflow] = useState(false);
     const [editingCashflow, setEditingCashflow] = useState<CashflowTransaction | null>(null);
@@ -413,6 +419,7 @@ export default function CostPage() {
             if (data.success) {
                 const prevEditing = editingCashflow;
                 fetchCashflow();
+                fetchLedgerAccounts();
                 setCashflowForm(prev => ({ ...prev, amount: '', description: '', category: '' }));
                 setEditingCashflow(null);
                 
@@ -454,6 +461,7 @@ export default function CostPage() {
             const data = await res.json();
             if (data.success) {
                 fetchCashflow();
+                fetchLedgerAccounts();
             } else {
                 alert('Failed to delete: ' + data.error);
             }

@@ -36,7 +36,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
 
     useEffect(() => {
         if (!isOpen) return;
-        fetch('/api/admin/accounts')
+        fetch('/api/admin/accounts', { cache: 'no-store' })
             .then((r) => (r.ok ? r.json() : []))
             .then((data) => {
                 const raw: AccountOption[] = Array.isArray(data) ? data : data.accounts || [];
