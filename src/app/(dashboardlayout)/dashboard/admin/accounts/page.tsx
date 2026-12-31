@@ -385,6 +385,17 @@ export default function AccountsPage() {
     );
   });
 
+  const openGeneralTransferModal = () => {
+    const liquid = accounts.filter((a) => !["AR", "AP"].includes((a.code || "").toUpperCase()));
+    const fromAcc = liquid.find((a) => Number(a.currentBalance || 0) > 0) || liquid[0];
+    const toAcc = liquid.find((a) => a._id !== fromAcc?._id);
+    setFromAccountId(fromAcc && Number(fromAcc.currentBalance || 0) > 0 ? fromAcc._id : "");
+    setToAccountId(toAcc ? toAcc._id : "");
+    setTransferAmount("");
+    setTransferNote("");
+    setTransferModalOpen(true);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -395,6 +406,10 @@ export default function AccountsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={openGeneralTransferModal} className="gap-1.5">
+            <ArrowLeftRight className="w-4 h-4" />
+            Transfer
+          </Button>
           <Button onClick={openAddModal} className="gap-1.5">
             <Plus className="w-4 h-4" />
             Add Account
@@ -855,11 +870,16 @@ export default function AccountsPage() {
                   <SelectValue placeholder="Select source account" />
                 </SelectTrigger>
                 <SelectContent>
-                  {accounts.map((a) => (
-                    <SelectItem key={a._id} value={a._id}>
-                      {a.name} (৳{Number(a.currentBalance || 0).toLocaleString()})
-                    </SelectItem>
-                  ))}
+                  {accounts
+                    .filter((a) => !["AR", "AP"].includes((a.code || "").toUpperCase()))
+                    .map((a) => {
+                      const noBal = Number(a.currentBalance || 0) <= 0;
+                      return (
+                        <SelectItem key={a._id} value={a._id} disabled={noBal}>
+                          {a.name} (৳{Number(a.currentBalance || 0).toLocaleString()}){noBal ? " — No Balance" : ""}
+                        </SelectItem>
+                      );
+                    })}
                 </SelectContent>
               </Select>
             </div>
@@ -871,7 +891,7 @@ export default function AccountsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {accounts
-                    .filter((a) => a._id !== fromAccountId)
+                    .filter((a) => !["AR", "AP"].includes((a.code || "").toUpperCase()) && a._id !== fromAccountId)
                     .map((a) => (
                       <SelectItem key={a._id} value={a._id}>
                         {a.name} (৳{Number(a.currentBalance || 0).toLocaleString()})

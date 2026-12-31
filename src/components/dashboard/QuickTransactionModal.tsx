@@ -44,13 +44,17 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
                 const raw: AccountOption[] = Array.isArray(data) ? data : data.accounts || [];
                 const usable = raw.filter((a) => !['AR', 'AP'].includes((a.code || '').toUpperCase()));
                 setAccounts(usable);
-                const cashAcc = usable.find((a) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
-                if (cashAcc) {
-                    setFormData((prev) => ({
-                        ...prev,
-                        paymentAccountId: prev.paymentAccountId || cashAcc._id,
-                    }));
-                }
+                const cashPositive = usable.find((a) => (a.code === 'CASH' || a.category === 'Cash') && Number(a.currentBalance || 0) > 0);
+                const firstPositive = usable.find((a) => Number(a.currentBalance || 0) > 0);
+                const fallbackCash = usable.find((a) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
+                setFormData((prev) => {
+                    const current = usable.find((a) => a._id === prev.paymentAccountId);
+                    if (prev.type === 'OUT') {
+                        if (current && Number(current.currentBalance || 0) > 0) return prev;
+                        return { ...prev, paymentAccountId: (cashPositive || firstPositive)?._id || '' };
+                    }
+                    return { ...prev, paymentAccountId: prev.paymentAccountId || fallbackCash?._id || '' };
+                });
             })
             .catch(() => {});
 
@@ -78,6 +82,18 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (formData.type === 'OUT') {
+            const selectedAcc = accounts.find((a) => a._id === formData.paymentAccountId);
+            const amt = parseFloat(formData.amount || '0');
+            if (!selectedAcc || Number(selectedAcc.currentBalance || 0) <= 0) {
+                alert('Cannot record Cash Out from an account with zero or negative balance.');
+                return;
+            }
+            if (amt > Number(selectedAcc.currentBalance || 0)) {
+                alert(`Insufficient balance in ${selectedAcc.name}. Available: ৳${Math.round(selectedAcc.currentBalance || 0).toLocaleString()}`);
+                return;
+            }
+        }
         setLoading(true);
 
         try {
@@ -204,11 +220,24 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({ is
                             {accounts.length === 0 ? (
                                 <option value="">Cash in Hand (Cash)</option>
                             ) : (
-                                accounts.map((acc) => (
-                                    <option key={acc._id} value={acc._id}>
-                                        {acc.name} ({acc.category}) — ৳{Math.round(acc.currentBalance || 0).toLocaleString()}
-                                    </option>
-                                ))
+                                <>
+                                    {formData.type === 'OUT' && !accounts.some((a) => a._id === formData.paymentAccountId && Number(a.currentBalance || 0) > 0) && (
+                                        <option value="">Select account with balance...</option>
+                                    )}
+                                    {accounts.map((acc) => {
+                                        const isInsufficient = formData.type === 'OUT' && Number(acc.currentBalance || 0) <= 0;
+                                        return (
+                                            <option
+                                                key={acc._id}
+                                                value={acc._id}
+                                                disabled={isInsufficient}
+                                                className={isInsufficient ? 'text-gray-400 bg-gray-100' : ''}
+                                            >
+                                                {acc.name} ({acc.category}) — ৳{Math.round(acc.currentBalance || 0).toLocaleString()}{isInsufficient ? ' (No Balance)' : ''}
+                                            </option>
+                                        );
+                                    })}
+                                </>
                             )}
                         </select>
                     </div>

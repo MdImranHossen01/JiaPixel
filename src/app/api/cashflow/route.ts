@@ -78,6 +78,34 @@ export async function POST(req: NextRequest) {
     const session = await (await connectDB()).startSession();
     try {
         const body = await req.json();
+        const numAmt = Number(body.amount || 0);
+        if (!body.date || !body.type || !numAmt || numAmt <= 0 || !body.description) {
+            return NextResponse.json({ success: false, error: 'Missing or invalid required fields' }, { status: 400 });
+        }
+
+        // Enforce sufficient balance for Cash Out (FashionVally rule: cannot spend from zero/negative account)
+        if (body.type === 'OUT') {
+            const LedgerAccount = (await import('@/models/LedgerAccount')).default;
+            const { ensureDefaultLedgerAccounts } = await import('@/lib/ledger-utils');
+            await ensureDefaultLedgerAccounts();
+            const targetAcc = body.paymentAccountId
+                ? await LedgerAccount.findById(body.paymentAccountId)
+                : await LedgerAccount.findOne({ code: 'CASH' });
+            if (!targetAcc) {
+                return NextResponse.json({ success: false, error: 'Selected payment account not found' }, { status: 404 });
+            }
+            const available = Number(targetAcc.currentBalance || 0);
+            if (available <= 0 || numAmt > available) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        error: `Insufficient balance in ${targetAcc.name}. Available: ৳${Math.round(available).toLocaleString()}`,
+                    },
+                    { status: 400 }
+                );
+            }
+        }
+
         let responseData: any = null;
         await session.withTransaction(async () => {
             // Basic validation

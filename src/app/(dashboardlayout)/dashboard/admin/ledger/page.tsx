@@ -15,9 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { BookOpen, Loader2, Plus, RefreshCw, Search } from "lucide-react";
+import { BookOpen, Loader2, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 import Pagination from "@/components/ui/Pagination";
 
@@ -42,15 +40,6 @@ function LedgerContent() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
-  // Manual entry modal
-  const [entryOpen, setEntryOpen] = useState(false);
-  const [entryAccountId, setEntryAccountId] = useState("");
-  const [entryType, setEntryType] = useState<"debit" | "credit">("debit");
-  const [entryAmount, setEntryAmount] = useState("");
-  const [entryDescription, setEntryDescription] = useState("");
-  const [entryReference, setEntryReference] = useState("");
-  const [saving, setSaving] = useState(false);
-
   const fetchLedger = async (targetPage = currentPage) => {
     try {
       setLoading(true);
@@ -71,9 +60,6 @@ function LedgerContent() {
         setTransactions(data.transactions || []);
         setTotalCount(data.pagination?.total ?? (data.transactions?.length || 0));
         setTotalPages(data.pagination?.totalPages ?? 1);
-        if (!entryAccountId && data.accounts?.length > 0) {
-          setEntryAccountId(data.accounts[0]._id);
-        }
       } else {
         toast.error("Failed to fetch ledger");
       }
@@ -108,45 +94,6 @@ function LedgerContent() {
     fetchLedger(1);
   };
 
-  const handleSaveEntry = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const numAmount = Number(entryAmount) || 0;
-    if (!entryAccountId || numAmount <= 0 || !entryDescription.trim()) {
-      toast.error("Account, amount, and description are required");
-      return;
-    }
-    setSaving(true);
-    try {
-      const res = await fetch("/api/admin/ledger", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accountId: entryAccountId,
-          type: entryType,
-          amount: numAmount,
-          description: entryDescription,
-          reference: entryReference,
-        }),
-      });
-      if (res.ok) {
-        toast.success("Ledger entry added!");
-        setEntryOpen(false);
-        setEntryAmount("");
-        setEntryDescription("");
-        setEntryReference("");
-        setCurrentPage(1);
-        fetchLedger(1);
-      } else {
-        const err = await res.json();
-        toast.error(err.message || "Failed to add entry");
-      }
-    } catch {
-      toast.error("Error adding entry");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -160,10 +107,6 @@ function LedgerContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={() => setEntryOpen(true)} className="gap-1.5">
-            <Plus className="w-4 h-4" />
-            Add Journal Entry
-          </Button>
           <Button variant="outline" size="icon" onClick={() => fetchLedger(currentPage)} title="Refresh">
             <RefreshCw className="w-4 h-4" />
           </Button>
@@ -314,83 +257,6 @@ function LedgerContent() {
           )}
         </CardContent>
       </Card>
-
-      {/* Manual Journal Entry Dialog */}
-      <Dialog open={entryOpen} onOpenChange={setEntryOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add Ledger Journal Entry</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSaveEntry} className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label>Account</Label>
-              <Select value={entryAccountId} onValueChange={setEntryAccountId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select account" />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((a) => (
-                    <SelectItem key={a._id} value={a._id}>
-                      {a.name} ({a.code})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Type</Label>
-                <Select value={entryType} onValueChange={(v: any) => setEntryType(v)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="debit">Debit</SelectItem>
-                    <SelectItem value="credit">Credit</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Amount (৳) *</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder="0"
-                  value={entryAmount}
-                  onChange={(e) => setEntryAmount(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Description *</Label>
-              <Input
-                placeholder="Transaction description"
-                value={entryDescription}
-                onChange={(e) => setEntryDescription(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Reference (Optional)</Label>
-              <Input
-                placeholder="e.g., INV-0000101"
-                value={entryReference}
-                onChange={(e) => setEntryReference(e.target.value)}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEntryOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Save Entry
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

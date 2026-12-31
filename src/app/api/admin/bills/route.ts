@@ -150,22 +150,34 @@ export async function POST(req: NextRequest) {
     const formattedBillPhone = formatBDPhoneForBill(clientPhone);
     const formattedUserPhone = formatBDPhoneForUser(clientPhone);
 
-    // Ensure user exists in database when clientEmail is present (use primary email if comma-separated)
+    // Auto-create passwordless User account whenever a bill is generated (by email or phone)
     const primaryEmail = String(clientEmail || "").split(",")[0]?.trim().toLowerCase() || "";
-    if (primaryEmail && primaryEmail.includes("@")) {
-      const userExists = await User.findOne({ email: primaryEmail });
-      if (!userExists) {
+    const phoneDigits = formattedUserPhone.replace(/\D/g, "");
+    const fallbackEmail = phoneDigits ? `${phoneDigits}@client.jiapixel.com` : "";
+    const targetEmail = primaryEmail && primaryEmail.includes("@") ? primaryEmail : fallbackEmail;
+
+    if (targetEmail) {
+      const existingByEmailOrPhone = await User.findOne({
+        $or: [
+          { email: targetEmail },
+          ...(formattedUserPhone ? [{ phone: formattedUserPhone }] : []),
+          ...(formattedBillPhone ? [{ phone: formattedBillPhone }] : []),
+        ],
+      });
+      if (!existingByEmailOrPhone) {
         await User.create({
           name: clientName,
-          email: primaryEmail,
-          phone: formattedUserPhone,
+          email: targetEmail,
+          phone: formattedUserPhone || formattedBillPhone,
           role: "user",
         });
       } else {
-        if (userExists.phone !== formattedUserPhone) {
-          userExists.phone = formattedUserPhone;
-          await userExists.save();
+        let changed = false;
+        if (formattedUserPhone && existingByEmailOrPhone.phone !== formattedUserPhone) {
+          existingByEmailOrPhone.phone = formattedUserPhone;
+          changed = true;
         }
+        if (changed) await existingByEmailOrPhone.save();
       }
     }
 

@@ -35,6 +35,7 @@ export const COST_CATEGORIES = [
     'Fruits',
     'Gas',
     'Gold Savings',
+    'Hair Cut',
     'Holud',
     'Home',
     'Home tour',

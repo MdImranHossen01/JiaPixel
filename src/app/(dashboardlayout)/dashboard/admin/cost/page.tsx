@@ -191,13 +191,17 @@ export default function CostPage() {
             const raw = Array.isArray(data) ? data : data.accounts || [];
             const usable = raw.filter((a: any) => !['AR', 'AP'].includes(String(a.code || '').toUpperCase()));
             setLedgerAccounts(usable);
-            const cashAcc = usable.find((a: any) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
-            if (cashAcc) {
-                setCashflowForm((prev) => ({
-                    ...prev,
-                    paymentAccountId: prev.paymentAccountId || cashAcc._id,
-                }));
-            }
+            const cashAcc = usable.find((a: any) => (a.code === 'CASH' || a.category === 'Cash') && Number(a.currentBalance || 0) > 0);
+            const firstPositive = usable.find((a: any) => Number(a.currentBalance || 0) > 0);
+            const fallbackCash = usable.find((a: any) => a.code === 'CASH' || a.category === 'Cash') || usable[0];
+            setCashflowForm((prev) => {
+                const currentSelected = usable.find((a: any) => a._id === prev.paymentAccountId);
+                if (prev.type === 'OUT') {
+                    if (currentSelected && Number(currentSelected.currentBalance || 0) > 0) return prev;
+                    return { ...prev, paymentAccountId: (cashAcc || firstPositive)?._id || '' };
+                }
+                return { ...prev, paymentAccountId: prev.paymentAccountId || fallbackCash?._id || '' };
+            });
         } catch {
             // ignore
         }
@@ -407,6 +411,18 @@ export default function CostPage() {
 
     const handleCashflowSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!editingCashflow && cashflowForm.type === 'OUT') {
+            const selectedAcc = ledgerAccounts.find((a) => a._id === cashflowForm.paymentAccountId);
+            const amt = Number(cashflowForm.amount || 0);
+            if (!selectedAcc || Number(selectedAcc.currentBalance || 0) <= 0) {
+                alert('Cannot record Cash Out from an account with zero or negative balance. Please select an account with positive balance.');
+                return;
+            }
+            if (amt > Number(selectedAcc.currentBalance || 0)) {
+                alert(`Insufficient balance in ${selectedAcc.name}. Available: ৳${Math.round(selectedAcc.currentBalance || 0).toLocaleString()}`);
+                return;
+            }
+        }
         setSubmittingCashflow(true);
         try {
             let res;
@@ -1952,11 +1968,24 @@ export default function CostPage() {
                                             {ledgerAccounts.length === 0 ? (
                                                 <option value="">Cash in Hand (Cash)</option>
                                             ) : (
-                                                ledgerAccounts.map((acc) => (
-                                                    <option key={acc._id} value={acc._id}>
-                                                        {acc.name} ({acc.category}) — ৳{Math.round(acc.currentBalance || 0).toLocaleString()}
-                                                    </option>
-                                                ))
+                                                <>
+                                                    {cashflowForm.type === 'OUT' && !ledgerAccounts.some((a) => a._id === cashflowForm.paymentAccountId && Number(a.currentBalance || 0) > 0) && (
+                                                        <option value="">Select account with balance...</option>
+                                                    )}
+                                                    {ledgerAccounts.map((acc) => {
+                                                        const isInsufficient = cashflowForm.type === 'OUT' && Number(acc.currentBalance || 0) <= 0;
+                                                        return (
+                                                            <option
+                                                                key={acc._id}
+                                                                value={acc._id}
+                                                                disabled={isInsufficient}
+                                                                className={isInsufficient ? 'text-gray-400 bg-gray-100' : ''}
+                                                            >
+                                                                {acc.name} ({acc.category}) — ৳{Math.round(acc.currentBalance || 0).toLocaleString()}{isInsufficient ? ' (No Balance)' : ''}
+                                                            </option>
+                                                        );
+                                                    })}
+                                                </>
                                             )}
                                         </select>
                                     </div>

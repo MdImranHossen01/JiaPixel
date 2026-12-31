@@ -1,14 +1,92 @@
 import { type NextAuthOptions } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
+import CredentialsProvider from 'next-auth/providers/credentials';
+import bcrypt from 'bcryptjs';
 import connectDB from './db';
 import User from '@/models/User';
 import { generateTokens } from './jwt-utils';
+
+function normalizeBDPhoneVariants(raw: string): string[] {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits || digits.length < 10) return [];
+  const local11 =
+    digits.startsWith('880') && digits.length === 13
+      ? digits.slice(2)
+      : digits.length === 10 && digits.startsWith('1')
+        ? `0${digits}`
+        : digits;
+  const variants = new Set<string>([raw.trim(), digits, local11]);
+  if (local11.startsWith('01') && local11.length === 11) {
+    variants.add(`88${local11}`);
+    variants.add(`+88${local11}`);
+  }
+  return Array.from(variants);
+}
 
 export const authOptions: NextAuthOptions = {
   providers: [
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+    }),
+    CredentialsProvider({
+      name: 'Credentials',
+      credentials: {
+        email: { label: 'Email or Mobile Number', type: 'text' },
+        password: { label: 'Password', type: 'password' },
+      },
+      async authorize(credentials) {
+        const identifier = (credentials?.email || '').trim();
+        const password = credentials?.password || '';
+
+        if (!identifier) {
+          throw new Error('Please enter your email or mobile number.');
+        }
+
+        await connectDB();
+
+        const isEmail = identifier.includes('@');
+        let user: any = null;
+
+        if (isEmail) {
+          const cleanEmail = identifier.toLowerCase();
+          user = await User.findOne({ email: cleanEmail }).select('+password');
+        } else {
+          const phoneVariants = normalizeBDPhoneVariants(identifier);
+          if (phoneVariants.length === 0) {
+            throw new Error('Please enter a valid mobile number (e.g. 01XXXXXXXXX).');
+          }
+          user = await User.findOne({ phone: { $in: phoneVariants } }).select('+password');
+        }
+
+        if (!user) {
+          throw new Error(
+            isEmail
+              ? 'No account found with this email address.'
+              : 'No account found with this mobile number.'
+          );
+        }
+
+        // FashionVally / SingleTenant rule:
+        // If user has a password set, validate it. If no password is set, allow passwordless login.
+        if (user.password) {
+          if (!password) {
+            throw new Error('Password is required for this account.');
+          }
+          const isValid = await bcrypt.compare(password, user.password);
+          if (!isValid) {
+            throw new Error('Incorrect password. Please try again.');
+          }
+        }
+
+        return {
+          id: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          image: user.image || null,
+          role: user.role || 'user',
+        } as any;
+      },
     }),
   ],
   callbacks: {
@@ -51,59 +129,48 @@ export const authOptions: NextAuthOptions = {
       }
     },
 
-    async jwt({ token, user, account, trigger, session }) {
-      console.log('🔐 JWT CALLBACK - Trigger:', trigger);
-      console.log('🔐 JWT CALLBACK - User present:', !!user);
-      console.log('🔐 JWT CALLBACK - Account provider:', account?.provider);
-
-      // Always sync user data from DB — role, id, name, and image are all refreshed
-      // on every request so they're never stale.
+    async jwt({ token, user, account, trigger }) {
+      // Only query MongoDB on initial sign-in, explicit session update, or if token lacks id/role.
+      // Avoids hitting MongoDB on every single /api/auth/session request (saves Vercel Function time & DB load).
       const emailToLookup = user?.email || token?.email;
-      if (emailToLookup) {
+      const shouldSyncDb = Boolean(user || trigger === 'update' || !token.id || !token.role);
+
+      if (emailToLookup && shouldSyncDb) {
         try {
           await connectDB();
-          const dbUser = await User.findOne({ email: emailToLookup }).select('_id role name image');
-          console.log('🔐 JWT CALLBACK - DB user found:', !!dbUser, '| Role:', dbUser?.role, '| Image:', !!dbUser?.image);
+          const dbUser = await User.findOne({ email: String(emailToLookup).toLowerCase() }).select('_id role name image');
 
           if (dbUser) {
             token.id = dbUser._id.toString();
             token.role = dbUser.role;
             token.name = dbUser.name;
-            // Use DB image if available, otherwise fall back to Google's OAuth picture
             token.image = dbUser.image || token.picture || null;
           }
         } catch (error: any) {
-          console.error('🔐 JWT CALLBACK - Error fetching user from DB:', error);
+          console.error('JWT callback DB sync error:', error);
         }
       }
-
 
       // Generate/refresh custom JWT tokens only on initial sign-in
       if (user && account) {
         try {
           await connectDB();
-          const dbUser = await User.findOne({ email: user.email });
+          const dbUser = await User.findOne({ email: String(user.email || '').toLowerCase() });
           if (dbUser) {
             const tokens = await generateTokens(dbUser);
             token.accessToken = tokens.accessToken;
             token.refreshToken = tokens.refreshToken;
-            console.log('🔐 JWT CALLBACK - Custom tokens generated on sign-in');
           }
         } catch (error: any) {
-          console.error('🔐 JWT CALLBACK - Error generating tokens:', error);
+          console.error('JWT callback token generation error:', error);
           token.error = error.message || 'TokenGenerationError';
         }
       }
 
-      console.log('🔐 JWT CALLBACK - Final token role:', token.role);
       return token;
     },
 
     async session({ session, token }) {
-      console.log('🔐 SESSION CALLBACK - Token keys:', Object.keys(token));
-      console.log('🔐 SESSION CALLBACK - Access token in token:', !!token.accessToken);
-      console.log('🔐 SESSION CALLBACK - Refresh token in token:', !!token.refreshToken);
-
       try {
         if (token.error) {
           session.error = token.error as string;
@@ -111,15 +178,11 @@ export const authOptions: NextAuthOptions = {
 
         if (token.accessToken) {
           session.accessToken = token.accessToken as string;
-          // Audit finding: Only assign if defined
           if (token.refreshToken) {
             session.refreshToken = token.refreshToken as string;
           }
-          console.log('🔐 SESSION CALLBACK - JWT tokens added to session');
         }
 
-        // Performance Optimization: Populate session user from the JWT token
-        // This avoids calling User.findOne on every request
         if (token.id) {
           session.user = {
             ...session.user,
@@ -128,14 +191,11 @@ export const authOptions: NextAuthOptions = {
             name: typeof token.name === 'string' ? token.name : undefined,
             image: typeof token.image === 'string' ? token.image : undefined,
           };
-          console.log('🔐 SESSION CALLBACK - User data populated from JWT - Role:', token.role);
         }
-
-        console.log('🔐 SESSION CALLBACK - Final session keys:', Object.keys(session));
 
         return session;
       } catch (error) {
-        console.error('❌ Session callback error:', error);
+        console.error('Session callback error:', error);
         return session;
       }
     },

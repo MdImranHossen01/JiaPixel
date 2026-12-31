@@ -49,7 +49,6 @@ const getRouteOwner = (
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  console.log(`🛡️ PROXY [Next.js 16]: Processing ${pathname}`);
 
 
   // Check if route requires authentication
