@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Table,
@@ -106,6 +107,9 @@ export default function AccountLedgerDetailView({
         </div>
 
         <div className="flex items-center gap-2">
+          <Button asChild size="sm" variant="outline" className="h-9 text-xs font-semibold">
+            <Link href="/admin/loans">Loans &amp; Dues</Link>
+          </Button>
           <div className="px-4 py-2 rounded-lg border bg-card text-right">
             <div className="text-[10px] font-bold uppercase text-muted-foreground">Live Balance</div>
             <div className={`text-xl font-extrabold ${accentColorClass}`}>

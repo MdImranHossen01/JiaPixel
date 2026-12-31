@@ -305,6 +305,7 @@ const LeftSideNav = ({ isPinned = false, onTogglePin }: LeftSideNavProps) => {
         { name: 'Cash Inflow & Outflow', href: '/admin/expenses-incomes' },
         { name: 'Category', href: '/admin/expenses-incomes/categories' },
         { name: 'Accounts Ledger', href: '/admin/ledger' },
+        { name: 'Loans & Dues', href: '/admin/loans' },
         { name: 'Account Payable', href: '/admin/ledger/payable' },
         { name: 'Account Receivable', href: '/admin/ledger/receivable' },
         { name: 'Manage Payments', href: '/admin/manage-payments' },

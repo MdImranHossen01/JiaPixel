@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Table,
@@ -104,6 +105,9 @@ function LedgerContent() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
+          <Button asChild size="sm" variant="outline" className="h-9 text-xs font-semibold">
+            <Link href="/admin/loans">Loans &amp; Dues</Link>
+          </Button>
           <Button variant="outline" size="icon" onClick={() => fetchLedger(currentPage)} title="Refresh">
             <RefreshCw className="w-4 h-4" />
           </Button>

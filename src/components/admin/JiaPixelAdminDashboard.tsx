@@ -55,6 +55,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import CategoryTrendLineSection from "./CategoryTrendLineSection";
 
 const PIE_COLORS = ["#6366f1", "#10b981", "#0ea5e9", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6"];
 const BAR_COLORS = ["#f43f5e", "#f97316", "#eab308", "#8b5cf6", "#06b6d4", "#ec4899", "#6366f1"];
@@ -102,6 +103,7 @@ function MiniSparkline({ values, color }: { values: number[]; color: string }) {
 export default function JiaPixelAdminDashboard() {
   const [range, setRange] = useState<"7d" | "30d" | "90d" | "1y">("30d");
   const [trendPeriod, setTrendPeriod] = useState<"days30" | "months12" | "years12">("months12");
+  const [topCategoryTab, setTopCategoryTab] = useState<"expense" | "income">("expense");
   const [activeTrendMetric, setActiveTrendMetric] = useState<
     "income" | "expense" | "closingBalance" | "ar" | "ap" | "assets"
   >("income");
@@ -144,6 +146,7 @@ export default function JiaPixelAdminDashboard() {
     { label: "All Accounts", href: "/admin/accounts", icon: Wallet },
     { label: "Cash Inflow & Outflow", href: "/admin/expenses-incomes", icon: CreditCard },
     { label: "Accounts Ledger", href: "/admin/ledger", icon: BookOpen },
+    { label: "Loans & Dues", href: "/admin/loans", icon: CreditCard },
     { label: "Manage Costs", href: "/admin/cost", icon: Receipt },
     { label: "Custom Orders", href: "/admin/manage-custom-orders", icon: ShoppingBag },
     { label: "Clients", href: "/admin/manage-client", icon: Users },
@@ -413,8 +416,8 @@ export default function JiaPixelAdminDashboard() {
               perfData.find((m) => Number(m[activeTrendMetric] || 0) === minVal) || null;
 
             const trendTabs = [
-              { key: "income" as const, label: `Cash Inflow (${periodShort})`, val: fmt(totalPeriodIncome), color: "#10b981", gradId: "fillPerfIncome" },
-              { key: "expense" as const, label: `Cash Outflow (${periodShort})`, val: fmt(totalPeriodExpense), color: "#ef4444", gradId: "fillPerfExpense" },
+              { key: "income" as const, label: `Income (${periodShort})`, val: fmt(totalPeriodIncome), color: "#10b981", gradId: "fillPerfIncome" },
+              { key: "expense" as const, label: `Expense (${periodShort})`, val: fmt(totalPeriodExpense), color: "#ef4444", gradId: "fillPerfExpense" },
               { key: "closingBalance" as const, label: "Closing Balance", val: fmt(latestPoint.closingBalance || 0), color: "#6366f1", gradId: "fillPerfClosing" },
               { key: "ar" as const, label: "AR (Receivable)", val: fmt(latestPoint.ar || 0), color: "#f59e0b", gradId: "fillPerfAr" },
               { key: "ap" as const, label: "AP (Payable)", val: fmt(latestPoint.ap || 0), color: "#ec4899", gradId: "fillPerfAp" },
@@ -649,6 +652,18 @@ export default function JiaPixelAdminDashboard() {
             );
           })()}
 
+          {/* Row 2a: Full-Width Category-Wise Income & Expense Line Charts (30D / 12M / 12Y) */}
+          <CategoryTrendLineSection
+            type="income"
+            title="Category-Wise Income Trends"
+            series={charts.categoryTrends}
+          />
+          <CategoryTrendLineSection
+            type="expense"
+            title="Category-Wise Expense Trends"
+            series={charts.categoryTrends}
+          />
+
           {/* Row 2b: 6-Month Compare Chart (Bar + Net Spike Line) + Account Distribution Pie Chart */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <Card className="lg:col-span-8 border-border bg-card shadow-xs">
@@ -656,10 +671,10 @@ export default function JiaPixelAdminDashboard() {
                 <div>
                   <CardTitle className="text-base font-bold flex items-center gap-2">
                     <BarChart3 className="h-4 w-4 text-indigo-600" />
-                    Cash Inflow vs Cash Outflow (Last 6 Months)
+                    Income vs Expense (Last 6 Months)
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Monthly Bar comparison with Net Cashflow Spike Line
+                    Monthly Bar comparison with Net Profit Spike Line
                   </CardDescription>
                 </div>
                 <Link
@@ -677,8 +692,8 @@ export default function JiaPixelAdminDashboard() {
                     <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `৳${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`} />
                     <Tooltip formatter={(val: any) => fmt(Number(val))} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="income" name="Cash Inflow" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={32} />
-                    <Bar dataKey="expense" name="Cash Outflow" fill="#f43f5e" radius={[6, 6, 0, 0]} maxBarSize={32} />
+                    <Bar dataKey="income" name="Income" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={32} />
+                    <Bar dataKey="expense" name="Expense" fill="#f43f5e" radius={[6, 6, 0, 0]} maxBarSize={32} />
                     <Line
                       type="monotone"
                       dataKey="net"
@@ -749,10 +764,10 @@ export default function JiaPixelAdminDashboard() {
                 <div>
                   <CardTitle className="text-base font-bold flex items-center gap-2">
                     <Activity className="h-4 w-4 text-emerald-600" />
-                    Daily Cashflow Trend
+                    Daily Income &amp; Expense Trend
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Cash Inflow vs Cash Outflow spike curve (last {Math.min(range === "7d" ? 7 : 30, 30)} days)
+                    Income vs Expense spike curve (last {Math.min(range === "7d" ? 7 : 30, 30)} days)
                   </CardDescription>
                 </div>
                 <Link
@@ -782,7 +797,7 @@ export default function JiaPixelAdminDashboard() {
                     <Area
                       type="monotone"
                       dataKey="income"
-                      name="Cash Inflow"
+                      name="Income"
                       stroke="#10b981"
                       strokeWidth={2.5}
                       fill="url(#jpIncomeGrad)"
@@ -790,7 +805,7 @@ export default function JiaPixelAdminDashboard() {
                     <Area
                       type="monotone"
                       dataKey="expense"
-                      name="Cash Outflow"
+                      name="Expense"
                       stroke="#f43f5e"
                       strokeWidth={2.5}
                       fill="url(#jpExpenseGrad)"
@@ -800,49 +815,93 @@ export default function JiaPixelAdminDashboard() {
               </CardContent>
             </Card>
 
-            {/* Top Expense Categories Bar Chart */}
+            {/* Top Expense / Income Categories Bar Chart */}
             <Card className="lg:col-span-4 border-border bg-card shadow-xs">
-              <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <CardHeader className="pb-2 flex flex-row items-start justify-between gap-2">
                 <div>
                   <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <Receipt className="h-4 w-4 text-rose-600" />
-                    Top Expense Categories
+                    <Receipt
+                      className={`h-4 w-4 ${
+                        topCategoryTab === "expense" ? "text-rose-600" : "text-emerald-600"
+                      }`}
+                    />
+                    {topCategoryTab === "expense" ? "Top Expense Categories" : "Top Income Categories"}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Highest spending categories in {range.toUpperCase()}
+                    {topCategoryTab === "expense"
+                      ? `Highest spending categories in ${range.toUpperCase()}`
+                      : `Top earning sources in ${range.toUpperCase()}`}
                   </CardDescription>
                 </div>
-                <Link
-                  href="/admin/cost"
-                  className="text-xs font-semibold text-primary hover:underline"
-                >
-                  Costs →
-                </Link>
+                <div className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setTopCategoryTab("expense")}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                      topCategoryTab === "expense"
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Expense
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTopCategoryTab("income")}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                      topCategoryTab === "income"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Income
+                  </button>
+                </div>
               </CardHeader>
               <CardContent className="h-[260px] pt-2">
-                {(charts.topExpenseCategories || []).length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                    No expenses recorded in this period.
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={charts.topExpenseCategories}
-                      layout="vertical"
-                      margin={{ left: 10, right: 16 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
-                      <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={(v) => `৳${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`} />
-                      <YAxis type="category" dataKey="name" width={92} tick={{ fontSize: 11 }} />
-                      <Tooltip formatter={(val: any) => fmt(Number(val))} />
-                      <Bar dataKey="amount" name="Spent" radius={[0, 6, 6, 0]} maxBarSize={22}>
-                        {(charts.topExpenseCategories || []).map((_: any, idx: number) => (
-                          <Cell key={idx} fill={BAR_COLORS[idx % BAR_COLORS.length]} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
+                {(() => {
+                  const activeCats =
+                    topCategoryTab === "expense"
+                      ? charts.topExpenseCategories || []
+                      : charts.topIncomeCategories || [];
+                  if (activeCats.length === 0) {
+                    return (
+                      <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+                        {topCategoryTab === "expense"
+                          ? "No expenses recorded in this period."
+                          : "No income recorded in this period."}
+                      </div>
+                    );
+                  }
+                  return (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={activeCats}
+                        layout="vertical"
+                        margin={{ left: 10, right: 16 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
+                        <XAxis
+                          type="number"
+                          tick={{ fontSize: 10 }}
+                          tickFormatter={(v) => `৳${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`}
+                        />
+                        <YAxis type="category" dataKey="name" width={92} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(val: any) => fmt(Number(val))} />
+                        <Bar
+                          dataKey="amount"
+                          name={topCategoryTab === "expense" ? "Spent" : "Earned"}
+                          radius={[0, 6, 6, 0]}
+                          maxBarSize={22}
+                        >
+                          {activeCats.map((_: any, idx: number) => (
+                            <Cell key={idx} fill={BAR_COLORS[idx % BAR_COLORS.length]} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  );
+                })()}
               </CardContent>
             </Card>
 
@@ -1018,6 +1077,7 @@ export default function JiaPixelAdminDashboard() {
                 { label: "Users", value: modules.totalUsers || 0, href: "/admin/manage-users", icon: Users, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40" },
                 { label: "Categories", value: modules.totalCategories || 0, href: "/admin/manage-categories", icon: Layers, color: "text-teal-600 bg-teal-50 dark:bg-teal-950/40" },
                 { label: "Accounts", value: modules.accountsCount || 0, href: "/admin/accounts", icon: Wallet, color: "text-blue-600 bg-blue-50 dark:bg-blue-950/40" },
+                { label: "Loans & Dues", value: "AP/AR", href: "/admin/loans", icon: CreditCard, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40" },
                 { label: "Payable", value: "AP", href: "/admin/ledger/payable", icon: CreditCard, color: "text-red-600 bg-red-50 dark:bg-red-950/40" },
                 { label: "Payments", value: "Logs", href: "/admin/manage-payments", icon: Receipt, color: "text-green-600 bg-green-50 dark:bg-green-950/40" },
                 { label: "Chalans", value: "Docs", href: "/admin/chalans", icon: Truck, color: "text-orange-600 bg-orange-50 dark:bg-orange-950/40" },
