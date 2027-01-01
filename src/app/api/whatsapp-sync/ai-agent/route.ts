@@ -251,16 +251,19 @@ Respond with STRICT JSON only:`;
                 { role: "system", content: systemPrompt },
                 { role: "user", content: userPrompt },
               ],
-              max_tokens: 900,
+              max_tokens: 1500,
             }),
           });
           if (res.ok) {
             const data = await res.json();
             const txt = data?.choices?.[0]?.message?.content?.trim();
-            if (txt) {
+            const finishReason = data?.choices?.[0]?.finish_reason;
+            if (txt && finishReason !== "length") {
               rawText = txt;
               usedModel = data?.model || model;
               break;
+            } else if (txt) {
+              lastAiError = `${model} (truncated)`;
             }
           } else {
             lastAiError = `${model} (${res.status})`;
@@ -278,13 +281,28 @@ Respond with STRICT JSON only:`;
       );
     }
 
-    // Parse structured JSON safely
+    // Parse structured JSON safely — NEVER leak raw JSON syntax to customer!
     const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
     let parsed: any = {};
     try {
-      parsed = JSON.parse(cleaned);
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
     } catch {
-      parsed = { reply: cleaned, extractedDetails: {}, needsHumanAttention: false };
+      const replyMatch = cleaned.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+      if (replyMatch?.[1]) {
+        parsed = {
+          reply: replyMatch[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').trim(),
+          extractedDetails: {},
+          needsHumanAttention: false,
+        };
+      } else if (cleaned.startsWith("{") || cleaned.includes('"reply"')) {
+        return NextResponse.json(
+          { ok: false, message: "AI returned incomplete JSON — retrying..." },
+          { status: 503, headers: corsHeaders }
+        );
+      } else {
+        parsed = { reply: cleaned, extractedDetails: {}, needsHumanAttention: false };
+      }
     }
 
     const ext = parsed.extractedDetails || {};
