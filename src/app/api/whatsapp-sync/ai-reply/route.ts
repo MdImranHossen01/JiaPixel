@@ -1,5 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
+import dbConnect from "@/lib/db";
+import GlobalSettings from "@/models/GlobalSettings";
+import { decrypt } from "@/lib/encryption";
+
+function safeDecryptKey(val?: string): string {
+  if (!val || typeof val !== "string") return "";
+  try {
+    return (decrypt(val) || "").trim();
+  } catch {
+    return val.trim();
+  }
+}
 
 function buildCorsHeaders(req: NextRequest): HeadersInit {
   const origin = req.headers.get("origin") || "";
@@ -58,13 +70,23 @@ export async function POST(req: NextRequest) {
     const leadInfo = body?.lead || null;
     const customApiKey = typeof body?.openRouterApiKey === "string" ? body.openRouterApiKey.trim() : "";
 
-    const openRouterKey = customApiKey || process.env.OPENROUTER_API_KEY || "";
+    let dbOpenRouterKey = "";
+    if (!customApiKey) {
+      try {
+        await dbConnect();
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
+        dbOpenRouterKey = safeDecryptKey(settings?.aiConfig?.openRouterApiKey);
+      } catch {}
+    }
+
+    const openRouterKey = customApiKey || dbOpenRouterKey || "";
 
     if (!openRouterKey) {
       return NextResponse.json(
         {
           ok: false,
-          message: "OpenRouter API Key not configured. Set OPENROUTER_API_KEY in .env or inside the Extension Popup.",
+          message: "OpenRouter API Key not configured. Add it in the Extension Popup or Database GlobalSettings.",
         },
         { status: 400, headers: corsHeaders }
       );

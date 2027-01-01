@@ -129,12 +129,10 @@ export async function POST(req: NextRequest) {
     const geminiKey =
       (typeof body?.geminiApiKey === "string" && body.geminiApiKey.trim()) ||
       dbGeminiKey ||
-      process.env.GEMINI_API_KEY ||
       "";
     const openRouterKey =
       (typeof body?.openRouterApiKey === "string" && body.openRouterApiKey.trim()) ||
       dbOpenRouterKey ||
-      process.env.OPENROUTER_API_KEY ||
       "";
 
     if (!geminiKey && !openRouterKey) {
