@@ -221,7 +221,7 @@ Respond with STRICT JSON only:`;
 
     // 2. Fallback: OpenRouter
     if (!rawText && openRouterKey) {
-      for (const model of ["google/gemini-2.0-flash-001", "openrouter/free"]) {
+      for (const model of ["openrouter/free", "google/gemini-2.5-flash"]) {
         try {
           const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST",
