@@ -474,7 +474,8 @@
     return nodes
       .map((node) => {
         const sender = node.classList.contains("message-out") ? "me" : "customer";
-        const textEl = node.querySelector(".selectable-text") || node;
+        const selectableEls = Array.from(node.querySelectorAll(".selectable-text"));
+        const textEl = selectableEls.length > 0 ? selectableEls[selectableEls.length - 1] : node;
         const text = (textEl.innerText || "").trim().slice(0, 350);
         return { sender, text };
       })
@@ -2316,7 +2317,7 @@
 
     if (res?.ok && res.data?.matched && res.data.lead) {
       activeLead = res.data.lead;
-      // Note: Do NOT overwrite observedChatStatus with activeLead.status here!
+      syncLeadAiButtons();
       // observedChatStatus strictly tracks the WhatsApp DOM label so opening a chat
       // never falsely triggers a WA -> Website overwrite.
       infoEl.textContent = `${activeLead.name || phone} (৳${activeLead.price || 3500})`;
@@ -2630,7 +2631,6 @@
       }
 
       isAiAgentBusy = true;
-      processedMsgHashes.add(msgHash);
       try {
         const res = await chrome.runtime.sendMessage({
           type: "RUN_STRICT_AI_AGENT",
@@ -2640,6 +2640,7 @@
         });
 
         if (res?.ok && !res.data?.skipped && res.data?.reply) {
+          processedMsgHashes.add(msgHash);
           if (res.data.leadStatus) {
             activeLead.status = res.data.leadStatus;
             const selectEl = document.querySelector("#jp-wa-status-select");
@@ -2661,9 +2662,13 @@
           } else {
             showToast(`🤖 AI draft ready for ${activeLead.name || lastActivePhone} (review & press Enter)`);
           }
+        } else if (res?.ok && res.data?.skipped) {
+          processedMsgHashes.add(msgHash);
+        } else {
+          showToast(`⚠️ AI Agent: ${res?.data?.message || res?.message || "Retrying..."}`, true);
         }
-      } catch {
-        // silent
+      } catch (err) {
+        showToast(`⚠️ AI Agent error: ${err?.message || "Retrying..."}`, true);
       } finally {
         isAiAgentBusy = false;
       }
