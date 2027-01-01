@@ -88,6 +88,29 @@ async function loadState() {
   }
 }
 
+async function quickSaveToggles() {
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "GET_CONFIG" });
+    const nextConfig = {
+      ...(res?.config || {}),
+      apiBaseUrl: apiBaseUrlInput.value.trim() || "https://www.jiapixel.com",
+      syncSecret: syncSecretInput.value.trim(),
+      geminiApiKey: geminiApiKeyInput.value.trim(),
+      openRouterApiKey: openRouterApiKeyInput.value.trim(),
+      autoSyncEnabled: autoSyncInput.checked,
+      aiAutoReplyEnabled: aiAutoReplyInput.checked,
+      autoSendMessages: autoSendInput.checked,
+      autoQueueEnabled: autoQueueInput.checked,
+    };
+    await chrome.storage.local.set({ config: nextConfig });
+    setStatus("✓ Toggle saved automatically!");
+  } catch {}
+}
+
+[autoSyncInput, aiAutoReplyInput, autoSendInput, autoQueueInput].forEach((el) => {
+  el?.addEventListener("change", quickSaveToggles);
+});
+
 saveBtn.addEventListener("click", async () => {
   try {
     const parsedMap = JSON.parse(labelMappingInput.value);

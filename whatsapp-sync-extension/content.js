@@ -515,13 +515,21 @@
   }
 
   function extractRecentChatMessages(limit = 6) {
-    const nodes = Array.from(document.querySelectorAll("#main .message-in, #main .message-out")).slice(-limit);
+    let nodes = Array.from(document.querySelectorAll("#main .message-in, #main .message-out"));
+    if (nodes.length === 0) {
+      nodes = Array.from(document.querySelectorAll('#main [data-id^="true_"], #main [data-id^="false_"]'));
+    }
     return nodes
+      .slice(-limit)
       .map((node) => {
-        const sender = node.classList.contains("message-out") ? "me" : "customer";
-        const selectableEls = Array.from(node.querySelectorAll(".selectable-text"));
+        const dataId = node.getAttribute("data-id") || "";
+        const sender =
+          node.classList.contains("message-out") || dataId.startsWith("true_") ? "me" : "customer";
+        const selectableEls = Array.from(
+          node.querySelectorAll(".selectable-text, span[dir='ltr'], span[dir='auto']")
+        ).filter((el) => !el.closest('[data-testid="quoted-message"]'));
         const textEl = selectableEls.length > 0 ? selectableEls[selectableEls.length - 1] : node;
-        const text = (textEl.innerText || "").trim().slice(0, 350);
+        const text = (textEl.innerText || textEl.textContent || "").trim().slice(0, 350);
         return { sender, text };
       })
       .filter((m) => m.text.length > 0);
@@ -2619,7 +2627,10 @@
 
       const cfgRes = await chrome.runtime.sendMessage({ type: "GET_CONFIG" }).catch(() => null);
       const cfg = cfgRes?.config;
-      if (!cfg?.aiAutoReplyEnabled) return;
+      if (!cfg?.aiAutoReplyEnabled) {
+        console.log("[JIA AI] paused: aiAutoReplyEnabled is OFF in extension popup");
+        return;
+      }
 
       const ALLOWED_AI_STATUSES = ["requested", "lead", "real", "ready to deliver"];
       const ai = activeLead.aiAutomation || {};
