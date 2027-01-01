@@ -497,21 +497,32 @@
     }
 
     composer.focus();
-    const dt = new DataTransfer();
-    dt.setData("text/plain", text);
-    composer.dispatchEvent(
-      new ClipboardEvent("paste", {
-        clipboardData: dt,
-        bubbles: true,
-        cancelable: true,
-      })
-    );
-    if (!(composer.textContent || "").trim()) {
-      try {
-        document.execCommand("insertText", false, text);
-      } catch {}
+    // Select all existing text in composer so we never double-paste
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(composer);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {}
+
+    let inserted = false;
+    try {
+      inserted = document.execCommand("insertText", false, text);
+    } catch {}
+
+    if (!inserted || !(composer.textContent || "").trim()) {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", text);
+      composer.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
     }
-    return Boolean((composer.textContent || "").trim());
+    return true;
   }
 
   function extractRecentChatMessages(limit = 6) {
@@ -2620,20 +2631,42 @@
     let autoQueueState = { pendingOutreach: [], pendingDelivery: [] };
 
     function clickWhatsAppSendButton() {
+      const composer =
+        document.querySelector('#main footer [contenteditable="true"][role="textbox"]') ||
+        document.querySelector('#main footer [contenteditable="true"]') ||
+        document.querySelector('footer [contenteditable="true"]');
+
       const sendBtn =
         document.querySelector('#main footer button[aria-label="Send"]') ||
         document.querySelector('#main footer button[aria-label*="Send"]') ||
         document.querySelector('#main footer [data-icon="send"]')?.closest("button") ||
-        document.querySelector('#main footer [data-icon="wds-ic-send-filled"]')?.closest("button");
+        document.querySelector('#main footer [data-icon="wds-ic-send-filled"]')?.closest("button") ||
+        document.querySelector('#main footer span[data-icon*="send"]')?.closest("button") ||
+        (() => {
+          const btns = Array.from(document.querySelectorAll("#main footer button"));
+          return btns.length > 0 ? btns[btns.length - 1] : null;
+        })();
+
+      isAiSendingNow = true;
       if (sendBtn) {
-        isAiSendingNow = true;
         sendBtn.click();
-        setTimeout(() => {
-          isAiSendingNow = false;
-        }, 1200);
-        return true;
+      } else if (composer) {
+        composer.focus();
+        composer.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            code: "Enter",
+            keyCode: 13,
+            which: 13,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
       }
-      return false;
+      setTimeout(() => {
+        isAiSendingNow = false;
+      }, 1500);
+      return Boolean(sendBtn || composer);
     }
 
     async function runStrictLeadAiCheck() {
