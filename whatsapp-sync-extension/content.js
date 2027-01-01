@@ -1976,6 +1976,7 @@
 
       if (res?.ok && res.data?.lead) {
         activeLead = res.data.lead;
+        syncLeadAiButtons();
         const phoneTail = normalizePhoneTail(phoneVal);
         observedChatStatus.set(phoneTail, activeLead.status);
         recentSyncTimestamps.set(phoneTail, Date.now());
@@ -2407,6 +2408,7 @@
       addLeadBtn.style.display = "none";
     } else {
       activeLead = null;
+      syncLeadAiButtons();
       infoEl.textContent = `Not in JIA Pixel`;
       selectEl.style.display = "none";
       detailsBtn.style.display = "none";
