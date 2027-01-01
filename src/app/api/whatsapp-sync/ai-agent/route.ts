@@ -74,17 +74,24 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const rawPhone = String(body?.phone || "").trim();
+    const leadId = String(body?.leadId || "").trim();
     const tail = phoneTail(rawPhone);
-    if (tail.length < 8) {
+    if (!leadId && tail.length < 8) {
       return NextResponse.json({ ok: true, skipped: true, reason: "invalid_phone" }, { headers: corsHeaders });
     }
 
     await dbConnect();
 
     // STRICT LEAD-ONLY CHECK: Must exist in LandingRequest
-    const lead: any = await LandingRequest.findOne({
-      phone: { $regex: `${tail}$` },
-    }).sort({ createdAt: -1 });
+    let lead: any = null;
+    if (leadId && /^[0-9a-fA-F]{24}$/.test(leadId)) {
+      lead = await LandingRequest.findById(leadId);
+    }
+    if (!lead && tail.length >= 8) {
+      lead = await LandingRequest.findOne({
+        phone: { $regex: `${tail}$` },
+      }).sort({ updatedAt: -1 });
+    }
 
     if (!lead) {
       return NextResponse.json(

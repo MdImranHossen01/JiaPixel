@@ -355,6 +355,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const result = await callApi("/api/whatsapp-sync/ai-agent", {
           method: "POST",
           body: JSON.stringify({
+            leadId: message.leadId || "",
             phone: message.phone || "",
             messages: message.messages || [],
             lastMessageHash: message.lastMessageHash || "",

@@ -506,7 +506,12 @@
         cancelable: true,
       })
     );
-    return true;
+    if (!(composer.textContent || "").trim()) {
+      try {
+        document.execCommand("insertText", false, text);
+      } catch {}
+    }
+    return Boolean((composer.textContent || "").trim());
   }
 
   function extractRecentChatMessages(limit = 6) {
@@ -2635,9 +2640,11 @@
       }
 
       isAiAgentBusy = true;
+      showToast(`🤖 AI thinking for ${activeLead.name || lastActivePhone}...`);
       try {
         const res = await chrome.runtime.sendMessage({
           type: "RUN_STRICT_AI_AGENT",
+          leadId: activeLead._id,
           phone: lastActivePhone,
           messages,
           lastMessageHash: msgHash,
@@ -2661,13 +2668,17 @@
 
           const inserted = insertTextIntoWhatsAppComposer(res.data.reply);
           if (inserted && cfg.autoSendMessages) {
-            setTimeout(() => clickWhatsAppSendButton(), 350);
+            setTimeout(() => clickWhatsAppSendButton(), 450);
             showToast(`🤖 AI replied to ${activeLead.name || lastActivePhone}`);
           } else {
             showToast(`🤖 AI draft ready for ${activeLead.name || lastActivePhone} (review & press Enter)`);
           }
         } else if (res?.ok && res.data?.skipped) {
           processedMsgHashes.add(msgHash);
+          console.log("[JIA AI] skipped:", res.data.reason);
+          if (res.data.reason !== "already_processed") {
+            showToast(`ℹ️ AI skipped: ${res.data.reason}`);
+          }
         } else {
           showToast(`⚠️ AI Agent: ${res?.data?.message || res?.message || "Retrying..."}`, true);
         }
