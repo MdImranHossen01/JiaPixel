@@ -222,14 +222,16 @@ export async function POST(req: NextRequest) {
       if (body.slug) update["aiAutomation.provisionedSlug"] = body.slug;
       if (body.url) update["aiAutomation.provisionedUrl"] = body.url;
       update.status = "ready to deliver";
-      sendTelegramNotification({
-        name: `✅ Site Deployed: ${lead.aiAutomation?.collectedDetails?.shopName || lead.name}`,
-        phone: lead.phone,
-        email: lead.aiAutomation?.collectedDetails?.email || lead.email,
-        price: lead.price || 3500,
-        source: "Auto-Provisioner",
-        details: `Live URL: ${body.url} — Queued for automatic WhatsApp delivery!`,
-      }).catch(() => {});
+      try {
+        await sendTelegramNotification({
+          name: `✅ Site Deployed: ${lead.aiAutomation?.collectedDetails?.shopName || lead.name}`,
+          phone: lead.phone,
+          email: lead.aiAutomation?.collectedDetails?.email || lead.email,
+          price: lead.price || 3500,
+          source: "Auto-Provisioner",
+          details: `Live URL: ${body.url} — Queued for automatic WhatsApp delivery!`,
+        });
+      } catch {}
     } else if (action === "delivery_sent") {
       update["aiAutomation.provisioningStatus"] = "delivered";
       update["aiAutomation.deliverySentAt"] = now;
@@ -239,14 +241,16 @@ export async function POST(req: NextRequest) {
     } else if (action === "mark_failed") {
       update["aiAutomation.provisioningStatus"] = "failed";
       update["aiAutomation.lastError"] = String(body.error || "Unknown provisioning error").slice(0, 400);
-      sendTelegramNotification({
-        name: `❌ Auto-Provision Failed: ${lead.name}`,
-        phone: lead.phone,
-        email: lead.email,
-        price: lead.price || 3500,
-        source: "Auto-Provisioner",
-        details: update["aiAutomation.lastError"],
-      }).catch(() => {});
+      try {
+        await sendTelegramNotification({
+          name: `❌ Auto-Provision Failed: ${lead.name}`,
+          phone: lead.phone,
+          email: lead.email,
+          price: lead.price || 3500,
+          source: "Auto-Provisioner",
+          details: update["aiAutomation.lastError"],
+        });
+      } catch {}
     } else {
       return NextResponse.json({ ok: false, message: "Invalid action" }, { status: 400, headers: corsHeaders });
     }
