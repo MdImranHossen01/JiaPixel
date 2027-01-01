@@ -224,9 +224,18 @@ Respond with STRICT JSON only:`;
       }
     }
 
-    // 2. Fallback: OpenRouter
+    // 2. Fallback: OpenRouter (same proven free fallback chain as FashionVally + extra free backups)
+    let lastAiError = "";
     if (!rawText && openRouterKey) {
-      for (const model of ["openrouter/free", "google/gemini-2.5-flash"]) {
+      const openRouterModels = [
+        "openrouter/free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "google/gemma-3-27b-it:free",
+        "openrouter/free",
+        "google/gemini-2.5-flash",
+      ];
+      for (const model of openRouterModels) {
         try {
           const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST",
@@ -250,17 +259,21 @@ Respond with STRICT JSON only:`;
             const txt = data?.choices?.[0]?.message?.content?.trim();
             if (txt) {
               rawText = txt;
-              usedModel = model;
+              usedModel = data?.model || model;
               break;
             }
+          } else {
+            lastAiError = `${model} (${res.status})`;
           }
-        } catch {}
+        } catch (e: any) {
+          lastAiError = `${model}: ${e?.message || "network error"}`;
+        }
       }
     }
 
     if (!rawText) {
       return NextResponse.json(
-        { ok: false, message: "AI service busy or API key invalid" },
+        { ok: false, message: `AI service busy (${lastAiError || "check API key"})` },
         { status: 503, headers: corsHeaders }
       );
     }
