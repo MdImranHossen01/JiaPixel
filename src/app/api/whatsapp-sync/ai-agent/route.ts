@@ -365,26 +365,28 @@ Respond with STRICT JSON only:`;
 
     await LandingRequest.updateOne({ _id: lead._id }, { $set: updateSet });
 
-    // Notify Admin on Telegram when details are complete OR human attention is needed
-    if (nextProvStatus === "queued" && prevStatus !== "queued") {
-      sendTelegramNotification({
-        name: `🚀 Auto-Build Queued: ${mergedDetails.shopName}`,
-        phone: mergedDetails.phone || lead.phone,
-        email: mergedDetails.email || lead.email,
-        price: lead.price || 3500,
-        source: "AI Auto-Onboarding",
-        details: `All credentials collected! Niche: ${mergedDetails.niche} | Address: ${mergedDetails.address || "N/A"} | FB: ${mergedDetails.facebookUrl || "N/A"} — Auto-Provisioner building now!`,
-      }).catch(() => {});
-    } else if (parsed.needsHumanAttention) {
-      sendTelegramNotification({
-        name: `⚠️ AI Paused (Needs Attention): ${lead.name}`,
-        phone: lead.phone,
-        email: lead.email,
-        price: lead.price || 3500,
-        source: "AI Human Handoff",
-        details: parsed.humanAlertReason || "Customer requested manual assistance",
-      }).catch(() => {});
-    }
+    // Notify Admin on Telegram (awaited so Vercel serverless never kills the request before delivery!)
+    try {
+      if (nextProvStatus === "queued" && prevStatus !== "queued") {
+        await sendTelegramNotification({
+          name: `🚀 Auto-Build Queued: ${mergedDetails.shopName}`,
+          phone: mergedDetails.phone || lead.phone,
+          email: mergedDetails.email || lead.email,
+          price: lead.price || 3500,
+          source: "AI Auto-Onboarding",
+          details: `All credentials collected! Niche: ${mergedDetails.niche} | Address: ${mergedDetails.address || "N/A"} | FB: ${mergedDetails.facebookUrl || "N/A"} — Auto-Provisioner building now!`,
+        });
+      } else if (parsed.needsHumanAttention) {
+        await sendTelegramNotification({
+          name: `⚠️ AI Paused (Needs Attention): ${lead.name}`,
+          phone: lead.phone,
+          email: lead.email,
+          price: lead.price || 3500,
+          source: "AI Human Handoff",
+          details: parsed.humanAlertReason || "Customer requested manual assistance / phone call",
+        });
+      }
+    } catch {}
 
     return NextResponse.json(
       {
