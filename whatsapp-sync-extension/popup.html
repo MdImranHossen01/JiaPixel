@@ -103,10 +103,16 @@
   <label for="syncSecret">Sync Secret (Optional if logged in as Admin)</label>
   <input id="syncSecret" type="password" placeholder="WHATSAPP_SYNC_SECRET from .env" />
 
-  <label for="geminiApiKey">Gemini API Key (For 🤖 Strict Lead-Only AI Agent)</label>
+  <label for="geminiApiKey" style="display:flex;justify-content:space-between;align-items:center;">
+    <span>Gemini API Key (For 🤖 Strict Lead-Only AI Agent)</span>
+    <span id="dbGeminiBadge" style="font-size:10px;font-weight:700;"></span>
+  </label>
   <input id="geminiApiKey" type="password" placeholder="AIza... (Optional if saved in Database)" />
 
-  <label for="openRouterApiKey">OpenRouter API Key (Fallback for ✨ AI Reply &amp; Agent)</label>
+  <label for="openRouterApiKey" style="display:flex;justify-content:space-between;align-items:center;">
+    <span>OpenRouter API Key (Fallback for ✨ AI Reply &amp; Agent)</span>
+    <span id="dbOpenRouterBadge" style="font-size:10px;font-weight:700;"></span>
+  </label>
   <input id="openRouterApiKey" type="password" placeholder="sk-or-v1-... (Optional if saved in Database)" />
 
   <div class="row">

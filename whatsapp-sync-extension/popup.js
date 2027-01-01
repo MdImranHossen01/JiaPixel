@@ -12,6 +12,43 @@ const saveBtn = document.getElementById("saveBtn");
 const testBtn = document.getElementById("testBtn");
 const statusMsg = document.getElementById("statusMsg");
 const logsContainer = document.getElementById("logsContainer");
+const dbGeminiBadge = document.getElementById("dbGeminiBadge");
+const dbOpenRouterBadge = document.getElementById("dbOpenRouterBadge");
+
+async function refreshDbKeyBadges() {
+  if (!dbGeminiBadge || !dbOpenRouterBadge) return;
+  dbGeminiBadge.textContent = "Checking DB...";
+  dbGeminiBadge.style.color = "#94a3b8";
+  dbOpenRouterBadge.textContent = "Checking DB...";
+  dbOpenRouterBadge.style.color = "#94a3b8";
+  try {
+    const q = await chrome.runtime.sendMessage({ type: "GET_AUTOMATION_QUEUE" });
+    const aiKeys = q?.data?.aiKeys;
+    if (q?.ok && aiKeys) {
+      if (aiKeys.hasGeminiKey) {
+        dbGeminiBadge.textContent = "✅ Database Connected";
+        dbGeminiBadge.style.color = "#4ade80";
+      } else {
+        dbGeminiBadge.textContent = geminiApiKeyInput.value.trim() ? "✅ Local Key Set" : "— Not in DB";
+        dbGeminiBadge.style.color = geminiApiKeyInput.value.trim() ? "#38bdf8" : "#94a3b8";
+      }
+
+      if (aiKeys.hasOpenRouterKey) {
+        dbOpenRouterBadge.textContent = "✅ Database Connected";
+        dbOpenRouterBadge.style.color = "#4ade80";
+      } else {
+        dbOpenRouterBadge.textContent = openRouterApiKeyInput.value.trim() ? "✅ Local Key Set" : "— Not in DB";
+        dbOpenRouterBadge.style.color = openRouterApiKeyInput.value.trim() ? "#38bdf8" : "#94a3b8";
+      }
+    } else {
+      dbGeminiBadge.textContent = "";
+      dbOpenRouterBadge.textContent = "";
+    }
+  } catch {
+    dbGeminiBadge.textContent = "";
+    dbOpenRouterBadge.textContent = "";
+  }
+}
 
 function setStatus(msg, isError = false) {
   statusMsg.textContent = msg;
@@ -34,6 +71,7 @@ async function loadState() {
   }
 
   const { syncLogs = [] } = await chrome.storage.local.get(["syncLogs"]);
+  refreshDbKeyBadges();
   if (syncLogs.length === 0) {
     logsContainer.innerHTML = `<div class="log-item" style="color:#64748b;">No sync activity yet.</div>`;
   } else {
@@ -90,6 +128,7 @@ testBtn.addEventListener("click", async () => {
   const res = await chrome.runtime.sendMessage({ type: "PING_API" });
   if (res?.ok && res.data?.ok) {
     setStatus("✓ Connected to JIA Pixel API!");
+    refreshDbKeyBadges();
   } else {
     setStatus(`✗ ${res?.data?.message || res?.message || "Connection failed"}`, true);
   }

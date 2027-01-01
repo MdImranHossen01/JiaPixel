@@ -3,7 +3,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import LandingRequest from "@/models/LandingRequest";
+import GlobalSettings from "@/models/GlobalSettings";
+import { decrypt } from "@/lib/encryption";
 import { sendTelegramNotification } from "@/lib/telegram";
+
+function hasValidEncryptedKey(val?: string): boolean {
+  if (!val || typeof val !== "string") return false;
+  try {
+    return Boolean((decrypt(val) || "").trim());
+  } catch {
+    return Boolean(val.trim());
+  }
+}
 
 function buildCorsHeaders(req: NextRequest): HeadersInit {
   const origin = req.headers.get("origin") || "";
@@ -85,7 +96,7 @@ export async function GET(req: NextRequest) {
       }
     );
 
-    const [activeLeads, pendingOutreach, pendingDelivery] = await Promise.all([
+    const [activeLeads, pendingOutreach, pendingDelivery, globalSettings] = await Promise.all([
       LandingRequest.find({
         createdAt: { $gte: since60d },
         status: { $in: ["requested", "lead", "real", "ready to deliver"] },
@@ -112,7 +123,14 @@ export async function GET(req: NextRequest) {
         .limit(5)
         .select("_id name phone email projectTitle aiAutomation")
         .lean(),
+      GlobalSettings.findOne().sort({ updatedAt: -1 }).select("aiConfig").lean(),
     ]);
+
+    const aiConfig: any = (globalSettings as any)?.aiConfig || {};
+    const aiKeys = {
+      hasGeminiKey: hasValidEncryptedKey(aiConfig.geminiApiKey),
+      hasOpenRouterKey: hasValidEncryptedKey(aiConfig.openRouterApiKey),
+    };
 
     const activeLeadPhones = Array.from(
       new Set(
@@ -129,6 +147,7 @@ export async function GET(req: NextRequest) {
         activeLeadPhones,
         pendingOutreach,
         pendingDelivery,
+        aiKeys,
       },
       { headers: corsHeaders }
     );
