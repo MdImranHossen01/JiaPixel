@@ -2840,6 +2840,8 @@
       }
     }
 
+    let autoQueueSendAttempts = 0;
+
     async function checkPendingAutoQueueSend() {
       let data = null;
       let fromBgStorage = false;
@@ -2860,29 +2862,45 @@
           }
         } catch {}
       }
-      if (!data) return;
+      if (!data) {
+        autoQueueSendAttempts = 0;
+        return;
+      }
 
-      if (Date.now() - Number(data.ts || 0) > 60000) {
+      const clearPending = () => {
+        autoQueueSendAttempts = 0;
         if (fromBgStorage) {
           chrome.storage.local.remove(["pendingBgAutoSend"]).catch(() => {});
         } else {
           sessionStorage.removeItem("jpAutoQueueAutoSend");
         }
+      };
+
+      // Allow up to 5 minutes (background tabs can take time to finish loading web.whatsapp.com/send)
+      if (Date.now() - Number(data.ts || 0) > 300000 || autoQueueSendAttempts >= 6) {
+        clearPending();
         return;
       }
 
-      const composer = document.querySelector('footer div[contenteditable="true"]');
+      const composer =
+        document.querySelector('#main footer [contenteditable="true"][role="textbox"]') ||
+        document.querySelector('#main footer [contenteditable="true"]') ||
+        document.querySelector('footer div[contenteditable="true"]');
       const hasText = composer && (composer.textContent || "").trim().length > 10;
+
       if (hasText) {
-        const sent = clickWhatsAppSendButton();
-        if (sent) {
-          if (fromBgStorage) {
-            chrome.storage.local.remove(["pendingBgAutoSend"]).catch(() => {});
-          } else {
-            sessionStorage.removeItem("jpAutoQueueAutoSend");
+        autoQueueSendAttempts += 1;
+        clickWhatsAppSendButton();
+        // Verify after 900ms that composer actually cleared before marking complete
+        setTimeout(() => {
+          const stillHasText = (composer.textContent || "").trim().length > 10;
+          if (!stillHasText) {
+            clearPending();
+            showToast(`🚀 Auto-sent ${data.kind} message to ${data.name}!`);
           }
-          showToast(`🚀 Auto-sent ${data.kind} message to ${data.name}!`);
-        }
+        }, 900);
+      } else if (autoQueueSendAttempts > 0) {
+        clearPending();
       }
     }
 
