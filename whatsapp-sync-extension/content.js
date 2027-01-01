@@ -497,31 +497,15 @@
     }
 
     composer.focus();
-    // Select all existing text in composer so we never double-paste
-    try {
-      const sel = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(composer);
-      sel.removeAllRanges();
-      sel.addRange(range);
-    } catch {}
-
-    let inserted = false;
-    try {
-      inserted = document.execCommand("insertText", false, text);
-    } catch {}
-
-    if (!inserted || !(composer.textContent || "").trim()) {
-      const dt = new DataTransfer();
-      dt.setData("text/plain", text);
-      composer.dispatchEvent(
-        new ClipboardEvent("paste", {
-          clipboardData: dt,
-          bubbles: true,
-          cancelable: true,
-        })
-      );
-    }
+    const dt = new DataTransfer();
+    dt.setData("text/plain", text);
+    composer.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
     return true;
   }
 
