@@ -22,7 +22,7 @@ async function refreshDbKeyBadges() {
   dbOpenRouterBadge.textContent = "Checking DB...";
   dbOpenRouterBadge.style.color = "#94a3b8";
   try {
-    const q = await chrome.runtime.sendMessage({ type: "GET_AUTOMATION_QUEUE" });
+    const q = await chrome.runtime.sendMessage({ type: "FETCH_AUTOMATION_QUEUE" });
     const aiKeys = q?.data?.aiKeys;
     if (q?.ok && aiKeys) {
       if (aiKeys.hasGeminiKey) {

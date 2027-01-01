@@ -2671,7 +2671,8 @@
 
     async function pollAutoQueue() {
       const cfgRes = await chrome.runtime.sendMessage({ type: "GET_CONFIG" }).catch(() => null);
-      if (!cfgRes?.config?.autoQueueEnabled) return;
+      const cfg = cfgRes?.config || {};
+      if (!cfg.autoQueueEnabled) return;
       const res = await chrome.runtime.sendMessage({ type: "FETCH_AUTOMATION_QUEUE" }).catch(() => null);
       if (!res?.ok || !res.data?.ok) return;
 
@@ -2689,9 +2690,19 @@
           btn.style.display = "none";
         }
       }
+
+      // 100% Zero-Click Auto-Send: when Auto-Click Send is ON and user isn't typing a message,
+      // automatically open the customer's chat and send the outreach/delivery message!
+      if (total > 0 && cfg.autoSendMessages && !sessionStorage.getItem("jpAutoQueueAutoSend")) {
+        const composer = document.querySelector('footer div[contenteditable="true"]');
+        const userIsTyping = composer && (composer.textContent || "").trim().length > 0;
+        if (!userIsTyping) {
+          processNextAutoQueueItem(true);
+        }
+      }
     }
 
-    async function processNextAutoQueueItem() {
+    async function processNextAutoQueueItem(forceAutoSend = false) {
       const delivery = autoQueueState.pendingDelivery[0];
       const outreach = autoQueueState.pendingOutreach[0];
       const target = delivery || outreach;
@@ -2699,6 +2710,9 @@
         showToast("No pending outreach or delivery items");
         return;
       }
+
+      const cfgRes = await chrome.runtime.sendMessage({ type: "GET_CONFIG" }).catch(() => null);
+      const shouldAutoSend = forceAutoSend || Boolean(cfgRes?.config?.autoSendMessages);
 
       const digits = String(target.phone || "").replace(/\D/g, "");
       const waPhone = digits.startsWith("880") ? digits : digits.startsWith("0") ? `88${digits}` : `880${digits}`;
@@ -2716,6 +2730,12 @@
           `🎥 ওয়েবসাইট পরিচালনার ভিডিও টিউটোরিয়াল:\nhttps://www.youtube.com/playlist?list=PLY4tuu-5ESSw\n\n` +
           `কোনো প্রশ্ন বা পরিবর্তন লাগলে জানাবেন!`;
 
+        if (shouldAutoSend) {
+          sessionStorage.setItem(
+            "jpAutoQueueAutoSend",
+            JSON.stringify({ name: delivery.name || waPhone, kind: "delivery", ts: Date.now() })
+          );
+        }
         await chrome.runtime.sendMessage({
           type: "UPDATE_AUTOMATION_STATE",
           action: "delivery_sent",
@@ -2736,6 +2756,12 @@
           `৫. ফেসবুক পেজ লিংক (যদি থাকে)\n\n` +
           `যেকোনো প্রশ্ন থাকলে নির্দ্বিধায় জিজ্ঞেস করুন!`;
 
+        if (shouldAutoSend) {
+          sessionStorage.setItem(
+            "jpAutoQueueAutoSend",
+            JSON.stringify({ name: outreach.name || waPhone, kind: "outreach", ts: Date.now() })
+          );
+        }
         await chrome.runtime.sendMessage({
           type: "UPDATE_AUTOMATION_STATE",
           action: "outreach_sent",
@@ -2745,9 +2771,33 @@
       }
     }
 
+    function checkPendingAutoQueueSend() {
+      const raw = sessionStorage.getItem("jpAutoQueueAutoSend");
+      if (!raw) return;
+      try {
+        const data = JSON.parse(raw);
+        if (!data || Date.now() - Number(data.ts || 0) > 45000) {
+          sessionStorage.removeItem("jpAutoQueueAutoSend");
+          return;
+        }
+        const composer = document.querySelector('footer div[contenteditable="true"]');
+        const hasText = composer && (composer.textContent || "").trim().length > 10;
+        if (hasText) {
+          const sent = clickWhatsAppSendButton();
+          if (sent) {
+            sessionStorage.removeItem("jpAutoQueueAutoSend");
+            showToast(`🚀 Auto-sent ${data.kind} message to ${data.name}!`);
+          }
+        }
+      } catch {
+        sessionStorage.removeItem("jpAutoQueueAutoSend");
+      }
+    }
+
+    setInterval(checkPendingAutoQueueSend, 1500);
     setInterval(runStrictLeadAiCheck, 8000);
-    setInterval(pollAutoQueue, 45000);
-    setTimeout(pollAutoQueue, 4000);
+    setInterval(pollAutoQueue, 15000);
+    setTimeout(pollAutoQueue, 3500);
 
     // Auto-mark "Today: ON" & lastContacted when user sends a message to a JIA Pixel lead (max 1 call/lead/day)
     async function markActiveLeadContacted() {
