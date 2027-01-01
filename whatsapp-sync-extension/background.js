@@ -340,6 +340,27 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "TRIGGER_PHONE_CALL") {
+        const result = await callApi("/api/calls/trigger", {
+          method: "POST",
+          body: JSON.stringify({
+            phone: message.phone || "",
+            customerName: message.customerName || "",
+            leadId: message.leadId || undefined,
+          }),
+        });
+        if (result.ok) {
+          await appendLog({
+            direction: "WA → Call",
+            phone: message.phone,
+            status: result.data?.deviceOnline ? "Dialing on Phone" : "Queued (Phone Offline)",
+            leadName: message.customerName || "",
+          });
+        }
+        sendResponse(result);
+        return;
+      }
+
       if (message.type === "LOG_WEB_TO_WA") {
         await appendLog({
           direction: "Web → WA",

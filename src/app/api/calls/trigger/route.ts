@@ -12,7 +12,14 @@ import { normalizeBdPhone, triggerPusherEvent } from '@/lib/messaging';
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user as any).role !== 'admin') {
+    const sessionRole = (session?.user as any)?.role;
+    const isSessionAdmin = Boolean(session?.user && (sessionRole === 'admin' || sessionRole === 'super_admin'));
+
+    const syncSecretHeader = (req.headers.get('x-sync-secret') || '').trim();
+    const envSyncSecret = (process.env.WHATSAPP_SYNC_SECRET || '').trim();
+    const isValidSyncSecret = Boolean(syncSecretHeader && envSyncSecret && syncSecretHeader === envSyncSecret);
+
+    if (!isSessionAdmin && !isValidSyncSecret) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
@@ -26,7 +33,14 @@ export async function POST(req: NextRequest) {
     const normalizedPhone = normalizeBdPhone(rawPhone) || digits;
 
     await connectDB();
-    const user: any = await User.findOne({ email: session.user.email });
+    let user: any = null;
+    if (isSessionAdmin && session?.user?.email) {
+      user = await User.findOne({ email: session.user.email });
+    } else {
+      user =
+        (await User.findOne({ email: 'imranshuvo101@gmail.com' })) ||
+        (await User.findOne({ role: { $in: ['super_admin', 'admin'] }, callDeviceToken: { $exists: true, $ne: '' } }));
+    }
     if (!user) {
       return NextResponse.json({ message: 'Admin user not found' }, { status: 404 });
     }
@@ -38,7 +52,7 @@ export async function POST(req: NextRequest) {
 
     const callLog = await CallLog.create({
       adminId: user._id,
-      adminName: user.name || session.user.name || 'Admin',
+      adminName: user.name || session?.user?.name || 'Admin',
       adminEmail: user.email,
       adminPhone: user.callDevicePhone || user.phone || '',
       customerPhone: normalizedPhone,

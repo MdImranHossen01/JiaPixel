@@ -637,6 +637,9 @@
       <button id="jp-wa-copy-phone-btn" type="button" style="display:none;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:7px;padding:3px 7px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;flex:0 0 auto;" title="Copy phone / username">
         📋 Copy
       </button>
+      <button id="jp-wa-call-phone-btn" type="button" style="display:none;background:#16a34a;color:#ffffff;border:none;border-radius:7px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex:0 0 auto;" title="Dial via Android SIM Call Companion">
+        📞 Call
+      </button>
       <select id="jp-wa-status-select" style="display:none;width:auto !important;max-width:145px;flex:0 0 auto;background:#202c33;color:#e9edef;border:1px solid #3b4a54;border-radius:8px;padding:4px 7px;font-size:11px;font-weight:600;cursor:pointer;outline:none;">
         ${ALLOWED_STATUSES.map((s) => `<option value="${s.value}">${s.label}</option>`).join("")}
       </select>
@@ -717,6 +720,51 @@
         }, 1500);
       } catch {
         showToast("Failed to copy", true);
+      }
+    });
+
+    const callPhoneBtn = widget.querySelector("#jp-wa-call-phone-btn");
+    callPhoneBtn.addEventListener("click", async () => {
+      const rawPhone =
+        (lastActivePhone && !String(lastActivePhone).startsWith("__name__:") ? lastActivePhone : "") ||
+        activeLead?.phone ||
+        "";
+      const dialNumber = formatCopyableContact(rawPhone);
+      const digits = dialNumber.replace(/\D/g, "");
+      if (digits.length < 7) {
+        showToast("No valid phone number found for this chat", true);
+        return;
+      }
+
+      const origText = callPhoneBtn.textContent;
+      callPhoneBtn.disabled = true;
+      callPhoneBtn.textContent = "⏳ Dialing...";
+
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: "TRIGGER_PHONE_CALL",
+          phone: dialNumber,
+          customerName: activeLead?.name || getActiveChatDisplayName() || dialNumber,
+          leadId: activeLead?._id || undefined,
+        });
+
+        if (res?.ok && res.data?.success) {
+          callPhoneBtn.textContent = "✓ Dialing";
+          if (res.data.deviceOnline) {
+            showToast(`📞 Dialing ${dialNumber} on your Android SIM!`);
+          } else {
+            showToast(`📞 Call sent (${dialNumber}) — open Call Companion app if phone is offline`);
+          }
+        } else {
+          showToast(res?.data?.message || "Failed to trigger call (check JiaPixel login)", true);
+        }
+      } catch (err) {
+        showToast("Extension error triggering call", true);
+      } finally {
+        setTimeout(() => {
+          callPhoneBtn.disabled = false;
+          callPhoneBtn.textContent = origText;
+        }, 1800);
       }
     });
 
@@ -2119,6 +2167,7 @@
     const widget = ensureFloatingWidget();
     const infoEl = widget.querySelector("#jp-wa-lead-info");
     const copyPhoneBtn = widget.querySelector("#jp-wa-copy-phone-btn");
+    const callPhoneBtn = widget.querySelector("#jp-wa-call-phone-btn");
     const selectEl = widget.querySelector("#jp-wa-status-select");
     const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
     const detailsBtn = widget.querySelector("#jp-wa-details-btn");
@@ -2138,6 +2187,7 @@
           infoEl.textContent = `${displayName} (Click name for #)`;
           infoEl.title = "Saved contact: click the contact name in WhatsApp header to open Contact Info & auto-detect phone number";
           copyPhoneBtn.style.display = "none";
+          callPhoneBtn.style.display = "none";
           selectEl.style.display = "none";
           detailsBtn.style.display = "none";
           alertBtn.style.display = "none";
@@ -2154,6 +2204,7 @@
         updateBillsButton();
         infoEl.textContent = "Select a chat";
         copyPhoneBtn.style.display = "none";
+        callPhoneBtn.style.display = "none";
         selectEl.style.display = "none";
         addLeadBtn.style.display = "none";
         newBillBtn.style.display = "none";
@@ -2171,6 +2222,7 @@
     closeAllDrawers();
     infoEl.textContent = `Checking ${phone}...`;
     copyPhoneBtn.style.display = "inline-block";
+    callPhoneBtn.style.display = "inline-block";
     newBillBtn.style.display = "inline-block";
     selectEl.style.display = "none";
     addLeadBtn.style.display = "none";
