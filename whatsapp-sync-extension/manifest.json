@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "description": "2-way sync between WhatsApp Business Labels (Desktop/Phone/Web) and JIA Pixel Landing Request statuses.",
   "permissions": [
-    "storage"
+    "storage",
+    "alarms",
+    "tabs"
   ],
   "host_permissions": [
     "https://web.whatsapp.com/*",

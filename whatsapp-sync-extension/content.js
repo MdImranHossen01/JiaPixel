@@ -2840,26 +2840,49 @@
       }
     }
 
-    function checkPendingAutoQueueSend() {
+    async function checkPendingAutoQueueSend() {
+      let data = null;
+      let fromBgStorage = false;
       const raw = sessionStorage.getItem("jpAutoQueueAutoSend");
-      if (!raw) return;
-      try {
-        const data = JSON.parse(raw);
-        if (!data || Date.now() - Number(data.ts || 0) > 45000) {
+      if (raw) {
+        try {
+          data = JSON.parse(raw);
+        } catch {
           sessionStorage.removeItem("jpAutoQueueAutoSend");
-          return;
         }
-        const composer = document.querySelector('footer div[contenteditable="true"]');
-        const hasText = composer && (composer.textContent || "").trim().length > 10;
-        if (hasText) {
-          const sent = clickWhatsAppSendButton();
-          if (sent) {
-            sessionStorage.removeItem("jpAutoQueueAutoSend");
-            showToast(`🚀 Auto-sent ${data.kind} message to ${data.name}!`);
+      }
+      if (!data) {
+        try {
+          const st = await chrome.storage.local.get(["pendingBgAutoSend"]);
+          if (st?.pendingBgAutoSend) {
+            data = st.pendingBgAutoSend;
+            fromBgStorage = true;
           }
+        } catch {}
+      }
+      if (!data) return;
+
+      if (Date.now() - Number(data.ts || 0) > 60000) {
+        if (fromBgStorage) {
+          chrome.storage.local.remove(["pendingBgAutoSend"]).catch(() => {});
+        } else {
+          sessionStorage.removeItem("jpAutoQueueAutoSend");
         }
-      } catch {
-        sessionStorage.removeItem("jpAutoQueueAutoSend");
+        return;
+      }
+
+      const composer = document.querySelector('footer div[contenteditable="true"]');
+      const hasText = composer && (composer.textContent || "").trim().length > 10;
+      if (hasText) {
+        const sent = clickWhatsAppSendButton();
+        if (sent) {
+          if (fromBgStorage) {
+            chrome.storage.local.remove(["pendingBgAutoSend"]).catch(() => {});
+          } else {
+            sessionStorage.removeItem("jpAutoQueueAutoSend");
+          }
+          showToast(`🚀 Auto-sent ${data.kind} message to ${data.name}!`);
+        }
       }
     }
 

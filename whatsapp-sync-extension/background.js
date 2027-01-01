@@ -432,3 +432,126 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return true;
 });
+
+// =========================================================================
+// BACKGROUND SERVICE WORKER AUTO-QUEUE (Works even when WhatsApp tab is in background!)
+// =========================================================================
+let isBgQueueRunning = false;
+
+async function runBackgroundAutoQueue() {
+  if (isBgQueueRunning) return;
+  isBgQueueRunning = true;
+  try {
+    const config = await getConfig();
+    if (!config.autoQueueEnabled || !config.autoSendMessages) return;
+
+    // Avoid overlapping if a background auto-send is already in progress (< 45s)
+    const { pendingBgAutoSend } = await chrome.storage.local.get(["pendingBgAutoSend"]);
+    if (pendingBgAutoSend && Date.now() - Number(pendingBgAutoSend.ts || 0) < 45000) {
+      return;
+    }
+
+    // Must have an open web.whatsapp.com tab (can be in background tab or another window)
+    const waTabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
+    if (!waTabs || waTabs.length === 0) return;
+    const targetTab = waTabs[0];
+
+    const res = await callApi("/api/whatsapp-sync/automation-queue", { method: "GET" });
+    if (!res?.ok || !res.data?.ok) return;
+
+    const delivery = (res.data.pendingDelivery || [])[0];
+    const outreach = (res.data.pendingOutreach || [])[0];
+    const target = delivery || outreach;
+    if (!target) return;
+
+    const digits = String(target.phone || "").replace(/\D/g, "");
+    const waPhone = digits.startsWith("880") ? digits : digits.startsWith("0") ? `88${digits}` : `880${digits}`;
+    if (waPhone.length < 10) return;
+
+    let msg = "";
+    let action = "";
+    let kind = "";
+    if (delivery) {
+      const siteUrl = delivery.aiAutomation?.provisionedUrl || "";
+      const shopName = delivery.aiAutomation?.collectedDetails?.shopName || delivery.projectTitle || "আপনার ওয়েবসাইট";
+      const adminEmail = delivery.aiAutomation?.collectedDetails?.email || delivery.email || "";
+      msg =
+        `আসসালামু আলাইকুম ${delivery.name || ""}!\n\n` +
+        `🎉 *${shopName}* ওয়েবসাইট রেডি হয়ে গেছে!\n\n` +
+        `🌐 লাইভ লিংক: ${siteUrl}\n` +
+        `🔑 অ্যাডমিন লগইন ইমেইল: ${adminEmail}\n` +
+        `(এখন লগইন করতে পাসওয়ার্ড লাগবে না — লগইন করে সেটিংস থেকে পাসওয়ার্ড সেট করে নেবেন।)\n\n` +
+        `🎥 ওয়েবসাইট পরিচালনার ভিডিও টিউটোরিয়াল:\nhttps://www.youtube.com/playlist?list=PLY4tuu-5ESSw\n\n` +
+        `কোনো প্রশ্ন বা পরিবর্তন লাগলে জানাবেন!`;
+      action = "delivery_sent";
+      kind = "delivery";
+    } else {
+      msg =
+        `আসসালামু আলাইকুম ${outreach.name || ""}! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
+        `আপনার ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n` +
+        `১. শপের নাম ও লোগো (থাকলে)\n` +
+        `২. শপের ক্যাটাগরি/নিশ (যেমন: ফ্যাশন, গ্যাজেট, অর্গানিক ফুড)\n` +
+        `৩. শপের ঠিকানা (Address)\n` +
+        `৪. অ্যাডমিন জিমেইল ও মোবাইল নম্বর\n` +
+        `৫. ফেসবুক পেজ লিংক (যদি থাকে)\n\n` +
+        `যেকোনো প্রশ্ন থাকলে নির্দ্বিধায় জিজ্ঞেস করুন!`;
+      action = "outreach_sent";
+      kind = "outreach";
+    }
+
+    await chrome.storage.local.set({
+      pendingBgAutoSend: {
+        name: target.name || waPhone,
+        kind,
+        ts: Date.now(),
+      },
+    });
+
+    await callApi("/api/whatsapp-sync/automation-queue", {
+      method: "POST",
+      body: JSON.stringify({
+        action,
+        leadId: target._id,
+      }),
+    });
+
+    // Navigate the background WhatsApp tab silently without stealing focus
+    await chrome.tabs.update(targetTab.id, {
+      url: `https://web.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(msg)}`,
+    });
+
+    await appendLog({
+      direction: "BG Auto → WA",
+      phone: target.phone,
+      status: kind === "delivery" ? "Delivery Sent" : "Outreach Sent",
+      leadName: target.name || "",
+    });
+  } catch {
+    // silent
+  } finally {
+    isBgQueueRunning = false;
+  }
+}
+
+function ensureBgAlarm() {
+  if (!chrome.alarms) return;
+  chrome.alarms.create("jp_bg_auto_queue", { periodInMinutes: 0.5 });
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  ensureBgAlarm();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  ensureBgAlarm();
+});
+
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === "jp_bg_auto_queue") {
+      runBackgroundAutoQueue();
+    }
+  });
+}
+
+ensureBgAlarm();
