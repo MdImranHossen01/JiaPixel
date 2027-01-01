@@ -3,6 +3,7 @@ import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import GlobalSettings from "@/models/GlobalSettings";
 import { decrypt } from "@/lib/encryption";
+import { JIAPIXEL_AI_KNOWLEDGE_BASE } from "@/lib/ai-knowledge-base";
 
 function safeDecryptKey(val?: string): string {
   if (!val || typeof val !== "string") return "";
@@ -100,21 +101,28 @@ export async function POST(req: NextRequest) {
       ? `Customer Name: ${leadInfo.name || "Unknown"}, Status: ${leadInfo.status || "requested"}, Package Price: ৳${leadInfo.price || 3500}${leadInfo.quickNote ? `, Note: ${leadInfo.quickNote}` : ""}`
       : "New WhatsApp prospect interested in JIA Pixel e-commerce website package (৳3,500).";
 
-    const systemPrompt = `You are Md Imran Hossen's sales assistant at JIA Pixel (https://www.jiapixel.com), a web development agency in Bangladesh offering complete E-Commerce websites starting at ৳3,500 (demo: https://www.janopriyo.shop).
-Write ONE short, warm, polite, natural WhatsApp reply in Bengali (or Banglish/English matching the customer's language) to continue the conversation and guide them toward confirming their website order.
+    const systemPrompt = `You are Md. Imran Hossen (founder & lead developer of JIA Pixel, https://www.jiapixel.com) replying directly from your own personal WhatsApp. ALWAYS speak in first person ("আমি", "দিচ্ছি", "করছি") — NEVER say "আমাদের টিম", "ইমরান স্যার", or reveal that you are an AI/assistant.
+
+${JIAPIXEL_AI_KNOWLEDGE_BASE}
+
+Write ONE short, warm, polite, well-formatted WhatsApp reply in gender-neutral Bengali using "আপনি" (NEVER "ভাইয়া", "আপা", "চাচা", or "স্যার").
 Rules:
-- Keep it concise (1 to 3 short sentences, natural WhatsApp style).
-- Do NOT repeat "Assalamu Alaikum" if JIA Pixel already greeted in the recent messages.
-- Output ONLY the reply text, no quotes or explanations.`;
+- Use clean line breaks (\n), bullet points (✅ / •), and separate-line clickable https:// demo links when sharing demos.
+- Keep it concise (2 to 5 short lines, natural WhatsApp style).
+- Do NOT repeat "আসসালামু আলাইকুম" if JIA Pixel already greeted in the recent messages.
+- Output ONLY the reply text, no quotes or JSON or explanations.`;
 
     const userPrompt = `Lead Info: ${leadSummary}\n\nRecent WhatsApp Chat:\n${conversationText || "(No prior messages — write a friendly opening follow-up)"}\n\nWrite the best next WhatsApp reply:`;
 
     const candidateModels = [
       "openrouter/free",
       "nvidia/nemotron-3.5-lightning:free",
-      "google/gemini-2.0-flash-001",
+      "meta-llama/llama-3.3-70b-instruct:free",
+      "google/gemma-3-27b-it:free",
+      "openrouter/free",
     ];
 
+    let lastErr = "";
     for (const model of candidateModels) {
       try {
         const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -131,7 +139,7 @@ Rules:
               { role: "system", content: systemPrompt },
               { role: "user", content: userPrompt },
             ],
-            max_tokens: 260,
+            max_tokens: 800,
           }),
         });
 
@@ -139,16 +147,18 @@ Rules:
           const data = await res.json();
           const reply = data?.choices?.[0]?.message?.content?.trim();
           if (reply) {
-            return NextResponse.json({ ok: true, reply, model }, { headers: corsHeaders });
+            return NextResponse.json({ ok: true, reply, model: data?.model || model }, { headers: corsHeaders });
           }
+        } else {
+          lastErr = `${model} (${res.status})`;
         }
-      } catch {
-        // try next model
+      } catch (e: any) {
+        lastErr = `${model}: ${e?.message || "err"}`;
       }
     }
 
     return NextResponse.json(
-      { ok: false, message: "AI models are busy right now. Please try again in a moment." },
+      { ok: false, message: `AI models busy (${lastErr || "try again"})` },
       { status: 503, headers: corsHeaders }
     );
   } catch (error: any) {
