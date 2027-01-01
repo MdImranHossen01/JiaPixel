@@ -519,12 +519,27 @@
     if (nodes.length === 0) {
       nodes = Array.from(document.querySelectorAll('#main [data-id^="true_"], #main [data-id^="false_"]'));
     }
+    if (nodes.length === 0) {
+      nodes = Array.from(document.querySelectorAll("#main [data-pre-plain-text]"));
+    }
+    const mainEl = document.querySelector("#main");
+    const mainRect = mainEl ? mainEl.getBoundingClientRect() : null;
+    const mainMidX = mainRect ? mainRect.left + mainRect.width * 0.5 : 600;
+
     return nodes
       .slice(-limit)
       .map((node) => {
-        const dataId = node.getAttribute("data-id") || "";
-        const sender =
-          node.classList.contains("message-out") || dataId.startsWith("true_") ? "me" : "customer";
+        const dataId = node.getAttribute("data-id") || node.closest("[data-id]")?.getAttribute("data-id") || "";
+        let sender = "customer";
+        if (node.classList.contains("message-out") || node.closest(".message-out") || dataId.startsWith("true_")) {
+          sender = "me";
+        } else if (node.classList.contains("message-in") || node.closest(".message-in") || dataId.startsWith("false_")) {
+          sender = "customer";
+        } else {
+          const rect = node.getBoundingClientRect();
+          const centerX = rect.left + rect.width / 2;
+          sender = centerX > mainMidX ? "me" : "customer";
+        }
         const selectableEls = Array.from(
           node.querySelectorAll(".selectable-text, span[dir='ltr'], span[dir='auto']")
         ).filter((el) => !el.closest('[data-testid="quoted-message"]'));
@@ -2638,10 +2653,16 @@
       if (!activeLead.status || !ALLOWED_AI_STATUSES.includes(String(activeLead.status).toLowerCase())) return;
 
       const messages = extractRecentChatMessages(10);
-      if (messages.length === 0) return;
+      if (messages.length === 0) {
+        console.log("[JIA AI] no messages found in #main");
+        return;
+      }
 
       const lastMsg = messages[messages.length - 1];
-      if (lastMsg.sender !== "customer") return;
+      if (lastMsg.sender !== "customer") {
+        console.log("[JIA AI] waiting for customer reply (last sender:", lastMsg.sender, ")");
+        return;
+      }
 
       const msgHash = `${normalizePhoneTail(lastActivePhone)}:${messages.length}:${lastMsg.text.slice(0, 80)}`;
       if (processedMsgHashes.has(msgHash)) return;
