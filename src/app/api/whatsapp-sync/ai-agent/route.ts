@@ -3,8 +3,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import dbConnect from "@/lib/db";
 import LandingRequest from "@/models/LandingRequest";
+import GlobalSettings from "@/models/GlobalSettings";
+import { decrypt } from "@/lib/encryption";
 import { sendTelegramNotification } from "@/lib/telegram";
 import { JIAPIXEL_AI_KNOWLEDGE_BASE } from "@/lib/ai-knowledge-base";
+
+function safeDecryptKey(val?: string): string {
+  if (!val || typeof val !== "string") return "";
+  try {
+    return (decrypt(val) || "").trim();
+  } catch {
+    return val.trim();
+  }
+}
 
 function buildCorsHeaders(req: NextRequest): HeadersInit {
   const origin = req.headers.get("origin") || "";
@@ -105,18 +116,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, skipped: true, reason: "already_processed" }, { headers: corsHeaders });
     }
 
+    let dbGeminiKey = "";
+    let dbOpenRouterKey = "";
+    if (!body?.geminiApiKey?.trim() || !body?.openRouterApiKey?.trim()) {
+      try {
+        const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
+        dbGeminiKey = safeDecryptKey(settings?.aiConfig?.geminiApiKey);
+        dbOpenRouterKey = safeDecryptKey(settings?.aiConfig?.openRouterApiKey);
+      } catch {}
+    }
+
     const geminiKey =
       (typeof body?.geminiApiKey === "string" && body.geminiApiKey.trim()) ||
+      dbGeminiKey ||
       process.env.GEMINI_API_KEY ||
       "";
     const openRouterKey =
       (typeof body?.openRouterApiKey === "string" && body.openRouterApiKey.trim()) ||
+      dbOpenRouterKey ||
       process.env.OPENROUTER_API_KEY ||
       "";
 
     if (!geminiKey && !openRouterKey) {
       return NextResponse.json(
-        { ok: false, message: "Set GEMINI_API_KEY or OPENROUTER_API_KEY in server .env or Extension Popup." },
+        { ok: false, message: "Add Gemini API Key or OpenRouter API Key in the Chrome Extension Popup or Admin Dashboard Settings." },
         { status: 400, headers: corsHeaders }
       );
     }

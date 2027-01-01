@@ -14,6 +14,7 @@ export interface IGlobalSettings extends Document {
   tiktokTestEventCode?: string;
   aiConfig?: {
     geminiApiKey?: string;
+    openRouterApiKey?: string;
   };
   messagingConfig?: {
     enabled?: boolean;
