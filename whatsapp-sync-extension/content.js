@@ -47,6 +47,46 @@
   let lastActivePhone = "";
   let activeLead = null;
   let activeBillSummary = null;
+  let triggerAutoQueueProcess = null;
+  let triggerStrictAiCheck = null;
+
+  function syncLeadAiButtons() {
+    const widget = document.getElementById("jp-wa-sync-widget");
+    if (!widget) return;
+    const aiToggleBtn = widget.querySelector("#jp-wa-ai-toggle-btn");
+    const buildSiteBtn = widget.querySelector("#jp-wa-build-site-btn");
+    if (!aiToggleBtn || !buildSiteBtn) return;
+
+    if (!activeLead?._id) {
+      aiToggleBtn.style.display = "none";
+      buildSiteBtn.style.display = "none";
+      return;
+    }
+
+    const ai = activeLead.aiAutomation || {};
+    const isOn = ai.enabled !== false && !ai.humanPausedAt;
+    aiToggleBtn.style.display = "inline-block";
+    aiToggleBtn.textContent = isOn ? "🤖 AI: ON" : "⏸️ AI: OFF";
+    aiToggleBtn.style.color = isOn ? "#38bdf8" : "#94a3b8";
+    aiToggleBtn.style.borderColor = isOn ? "#38bdf8" : "#475569";
+
+    const pStatus = ai.provisioningStatus || "none";
+    if (pStatus === "ready_for_approval") {
+      buildSiteBtn.style.display = "inline-block";
+      buildSiteBtn.textContent = "🚀 Build Site";
+      buildSiteBtn.style.background = "#059669";
+    } else if (pStatus === "queued" || pStatus === "building") {
+      buildSiteBtn.style.display = "inline-block";
+      buildSiteBtn.textContent = pStatus === "building" ? "⚙️ Building..." : "⏳ Queued";
+      buildSiteBtn.style.background = "#d97706";
+    } else if (pStatus === "deployed" || pStatus === "delivered") {
+      buildSiteBtn.style.display = "inline-block";
+      buildSiteBtn.textContent = "✅ Site Live";
+      buildSiteBtn.style.background = "#16a34a";
+    } else {
+      buildSiteBtn.style.display = "none";
+    }
+  }
   // phoneTail10 -> last known WhatsApp label status (to detect real changes & avoid spam)
   const observedChatStatus = new Map();
   let hasCompletedInitialBaselineScan = false;
@@ -833,7 +873,7 @@
 
     const autoQueueBtn = widget.querySelector("#jp-wa-auto-queue-btn");
     autoQueueBtn.addEventListener("click", () => {
-      processNextAutoQueueItem();
+      if (typeof triggerAutoQueueProcess === "function") triggerAutoQueueProcess();
     });
 
     const detailsBtn = widget.querySelector("#jp-wa-details-btn");
@@ -2317,7 +2357,6 @@
 
     if (res?.ok && res.data?.matched && res.data.lead) {
       activeLead = res.data.lead;
-      syncLeadAiButtons();
       // observedChatStatus strictly tracks the WhatsApp DOM label so opening a chat
       // never falsely triggers a WA -> Website overwrite.
       infoEl.textContent = `${activeLead.name || phone} (৳${activeLead.price || 3500})`;
@@ -2334,6 +2373,9 @@
         alertBtn.style.display = "none";
       }
       syncLeadAiButtons();
+      if (typeof triggerStrictAiCheck === "function") {
+        setTimeout(() => triggerStrictAiCheck(), 1200);
+      }
     } else if (res?.status === 401) {
       infoEl.textContent = "Auth required (open popup)";
       selectEl.style.display = "none";
@@ -2549,44 +2591,6 @@
     const processedMsgHashes = new Set();
     let autoQueueState = { pendingOutreach: [], pendingDelivery: [] };
 
-    function syncLeadAiButtons() {
-      const widget = document.getElementById("jp-wa-sync-widget");
-      if (!widget) return;
-      const aiToggleBtn = widget.querySelector("#jp-wa-ai-toggle-btn");
-      const buildSiteBtn = widget.querySelector("#jp-wa-build-site-btn");
-      if (!aiToggleBtn || !buildSiteBtn) return;
-
-      if (!activeLead?._id) {
-        aiToggleBtn.style.display = "none";
-        buildSiteBtn.style.display = "none";
-        return;
-      }
-
-      const ai = activeLead.aiAutomation || {};
-      const isOn = ai.enabled !== false && !ai.humanPausedAt;
-      aiToggleBtn.style.display = "inline-block";
-      aiToggleBtn.textContent = isOn ? "🤖 AI: ON" : "⏸️ AI: OFF";
-      aiToggleBtn.style.color = isOn ? "#38bdf8" : "#94a3b8";
-      aiToggleBtn.style.borderColor = isOn ? "#38bdf8" : "#475569";
-
-      const pStatus = ai.provisioningStatus || "none";
-      if (pStatus === "ready_for_approval") {
-        buildSiteBtn.style.display = "inline-block";
-        buildSiteBtn.textContent = "🚀 Build Site";
-        buildSiteBtn.style.background = "#059669";
-      } else if (pStatus === "queued" || pStatus === "building") {
-        buildSiteBtn.style.display = "inline-block";
-        buildSiteBtn.textContent = pStatus === "building" ? "⚙️ Building..." : "⏳ Queued";
-        buildSiteBtn.style.background = "#d97706";
-      } else if (pStatus === "deployed" || pStatus === "delivered") {
-        buildSiteBtn.style.display = "inline-block";
-        buildSiteBtn.textContent = "✅ Site Live";
-        buildSiteBtn.style.background = "#16a34a";
-      } else {
-        buildSiteBtn.style.display = "none";
-      }
-    }
-
     function clickWhatsAppSendButton() {
       const sendBtn =
         document.querySelector('#main footer button[aria-label="Send"]') ||
@@ -2799,8 +2803,10 @@
       }
     }
 
+    triggerAutoQueueProcess = processNextAutoQueueItem;
+    triggerStrictAiCheck = runStrictLeadAiCheck;
     setInterval(checkPendingAutoQueueSend, 1500);
-    setInterval(runStrictLeadAiCheck, 8000);
+    setInterval(runStrictLeadAiCheck, 5000);
     setInterval(pollAutoQueue, 15000);
     setTimeout(pollAutoQueue, 3500);
 

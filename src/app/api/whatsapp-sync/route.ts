@@ -165,7 +165,7 @@ export async function GET(req: NextRequest) {
 
       const lead: any = await LandingRequest.findOne(lookupQuery)
         .sort({ updatedAt: -1 })
-        .select("_id name email phone status source price projectTitle credential payment paymentNumber renewFee renewDate quickNote purchaseEventSent lastContacted updatedAt createdAt")
+        .select("_id name email phone status source price projectTitle credential payment paymentNumber renewFee renewDate quickNote purchaseEventSent lastContacted aiAutomation updatedAt createdAt")
         .lean();
 
       const origin = req.nextUrl.origin || "https://www.jiapixel.com";
