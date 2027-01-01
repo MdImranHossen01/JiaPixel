@@ -1,0 +1,344 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { NextRequest, NextResponse } from "next/server";
+import { getToken } from "next-auth/jwt";
+import dbConnect from "@/lib/db";
+import LandingRequest from "@/models/LandingRequest";
+import { sendTelegramNotification } from "@/lib/telegram";
+import { JIAPIXEL_AI_KNOWLEDGE_BASE } from "@/lib/ai-knowledge-base";
+
+function buildCorsHeaders(req: NextRequest): HeadersInit {
+  const origin = req.headers.get("origin") || "";
+  const isAllowedOrigin =
+    origin === "https://web.whatsapp.com" ||
+    origin.startsWith("chrome-extension://") ||
+    origin === "https://www.jiapixel.com" ||
+    origin === "https://jiapixel.com" ||
+    origin === "http://localhost:3000";
+
+  return {
+    "Access-Control-Allow-Origin": isAllowedOrigin ? origin : "https://web.whatsapp.com",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, x-sync-secret",
+    "Access-Control-Allow-Credentials": "true",
+  };
+}
+
+async function isAuthorized(req: NextRequest): Promise<boolean> {
+  const configuredSecret = process.env.WHATSAPP_SYNC_SECRET?.trim();
+  const headerSecret = req.headers.get("x-sync-secret")?.trim();
+  if (configuredSecret && headerSecret === configuredSecret) return true;
+  try {
+    const token = await getToken({ req });
+    if (token && (token.role === "admin" || token.role === "super_admin")) return true;
+  } catch {}
+  return false;
+}
+
+function phoneTail(raw: string): string {
+  const digits = String(raw || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: buildCorsHeaders(req) });
+}
+
+/**
+ * POST /api/whatsapp-sync/ai-agent
+ * Strict Lead-Only Gemini AI Sales & Detail Extraction Agent:
+ * 1. Verifies the phone exists in LandingRequest (NEVER replies to non-leads / friends / family).
+ * 2. Skips if AI is disabled, humanPausedAt is active, or lead is fake/canceled.
+ * 3. Uses Gemini 2.5 Flash (or OpenRouter fallback) with JiaPixel Knowledge Base to:
+ *    - Answer customer questions naturally in Bengali/Banglish/English.
+ *    - Extract shopName, niche, email, phone, address, facebookUrl from the conversation.
+ *    - Detect when details are complete -> set provisioningStatus = 'ready_for_approval' & alert admin on Telegram.
+ *    - Detect when human attention is needed -> pause AI & alert admin on Telegram.
+ */
+export async function POST(req: NextRequest) {
+  const corsHeaders = buildCorsHeaders(req);
+  if (!(await isAuthorized(req))) {
+    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401, headers: corsHeaders });
+  }
+
+  try {
+    const body = await req.json();
+    const rawPhone = String(body?.phone || "").trim();
+    const tail = phoneTail(rawPhone);
+    if (tail.length < 8) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "invalid_phone" }, { headers: corsHeaders });
+    }
+
+    await dbConnect();
+
+    // STRICT LEAD-ONLY CHECK: Must exist in LandingRequest
+    const lead: any = await LandingRequest.findOne({
+      phone: { $regex: `${tail}$` },
+    }).sort({ createdAt: -1 });
+
+    if (!lead) {
+      return NextResponse.json(
+        { ok: true, skipped: true, reason: "not_a_lead" },
+        { headers: corsHeaders }
+      );
+    }
+
+    const ALLOWED_AI_STATUSES = ["requested", "lead", "real", "ready to deliver"];
+    const aiState = lead.aiAutomation || {};
+    if (aiState.enabled === false) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "ai_disabled_for_lead" }, { headers: corsHeaders });
+    }
+    if (!lead.status || !ALLOWED_AI_STATUSES.includes(String(lead.status).toLowerCase())) {
+      return NextResponse.json(
+        { ok: true, skipped: true, reason: `status_not_allowed_${lead.status || "empty"}` },
+        { headers: corsHeaders }
+      );
+    }
+    if (aiState.humanPausedAt && !body?.force) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "human_paused" }, { headers: corsHeaders });
+    }
+
+    const recentMessages: Array<{ sender: string; text: string }> = Array.isArray(body?.messages)
+      ? body.messages.slice(-12)
+      : [];
+    const lastMsgHash = String(body?.lastMessageHash || "");
+    if (lastMsgHash && aiState.lastProcessedMessageHash === lastMsgHash && !body?.force) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "already_processed" }, { headers: corsHeaders });
+    }
+
+    const geminiKey =
+      (typeof body?.geminiApiKey === "string" && body.geminiApiKey.trim()) ||
+      process.env.GEMINI_API_KEY ||
+      "";
+    const openRouterKey =
+      (typeof body?.openRouterApiKey === "string" && body.openRouterApiKey.trim()) ||
+      process.env.OPENROUTER_API_KEY ||
+      "";
+
+    if (!geminiKey && !openRouterKey) {
+      return NextResponse.json(
+        { ok: false, message: "Set GEMINI_API_KEY or OPENROUTER_API_KEY in server .env or Extension Popup." },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    const existingDetails = aiState.collectedDetails || {};
+    const conversationText = recentMessages
+      .map((m) => `${m.sender === "me" ? "JiaPixel" : "Customer"}: ${m.text}`)
+      .join("\n");
+
+    const systemPrompt = `You are Md. Imran Hossen's polite, smart AI sales & onboarding assistant at JIA Pixel (https://www.jiapixel.com), Bangladesh.
+
+${JIAPIXEL_AI_KNOWLEDGE_BASE}
+
+YOUR TASK:
+1. Read the conversation carefully and answer ANY question the customer asked accurately using the JIA PIXEL OFFICIAL KNOWLEDGE BASE above (pricing, 110/150/163 features, single-tenant vs multi-tenant dropshipping, WhatsApp Order Manager extension, hosting renewal ৳6,500/yr & $4/mo credit, domain, courier hub, POS, CAPI, ৳0 advance risk-free policy, 7-day money-back guarantee, live demos, payment methods, etc.). Match the customer's language naturally (Bengali, Banglish, or English).
+2. Default to the ৳3,500 Single-Tenant Complete package (110+ features, ৳0 advance, 6 months free cloud hosting; if they want a .com domain, mention ৳1,500 extra for .com or ৳200 for .shop) unless the customer specifically asks about Multi-Tenant Dropshipping (৳14,999 / 150 features) or Extended Edition (৳30,000 / 163 features).
+3. Extract any shop details mentioned by the customer into "extractedDetails" (merge with existing details; never invent fake details).
+4. If shop details are still missing (minimum required to build the store: shopName + email + phone) AND the customer is ready/interested, politely ask ONLY for the missing items at the end of your reply.
+5. Set "needsHumanAttention": true ONLY if the customer asks for a custom discount, custom mobile app, sends a payment screenshot/TrxID, or seems upset.
+6. Keep "reply" concise, helpful, and natural (2–5 short lines, warm WhatsApp style, no markdown code fences).
+
+Return STRICT JSON ONLY with this exact schema:
+{
+  "reply": "string",
+  "extractedDetails": {
+    "shopName": "string or empty",
+    "niche": "string or empty",
+    "email": "string or empty",
+    "phone": "string or empty",
+    "address": "string or empty",
+    "facebookUrl": "string or empty"
+  },
+  "needsHumanAttention": false,
+  "humanAlertReason": "string or empty"
+}`;
+
+    const userPrompt = `Lead Record: Name=${lead.name || ""}, Phone=${lead.phone || ""}, Email=${lead.email || ""}, Status=${lead.status}
+Already Collected Details: ${JSON.stringify(existingDetails)}
+
+Recent WhatsApp Chat:
+${conversationText || "(No messages yet)"}
+
+Respond with STRICT JSON only:`;
+
+    let rawText = "";
+    let usedModel = "";
+
+    // 1. Primary: Google Gemini 2.5 Flash (direct REST API, super cheap / free tier)
+    if (geminiKey) {
+      for (const model of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                system_instruction: { parts: [{ text: systemPrompt }] },
+                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                generationConfig: {
+                  temperature: 0.3,
+                  responseMimeType: "application/json",
+                },
+              }),
+            }
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            if (txt) {
+              rawText = txt;
+              usedModel = model;
+              break;
+            }
+          }
+        } catch {}
+      }
+    }
+
+    // 2. Fallback: OpenRouter
+    if (!rawText && openRouterKey) {
+      for (const model of ["google/gemini-2.0-flash-001", "openrouter/free"]) {
+        try {
+          const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${openRouterKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": "https://www.jiapixel.com",
+              "X-Title": "JIA Pixel AI Automation",
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt },
+              ],
+              max_tokens: 500,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const txt = data?.choices?.[0]?.message?.content?.trim();
+            if (txt) {
+              rawText = txt;
+              usedModel = model;
+              break;
+            }
+          }
+        } catch {}
+      }
+    }
+
+    if (!rawText) {
+      return NextResponse.json(
+        { ok: false, message: "AI service busy or API key invalid" },
+        { status: 503, headers: corsHeaders }
+      );
+    }
+
+    // Parse structured JSON safely
+    const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    let parsed: any = {};
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      parsed = { reply: cleaned, extractedDetails: {}, needsHumanAttention: false };
+    }
+
+    const ext = parsed.extractedDetails || {};
+    const mergedDetails = {
+      shopName: ext.shopName?.trim() || existingDetails.shopName || lead.projectTitle || "",
+      niche: ext.niche?.trim() || existingDetails.niche || "Multi-category e-commerce",
+      email: (ext.email?.trim() || existingDetails.email || lead.email || "").toLowerCase(),
+      phone: ext.phone?.trim() || existingDetails.phone || lead.phone || "",
+      address: ext.address?.trim() || existingDetails.address || "",
+      facebookUrl: ext.facebookUrl?.trim() || existingDetails.facebookUrl || "",
+      logoUrl: body?.detectedLogoUrl || existingDetails.logoUrl || "",
+      isComplete: false,
+    };
+
+    const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mergedDetails.email);
+    const hasShopName = mergedDetails.shopName.length >= 2;
+    const hasPhone = mergedDetails.phone.replace(/\D/g, "").length >= 10;
+    mergedDetails.isComplete = Boolean(hasShopName && hasValidEmail && hasPhone);
+
+    const prevStatus = aiState.provisioningStatus || "none";
+    let nextProvStatus = prevStatus;
+    let nextLeadStatus = lead.status;
+
+    // Rule: Any customer reply automatically marks lead as "real" (if currently requested/lead)
+    if (["requested", "lead"].includes(String(lead.status).toLowerCase())) {
+      nextLeadStatus = "real";
+    }
+
+    // Rule: When all website credentials (shopName + email + phone) are received,
+    // immediately queue auto-provisioning (status -> processing; worker marks "ready to deliver" once deployed)
+    if (mergedDetails.isComplete && ["none", "awaiting_details", "ready_for_approval"].includes(prevStatus)) {
+      nextProvStatus = "queued";
+      nextLeadStatus = "processing";
+    } else if (!mergedDetails.isComplete && prevStatus === "none") {
+      nextProvStatus = "awaiting_details";
+    }
+
+    const now = new Date();
+    const updateSet: any = {
+      status: nextLeadStatus,
+      "aiAutomation.lastAiReplyAt": now,
+      "aiAutomation.customerRepliedAt": aiState.customerRepliedAt || now,
+      "aiAutomation.collectedDetails": mergedDetails,
+      "aiAutomation.provisioningStatus": nextProvStatus,
+      lastContacted: now,
+      contactedToday: true,
+    };
+    if (lastMsgHash) updateSet["aiAutomation.lastProcessedMessageHash"] = lastMsgHash;
+    if (mergedDetails.shopName && !lead.projectTitle) updateSet.projectTitle = mergedDetails.shopName;
+    if (mergedDetails.email && !lead.email) updateSet.email = mergedDetails.email;
+
+    if (parsed.needsHumanAttention) {
+      updateSet["aiAutomation.humanPausedAt"] = now;
+    }
+
+    await LandingRequest.updateOne({ _id: lead._id }, { $set: updateSet });
+
+    // Notify Admin on Telegram when details are complete OR human attention is needed
+    if (nextProvStatus === "queued" && prevStatus !== "queued") {
+      sendTelegramNotification({
+        name: `🚀 Auto-Build Queued: ${mergedDetails.shopName}`,
+        phone: mergedDetails.phone || lead.phone,
+        email: mergedDetails.email || lead.email,
+        price: lead.price || 3500,
+        source: "AI Auto-Onboarding",
+        details: `All credentials collected! Niche: ${mergedDetails.niche} | Address: ${mergedDetails.address || "N/A"} | FB: ${mergedDetails.facebookUrl || "N/A"} — Auto-Provisioner building now!`,
+      }).catch(() => {});
+    } else if (parsed.needsHumanAttention) {
+      sendTelegramNotification({
+        name: `⚠️ AI Paused (Needs Attention): ${lead.name}`,
+        phone: lead.phone,
+        email: lead.email,
+        price: lead.price || 3500,
+        source: "AI Human Handoff",
+        details: parsed.humanAlertReason || "Customer requested manual assistance",
+      }).catch(() => {});
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        skipped: false,
+        reply: parsed.reply || "",
+        leadStatus: nextLeadStatus,
+        collectedDetails: mergedDetails,
+        provisioningStatus: nextProvStatus,
+        needsHumanAttention: Boolean(parsed.needsHumanAttention),
+        model: usedModel,
+      },
+      { headers: corsHeaders }
+    );
+  } catch (err: any) {
+    return NextResponse.json(
+      { ok: false, message: err?.message || "AI agent error" },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}

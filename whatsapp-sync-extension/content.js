@@ -664,6 +664,15 @@
       <button id="jp-wa-ai-reply-btn" style="background:#581c87;color:#f3e8ff;border:1px solid #7e22ce;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
         ✨ AI Reply
       </button>
+      <button id="jp-wa-ai-toggle-btn" type="button" style="display:none;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="Toggle Strict Lead-Only AI for this lead">
+        🤖 AI: ON
+      </button>
+      <button id="jp-wa-build-site-btn" type="button" style="display:none;background:#059669;color:#ffffff;border:none;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="Approve collected shop details and auto-build Single-Tenant website">
+        🚀 Build Site
+      </button>
+      <button id="jp-wa-auto-queue-btn" type="button" style="display:none;background:#0284c7;color:#ffffff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="Process pending New Order outreach or Live Site delivery">
+        📬 Auto Queue (0)
+      </button>
       <button id="jp-wa-web-updates-btn" style="display:none;background:#d97706;color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
         Web Updates (0)
       </button>
@@ -771,6 +780,59 @@
     const addLeadBtn = widget.querySelector("#jp-wa-add-lead-btn");
     addLeadBtn.addEventListener("click", () => {
       toggleAddLeadDrawer();
+    });
+
+    const aiToggleBtn = widget.querySelector("#jp-wa-ai-toggle-btn");
+    aiToggleBtn.addEventListener("click", async () => {
+      if (!activeLead?._id) return;
+      const currentlyOn = activeLead.aiAutomation?.enabled !== false && !activeLead.aiAutomation?.humanPausedAt;
+      const nextEnabled = !currentlyOn;
+      aiToggleBtn.disabled = true;
+      const res = await chrome.runtime.sendMessage({
+        type: "UPDATE_AUTOMATION_STATE",
+        action: "toggle_ai",
+        leadId: activeLead._id,
+        enabled: nextEnabled,
+      });
+      aiToggleBtn.disabled = false;
+      if (res?.ok && res.data?.lead) {
+        activeLead = res.data.lead;
+        syncLeadAiButtons();
+        showToast(nextEnabled ? "🤖 AI resumed for this lead" : "⏸️ AI paused for this lead");
+      } else {
+        showToast("Failed to toggle AI state", true);
+      }
+    });
+
+    const buildSiteBtn = widget.querySelector("#jp-wa-build-site-btn");
+    buildSiteBtn.addEventListener("click", async () => {
+      if (!activeLead?._id) return;
+      const d = activeLead.aiAutomation?.collectedDetails || {};
+      const ok = window.confirm(
+        `Approve & Auto-Build Single-Tenant Site?\n\nShop: ${d.shopName || activeLead.name}\nEmail: ${d.email || activeLead.email}\nPhone: ${d.phone || activeLead.phone}\nAddress: ${d.address || "N/A"}\n\nThis will queue the SingleTenant-Master Auto-Provisioner.`
+      );
+      if (!ok) return;
+      buildSiteBtn.disabled = true;
+      buildSiteBtn.textContent = "⏳ Queuing...";
+      const res = await chrome.runtime.sendMessage({
+        type: "UPDATE_AUTOMATION_STATE",
+        action: "approve_provision",
+        leadId: activeLead._id,
+      });
+      buildSiteBtn.disabled = false;
+      if (res?.ok && res.data?.lead) {
+        activeLead = res.data.lead;
+        syncLeadAiButtons();
+        showToast("🚀 Queued for Auto-Provisioning! Worker will build & deploy automatically.");
+      } else {
+        buildSiteBtn.textContent = "🚀 Build Site";
+        showToast(res?.data?.message || "Failed to queue build", true);
+      }
+    });
+
+    const autoQueueBtn = widget.querySelector("#jp-wa-auto-queue-btn");
+    autoQueueBtn.addEventListener("click", () => {
+      processNextAutoQueueItem();
     });
 
     const detailsBtn = widget.querySelector("#jp-wa-details-btn");
@@ -2210,6 +2272,7 @@
         newBillBtn.style.display = "none";
         detailsBtn.style.display = "none";
         alertBtn.style.display = "none";
+        syncLeadAiButtons();
         closeAllDrawers();
       }
       return;
@@ -2269,6 +2332,7 @@
       } else {
         alertBtn.style.display = "none";
       }
+      syncLeadAiButtons();
     } else if (res?.status === 401) {
       infoEl.textContent = "Auth required (open popup)";
       selectEl.style.display = "none";
@@ -2476,9 +2540,234 @@
       }
     });
 
+    // =========================================================================
+    // STRICT LEAD-ONLY AI AGENT & AUTO-QUEUE (Outreach + Delivery)
+    // =========================================================================
+    let isAiAgentBusy = false;
+    let isAiSendingNow = false;
+    const processedMsgHashes = new Set();
+    let autoQueueState = { pendingOutreach: [], pendingDelivery: [] };
+
+    function syncLeadAiButtons() {
+      const widget = document.getElementById("jp-wa-sync-widget");
+      if (!widget) return;
+      const aiToggleBtn = widget.querySelector("#jp-wa-ai-toggle-btn");
+      const buildSiteBtn = widget.querySelector("#jp-wa-build-site-btn");
+      if (!aiToggleBtn || !buildSiteBtn) return;
+
+      if (!activeLead?._id) {
+        aiToggleBtn.style.display = "none";
+        buildSiteBtn.style.display = "none";
+        return;
+      }
+
+      const ai = activeLead.aiAutomation || {};
+      const isOn = ai.enabled !== false && !ai.humanPausedAt;
+      aiToggleBtn.style.display = "inline-block";
+      aiToggleBtn.textContent = isOn ? "🤖 AI: ON" : "⏸️ AI: OFF";
+      aiToggleBtn.style.color = isOn ? "#38bdf8" : "#94a3b8";
+      aiToggleBtn.style.borderColor = isOn ? "#38bdf8" : "#475569";
+
+      const pStatus = ai.provisioningStatus || "none";
+      if (pStatus === "ready_for_approval") {
+        buildSiteBtn.style.display = "inline-block";
+        buildSiteBtn.textContent = "🚀 Build Site";
+        buildSiteBtn.style.background = "#059669";
+      } else if (pStatus === "queued" || pStatus === "building") {
+        buildSiteBtn.style.display = "inline-block";
+        buildSiteBtn.textContent = pStatus === "building" ? "⚙️ Building..." : "⏳ Queued";
+        buildSiteBtn.style.background = "#d97706";
+      } else if (pStatus === "deployed" || pStatus === "delivered") {
+        buildSiteBtn.style.display = "inline-block";
+        buildSiteBtn.textContent = "✅ Site Live";
+        buildSiteBtn.style.background = "#16a34a";
+      } else {
+        buildSiteBtn.style.display = "none";
+      }
+    }
+
+    function clickWhatsAppSendButton() {
+      const sendBtn =
+        document.querySelector('#main footer button[aria-label="Send"]') ||
+        document.querySelector('#main footer button[aria-label*="Send"]') ||
+        document.querySelector('#main footer [data-icon="send"]')?.closest("button") ||
+        document.querySelector('#main footer [data-icon="wds-ic-send-filled"]')?.closest("button");
+      if (sendBtn) {
+        isAiSendingNow = true;
+        sendBtn.click();
+        setTimeout(() => {
+          isAiSendingNow = false;
+        }, 1200);
+        return true;
+      }
+      return false;
+    }
+
+    async function runStrictLeadAiCheck() {
+      if (isAiAgentBusy) return;
+      if (!activeLead?._id || !lastActivePhone || String(lastActivePhone).startsWith("__name__:")) return;
+
+      const cfgRes = await chrome.runtime.sendMessage({ type: "GET_CONFIG" }).catch(() => null);
+      const cfg = cfgRes?.config;
+      if (!cfg?.aiAutoReplyEnabled) return;
+
+      const ALLOWED_AI_STATUSES = ["requested", "lead", "real", "ready to deliver"];
+      const ai = activeLead.aiAutomation || {};
+      if (ai.enabled === false || ai.humanPausedAt) return;
+      if (!activeLead.status || !ALLOWED_AI_STATUSES.includes(String(activeLead.status).toLowerCase())) return;
+
+      const messages = extractRecentChatMessages(10);
+      if (messages.length === 0) return;
+
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg.sender !== "customer") return;
+
+      const msgHash = `${normalizePhoneTail(lastActivePhone)}:${messages.length}:${lastMsg.text.slice(0, 80)}`;
+      if (processedMsgHashes.has(msgHash)) return;
+      if (ai.lastProcessedMessageHash === msgHash) {
+        processedMsgHashes.add(msgHash);
+        return;
+      }
+
+      isAiAgentBusy = true;
+      processedMsgHashes.add(msgHash);
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: "RUN_STRICT_AI_AGENT",
+          phone: lastActivePhone,
+          messages,
+          lastMessageHash: msgHash,
+        });
+
+        if (res?.ok && !res.data?.skipped && res.data?.reply) {
+          if (res.data.leadStatus) {
+            activeLead.status = res.data.leadStatus;
+            const selectEl = document.querySelector("#jp-wa-status-select");
+            if (selectEl) selectEl.value = res.data.leadStatus;
+          }
+          activeLead.aiAutomation = {
+            ...(activeLead.aiAutomation || {}),
+            collectedDetails: res.data.collectedDetails || activeLead.aiAutomation?.collectedDetails,
+            provisioningStatus: res.data.provisioningStatus || activeLead.aiAutomation?.provisioningStatus,
+            lastProcessedMessageHash: msgHash,
+            ...(res.data.needsHumanAttention ? { humanPausedAt: new Date().toISOString() } : {}),
+          };
+          syncLeadAiButtons();
+
+          const inserted = insertTextIntoWhatsAppComposer(res.data.reply);
+          if (inserted && cfg.autoSendMessages) {
+            setTimeout(() => clickWhatsAppSendButton(), 350);
+            showToast(`🤖 AI replied to ${activeLead.name || lastActivePhone}`);
+          } else {
+            showToast(`🤖 AI draft ready for ${activeLead.name || lastActivePhone} (review & press Enter)`);
+          }
+        }
+      } catch {
+        // silent
+      } finally {
+        isAiAgentBusy = false;
+      }
+    }
+
+    async function pollAutoQueue() {
+      const cfgRes = await chrome.runtime.sendMessage({ type: "GET_CONFIG" }).catch(() => null);
+      if (!cfgRes?.config?.autoQueueEnabled) return;
+      const res = await chrome.runtime.sendMessage({ type: "FETCH_AUTOMATION_QUEUE" }).catch(() => null);
+      if (!res?.ok || !res.data?.ok) return;
+
+      autoQueueState = {
+        pendingOutreach: res.data.pendingOutreach || [],
+        pendingDelivery: res.data.pendingDelivery || [],
+      };
+      const total = autoQueueState.pendingOutreach.length + autoQueueState.pendingDelivery.length;
+      const btn = document.getElementById("jp-wa-auto-queue-btn");
+      if (btn) {
+        if (total > 0) {
+          btn.style.display = "inline-block";
+          btn.textContent = `📬 Auto Queue (${total})`;
+        } else {
+          btn.style.display = "none";
+        }
+      }
+    }
+
+    async function processNextAutoQueueItem() {
+      const delivery = autoQueueState.pendingDelivery[0];
+      const outreach = autoQueueState.pendingOutreach[0];
+      const target = delivery || outreach;
+      if (!target) {
+        showToast("No pending outreach or delivery items");
+        return;
+      }
+
+      const digits = String(target.phone || "").replace(/\D/g, "");
+      const waPhone = digits.startsWith("880") ? digits : digits.startsWith("0") ? `88${digits}` : `880${digits}`;
+
+      if (delivery) {
+        const siteUrl = delivery.aiAutomation?.provisionedUrl || "";
+        const shopName = delivery.aiAutomation?.collectedDetails?.shopName || delivery.projectTitle || "আপনার ওয়েবসাইট";
+        const adminEmail = delivery.aiAutomation?.collectedDetails?.email || delivery.email || "";
+        const msg =
+          `আসসালামু আলাইকুম ${delivery.name || ""}!\n\n` +
+          `🎉 *${shopName}* ওয়েবসাইট রেডি হয়ে গেছে!\n\n` +
+          `🌐 লাইভ লিংক: ${siteUrl}\n` +
+          `🔑 অ্যাডমিন লগইন ইমেইল: ${adminEmail}\n` +
+          `(এখন লগইন করতে পাসওয়ার্ড লাগবে না — লগইন করে সেটিংস থেকে পাসওয়ার্ড সেট করে নেবেন।)\n\n` +
+          `🎥 ওয়েবসাইট পরিচালনার ভিডিও টিউটোরিয়াল:\nhttps://www.youtube.com/playlist?list=PLY4tuu-5ESSw\n\n` +
+          `কোনো প্রশ্ন বা পরিবর্তন লাগলে জানাবেন!`;
+
+        await chrome.runtime.sendMessage({
+          type: "UPDATE_AUTOMATION_STATE",
+          action: "delivery_sent",
+          leadId: delivery._id,
+        });
+        window.open(`https://web.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(msg)}`, "_self");
+        return;
+      }
+
+      if (outreach) {
+        const msg =
+          `আসসালামু আলাইকুম ${outreach.name || ""}! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
+          `আপনার ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n` +
+          `১. শপের নাম ও লোগো (থাকলে)\n` +
+          `২. শপের ক্যাটাগরি/নিশ (যেমন: ফ্যাশন, গ্যাজেট, অর্গানিক ফুড)\n` +
+          `৩. শপের ঠিকানা (Address)\n` +
+          `৪. অ্যাডমিন জিমেইল ও মোবাইল নম্বর\n` +
+          `৫. ফেসবুক পেজ লিংক (যদি থাকে)\n\n` +
+          `যেকোনো প্রশ্ন থাকলে নির্দ্বিধায় জিজ্ঞেস করুন!`;
+
+        await chrome.runtime.sendMessage({
+          type: "UPDATE_AUTOMATION_STATE",
+          action: "outreach_sent",
+          leadId: outreach._id,
+        });
+        window.open(`https://web.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(msg)}`, "_self");
+      }
+    }
+
+    setInterval(runStrictLeadAiCheck, 8000);
+    setInterval(pollAutoQueue, 45000);
+    setTimeout(pollAutoQueue, 4000);
+
     // Auto-mark "Today: ON" & lastContacted when user sends a message to a JIA Pixel lead (max 1 call/lead/day)
     async function markActiveLeadContacted() {
       if (!activeLead || !lastActivePhone) return;
+      // If the admin manually sent a message (not AI), auto-pause AI for this lead so AI never interrupts
+      if (!isAiSendingNow && activeLead._id && activeLead.aiAutomation?.enabled !== false && !activeLead.aiAutomation?.humanPausedAt) {
+        chrome.runtime
+          .sendMessage({
+            type: "UPDATE_AUTOMATION_STATE",
+            action: "human_pause",
+            leadId: activeLead._id,
+          })
+          .then((r) => {
+            if (r?.ok && r.data?.lead) {
+              activeLead = r.data.lead;
+              syncLeadAiButtons();
+            }
+          })
+          .catch(() => {});
+      }
       const tail = normalizePhoneTail(lastActivePhone);
       if (!tail) return;
       const todayKey = `${new Date().toISOString().slice(0, 10)}:${tail}`;

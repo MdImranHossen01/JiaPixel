@@ -1,8 +1,12 @@
 const DEFAULT_CONFIG = {
   apiBaseUrl: "https://www.jiapixel.com",
   syncSecret: "",
+  geminiApiKey: "",
   openRouterApiKey: "",
   autoSyncEnabled: true,
+  aiAutoReplyEnabled: false,
+  autoSendMessages: false,
+  autoQueueEnabled: true,
   pollIntervalSec: 60,
   labelToStatus: {
     "processing": "processing",
@@ -336,6 +340,52 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const since = message.since ? encodeURIComponent(message.since) : "";
         const query = since ? `?since=${since}&limit=30` : `?limit=20`;
         const result = await callApi(`/api/whatsapp-sync${query}`, { method: "GET" });
+        sendResponse(result);
+        return;
+      }
+
+      if (message.type === "FETCH_AUTOMATION_QUEUE") {
+        const result = await callApi("/api/whatsapp-sync/automation-queue", { method: "GET" });
+        sendResponse(result);
+        return;
+      }
+
+      if (message.type === "RUN_STRICT_AI_AGENT") {
+        const config = await getConfig();
+        const result = await callApi("/api/whatsapp-sync/ai-agent", {
+          method: "POST",
+          body: JSON.stringify({
+            phone: message.phone || "",
+            messages: message.messages || [],
+            lastMessageHash: message.lastMessageHash || "",
+            force: Boolean(message.force),
+            geminiApiKey: config.geminiApiKey || "",
+            openRouterApiKey: config.openRouterApiKey || "",
+          }),
+        });
+        if (result.ok && !result.data?.skipped && result.data?.reply) {
+          await appendLog({
+            direction: "AI → WA",
+            phone: message.phone,
+            status: result.data?.provisioningStatus === "ready_for_approval" ? "Details Ready!" : "AI Replied",
+            leadName: result.data?.collectedDetails?.shopName || "",
+          });
+        }
+        sendResponse(result);
+        return;
+      }
+
+      if (message.type === "UPDATE_AUTOMATION_STATE") {
+        const result = await callApi("/api/whatsapp-sync/automation-queue", {
+          method: "POST",
+          body: JSON.stringify({
+            action: message.action,
+            leadId: message.leadId,
+            phone: message.phone,
+            enabled: message.enabled,
+            collectedDetails: message.collectedDetails,
+          }),
+        });
         sendResponse(result);
         return;
       }

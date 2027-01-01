@@ -26,6 +26,29 @@ export interface ILandingRequest extends Document {
   eventSourceUrl?: string;
   purchaseEventSent?: boolean;
   purchaseEventSentAt?: Date;
+  aiAutomation?: {
+    enabled?: boolean;
+    outreachSentAt?: Date | null;
+    customerRepliedAt?: Date | null;
+    humanPausedAt?: Date | null;
+    lastAiReplyAt?: Date | null;
+    lastProcessedMessageHash?: string;
+    collectedDetails?: {
+      shopName?: string;
+      niche?: string;
+      email?: string;
+      phone?: string;
+      address?: string;
+      facebookUrl?: string;
+      logoUrl?: string;
+      isComplete?: boolean;
+    };
+    provisioningStatus?: "none" | "awaiting_details" | "ready_for_approval" | "queued" | "building" | "deployed" | "delivered" | "failed";
+    provisionedSlug?: string;
+    provisionedUrl?: string;
+    deliverySentAt?: Date | null;
+    lastError?: string;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -128,6 +151,33 @@ const LandingRequestSchema = new Schema<ILandingRequest>(
     },
     purchaseEventSentAt: {
       type: Date,
+    },
+    aiAutomation: {
+      enabled: { type: Boolean, default: true },
+      outreachSentAt: { type: Date, default: null },
+      customerRepliedAt: { type: Date, default: null },
+      humanPausedAt: { type: Date, default: null },
+      lastAiReplyAt: { type: Date, default: null },
+      lastProcessedMessageHash: { type: String, default: "" },
+      collectedDetails: {
+        shopName: { type: String, trim: true },
+        niche: { type: String, trim: true },
+        email: { type: String, trim: true, lowercase: true },
+        phone: { type: String, trim: true },
+        address: { type: String, trim: true },
+        facebookUrl: { type: String, trim: true },
+        logoUrl: { type: String, trim: true },
+        isComplete: { type: Boolean, default: false },
+      },
+      provisioningStatus: {
+        type: String,
+        enum: ["none", "awaiting_details", "ready_for_approval", "queued", "building", "deployed", "delivered", "failed"],
+        default: "none",
+      },
+      provisionedSlug: { type: String, trim: true },
+      provisionedUrl: { type: String, trim: true },
+      deliverySentAt: { type: Date, default: null },
+      lastError: { type: String, trim: true },
     },
   },
   {

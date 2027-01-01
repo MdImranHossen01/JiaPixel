@@ -1,7 +1,11 @@
 const apiBaseUrlInput = document.getElementById("apiBaseUrl");
 const syncSecretInput = document.getElementById("syncSecret");
+const geminiApiKeyInput = document.getElementById("geminiApiKey");
 const openRouterApiKeyInput = document.getElementById("openRouterApiKey");
 const autoSyncInput = document.getElementById("autoSyncEnabled");
+const aiAutoReplyInput = document.getElementById("aiAutoReplyEnabled");
+const autoSendInput = document.getElementById("autoSendMessages");
+const autoQueueInput = document.getElementById("autoQueueEnabled");
 const quickRepliesInput = document.getElementById("quickReplies");
 const labelMappingInput = document.getElementById("labelMapping");
 const saveBtn = document.getElementById("saveBtn");
@@ -19,8 +23,12 @@ async function loadState() {
   if (res?.ok && res.config) {
     apiBaseUrlInput.value = res.config.apiBaseUrl || "https://www.jiapixel.com";
     syncSecretInput.value = res.config.syncSecret || "";
+    geminiApiKeyInput.value = res.config.geminiApiKey || "";
     openRouterApiKeyInput.value = res.config.openRouterApiKey || "";
     autoSyncInput.checked = Boolean(res.config.autoSyncEnabled);
+    aiAutoReplyInput.checked = Boolean(res.config.aiAutoReplyEnabled);
+    autoSendInput.checked = Boolean(res.config.autoSendMessages);
+    autoQueueInput.checked = Boolean(res.config.autoQueueEnabled);
     quickRepliesInput.value = JSON.stringify(res.config.quickReplies || [], null, 2);
     labelMappingInput.value = JSON.stringify(res.config.labelToStatus || {}, null, 2);
   }
@@ -60,8 +68,12 @@ saveBtn.addEventListener("click", async () => {
       ...(res?.config || {}),
       apiBaseUrl: apiBaseUrlInput.value.trim() || "https://www.jiapixel.com",
       syncSecret: syncSecretInput.value.trim(),
+      geminiApiKey: geminiApiKeyInput.value.trim(),
       openRouterApiKey: openRouterApiKeyInput.value.trim(),
       autoSyncEnabled: autoSyncInput.checked,
+      aiAutoReplyEnabled: aiAutoReplyInput.checked,
+      autoSendMessages: autoSendInput.checked,
+      autoQueueEnabled: autoQueueInput.checked,
       quickReplies: parsedReplies,
       labelToStatus: normalizedMap,
     };

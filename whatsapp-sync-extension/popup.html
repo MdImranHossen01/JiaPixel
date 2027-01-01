@@ -103,12 +103,39 @@
   <label for="syncSecret">Sync Secret (Optional if logged in as Admin)</label>
   <input id="syncSecret" type="password" placeholder="WHATSAPP_SYNC_SECRET from .env" />
 
-  <label for="openRouterApiKey">OpenRouter API Key (For ✨ AI Smart Reply)</label>
+  <label for="geminiApiKey">Gemini API Key (For 🤖 Strict Lead-Only AI Agent)</label>
+  <input id="geminiApiKey" type="password" placeholder="AIza... (Optional if GEMINI_API_KEY set on server)" />
+
+  <label for="openRouterApiKey">OpenRouter API Key (Fallback for ✨ AI Reply)</label>
   <input id="openRouterApiKey" type="password" placeholder="sk-or-v1-... (Optional if set on server)" />
 
   <div class="row">
     <span style="font-weight: 600;">Auto-Sync Labels</span>
     <input id="autoSyncEnabled" type="checkbox" />
+  </div>
+
+  <div class="row">
+    <div>
+      <div style="font-weight: 600; color: #38bdf8;">🤖 Strict Lead-Only AI Agent</div>
+      <div style="font-size: 10px; color: #94a3b8;">Only replies to JiaPixel Orders/Leads — ignores friends &amp; family</div>
+    </div>
+    <input id="aiAutoReplyEnabled" type="checkbox" />
+  </div>
+
+  <div class="row">
+    <div>
+      <div style="font-weight: 600; color: #fbbf24;">⚡ Auto-Click Send (OFF = Draft Only)</div>
+      <div style="font-size: 10px; color: #94a3b8;">Auto-send AI replies instead of pasting as draft</div>
+    </div>
+    <input id="autoSendMessages" type="checkbox" />
+  </div>
+
+  <div class="row">
+    <div>
+      <div style="font-weight: 600; color: #4ade80;">🚀 New Order &amp; Delivery Queue</div>
+      <div style="font-size: 10px; color: #94a3b8;">Monitor new website orders &amp; deployed sites to message on WA</div>
+    </div>
+    <input id="autoQueueEnabled" type="checkbox" />
   </div>
 
   <label for="quickReplies">Quick Reply Templates (JSON Array)</label>
