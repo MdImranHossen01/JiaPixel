@@ -353,10 +353,11 @@ Respond with STRICT JSON only:`;
     let nextProvStatus = prevStatus;
     let nextLeadStatus = lead.status;
 
-    // Rule 1: If an "interested" lead replies after a Friday follow-up -> mark "need contact" & alert admin on Telegram!
-    // Rule 2: Any customer reply on "requested"/"lead" -> automatically mark "real".
-    const wasInterestedFollowup = statusLower === "interested";
-    if (wasInterestedFollowup) {
+    // Rule 1: If an "interested" or Friday-followed-up "lead" replies -> mark "need contact" & alert admin on Telegram!
+    // Rule 2: Any customer reply on fresh "requested"/"lead" -> automatically mark "real".
+    const wasFridayFollowupReply =
+      ["interested", "lead"].includes(statusLower) && Number(aiState.followupCount || 0) >= 1;
+    if (wasFridayFollowupReply) {
       nextLeadStatus = "need contact";
     } else if (["requested", "lead"].includes(statusLower)) {
       nextLeadStatus = "real";
@@ -381,7 +382,7 @@ Respond with STRICT JSON only:`;
       lastContacted: now,
       contactedToday: true,
     };
-    if (wasInterestedFollowup) {
+    if (wasFridayFollowupReply) {
       updateSet["aiAutomation.followupRepliedAt"] = now;
     }
     if (lastMsgHash) updateSet["aiAutomation.lastProcessedMessageHash"] = lastMsgHash;
@@ -406,9 +407,9 @@ Respond with STRICT JSON only:`;
           source: "AI Auto-Onboarding",
           details: `All credentials collected! Niche: ${mergedDetails.niche} | Address: ${mergedDetails.address || "N/A"} | FB: ${mergedDetails.facebookUrl || "N/A"} — Auto-Provisioner building now!`,
         });
-      } else if (wasInterestedFollowup) {
+      } else if (wasFridayFollowupReply) {
         await sendTelegramNotification({
-          title: "🔥 Interested লিড রিপ্লাই দিয়েছে — কল/ফলোআপ করুন!",
+          title: `🔥 ${statusLower === "lead" ? "Lead" : "Interested"} লিড ফলোআপে রিপ্লাই দিয়েছে — কল/ফলোআপ করুন!`,
           name: lead.name,
           phone: lead.phone,
           email: lead.email,

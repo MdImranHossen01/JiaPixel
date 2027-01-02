@@ -116,12 +116,12 @@ export async function GET(req: NextRequest) {
     }
 
     // Auto-Sweep Rule 2 (3-Week Friday Follow-up -> Auto-Fake):
-    // If an "interested" lead received all 3 Friday follow-ups and 7+ days have passed since the 3rd with NO reply,
+    // If an "interested" or "lead" customer received all 3 Friday follow-ups and 7+ days have passed since the 3rd with NO reply,
     // automatically update status to "fake".
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     await LandingRequest.updateMany(
       {
-        status: "interested",
+        status: { $in: ["interested", "lead"] },
         "aiAutomation.followupCount": { $gte: 3 },
         "aiAutomation.followupRepliedAt": null,
         "aiAutomation.lastFollowupSentAt": { $ne: null, $lte: sevenDaysAgo },
@@ -177,7 +177,7 @@ export async function GET(req: NextRequest) {
         .lean(),
       isFridayWindow && !recentFollowupSent
         ? LandingRequest.find({
-            status: "interested",
+            status: { $in: ["interested", "lead"] },
             "aiAutomation.enabled": { $ne: false },
             "aiAutomation.followupRepliedAt": null,
             $and: [
