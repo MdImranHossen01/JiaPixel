@@ -1938,6 +1938,10 @@
             <input id="jp-add-price" type="number" value="3500" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;" />
           </div>
         </div>
+        <div>
+          <div style="font-size:10px;color:#8696a0;margin-bottom:2px;">Admin Note (Optional)</div>
+          <textarea id="jp-add-note" rows="2" placeholder="e.g. clothing business, demo dekhbe, friday followup..." style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #3b4a54;background:#202c33;color:#e9edef;font-size:12px;resize:vertical;font-family:inherit;"></textarea>
+        </div>
         <button id="jp-submit-add-lead" style="margin-top:4px;background:#25d366;color:#052e16;border:none;border-radius:8px;padding:8px;font-weight:700;font-size:12px;cursor:pointer;">
           Save to JIA Pixel
         </button>
@@ -1955,6 +1959,7 @@
       const emailVal = drawer.querySelector("#jp-add-email").value.trim();
       const statusVal = drawer.querySelector("#jp-add-status").value;
       const priceVal = Number(drawer.querySelector("#jp-add-price").value) || 3500;
+      const noteVal = (drawer.querySelector("#jp-add-note")?.value || "").trim();
 
       if (!phoneVal) {
         showToast("Phone number is required", true);
@@ -1971,6 +1976,7 @@
         email: emailVal,
         status: statusVal,
         price: priceVal,
+        quickNote: noteVal,
         source: "whatsapp",
       });
 
