@@ -40,6 +40,7 @@ let lastIncomingEvent = "";
 const sentBotMessageIds = new Set(); // Track IDs sent by this bot so we distinguish bot vs manual phone replies
 const chatHistoryMap = new Map(); // phoneTail -> Array<{ sender: 'me' | 'customer', text: string }>
 const processingLeads = new Set();
+const debounceTimers = new Map(); // phoneTail -> timeoutId (batches rapid consecutive customer messages into 1 reply!)
 let authHelper = null;
 
 function phoneTail(raw) {
@@ -259,35 +260,52 @@ async function handleIncomingMessage(msg) {
     }
 
     recordMessage(tail, "customer", text);
-    const messages = chatHistoryMap.get(tail) || [{ sender: "customer", text }];
-    const msgHash = `${tail}:${msg.key.id || Date.now()}`;
-
     console.log(`💬 [LEAD MESSAGE] ${rawPhone}: ${text.slice(0, 80)}`);
 
-    const res = await callJiapixelApi("/api/whatsapp-sync/ai-agent", {
-      method: "POST",
-      body: JSON.stringify({
-        phone: rawPhone,
-        messages,
-        lastMessageHash: msgHash,
-      }),
-    });
-
-    if (res.ok && !res.data?.skipped && res.data?.reply) {
-      await sendTextViaBot(jid, res.data.reply, tail);
-      lastSendEvent = `AI_REPLIED:${rawPhone} (${res.data.model || "ai"})`;
-      lastSendError = "";
-      console.log(`🤖 [AI REPLIED] ${rawPhone} (model: ${res.data.model || "unknown"}, status: ${res.data.leadStatus})`);
-      if (res.data.needsHumanAttention) {
-        activeLeadTails.delete(tail);
-      }
-    } else if (res.data?.skipped) {
-      lastSendEvent = `AI_SKIPPED:${rawPhone}:${res.data.reason}`;
-      console.log(`⏭️ [AI SKIPPED] ${rawPhone}: ${res.data.reason}`);
-    } else {
-      lastSendError = `AI_ERR:${rawPhone}:${res.data?.message || res.status}`;
-      console.warn(`⚠️ [AI ERROR] ${rawPhone}:`, res.data?.message || res.status);
+    // 5-second debounce: if customer sends "Hi" then "Price?" back-to-back, combine into ONE single AI reply!
+    if (debounceTimers.has(tail)) {
+      clearTimeout(debounceTimers.get(tail));
     }
+    const latestMsgId = msg.key.id || Date.now();
+    const timer = setTimeout(async () => {
+      debounceTimers.delete(tail);
+      if (processingLeads.has(`ai:${tail}`)) return;
+      processingLeads.add(`ai:${tail}`);
+      try {
+        const messages = chatHistoryMap.get(tail) || [{ sender: "customer", text }];
+        const msgHash = `${tail}:${latestMsgId}`;
+        const res = await callJiapixelApi("/api/whatsapp-sync/ai-agent", {
+          method: "POST",
+          body: JSON.stringify({
+            phone: rawPhone,
+            messages,
+            lastMessageHash: msgHash,
+          }),
+        });
+
+        if (res.ok && !res.data?.skipped && res.data?.reply) {
+          await sendTextViaBot(jid, res.data.reply, tail);
+          lastSendEvent = `AI_REPLIED:${rawPhone} (${res.data.model || "ai"})`;
+          lastSendError = "";
+          console.log(`🤖 [AI REPLIED] ${rawPhone} (model: ${res.data.model || "unknown"}, status: ${res.data.leadStatus})`);
+          if (res.data.needsHumanAttention) {
+            activeLeadTails.delete(tail);
+          }
+        } else if (res.data?.skipped) {
+          lastSendEvent = `AI_SKIPPED:${rawPhone}:${res.data.reason}`;
+          console.log(`⏭️ [AI SKIPPED] ${rawPhone}: ${res.data.reason}`);
+        } else {
+          lastSendError = `AI_ERR:${rawPhone}:${res.data?.message || res.status}`;
+          console.warn(`⚠️ [AI ERROR] ${rawPhone}:`, res.data?.message || res.status);
+        }
+      } catch (err) {
+        lastSendError = `AI_ERR:${rawPhone}:${err?.message || String(err)}`;
+        console.error("Debounced AI reply error:", err?.message || err);
+      } finally {
+        processingLeads.delete(`ai:${tail}`);
+      }
+    }, 5000);
+    debounceTimers.set(tail, timer);
   } catch (err) {
     console.error("Message handler error:", err?.message || err);
   }

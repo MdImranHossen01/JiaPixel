@@ -233,9 +233,9 @@ Respond with STRICT JSON only:`;
     let lastAiError = "";
     if (!rawText && openRouterKey) {
       const openRouterModels = [
-        "particle-ai/particle-1:free",
         "google/gemma-4-31b-it:free",
         "google/gemma-4-26b-a4b-it:free",
+        "particle-ai/particle-1:free",
         "nvidia/nemotron-3.5-lightning:free",
         "z-ai/glm-5.3:free",
         "openrouter/free",
@@ -263,12 +263,13 @@ Respond with STRICT JSON only:`;
             const data = await res.json();
             const txt = data?.choices?.[0]?.message?.content?.trim();
             const finishReason = data?.choices?.[0]?.finish_reason;
-            if (txt && finishReason !== "length") {
+            const hasForeignScript = /[\u0900-\u097F\u0400-\u04FF\u4E00-\u9FFF]/.test(txt || "");
+            if (txt && finishReason !== "length" && !hasForeignScript) {
               rawText = txt;
               usedModel = data?.model || model;
               break;
             } else if (txt) {
-              lastAiError = `${model} (truncated)`;
+              lastAiError = `${model} (${hasForeignScript ? "mixed-script" : "truncated"})`;
             }
           } else {
             lastAiError = `${model} (${res.status})`;
