@@ -34,6 +34,8 @@ let activeLeadTails = new Set();
 let lastPollStatus = null;
 let lastPollError = "";
 let lastPollAt = null;
+let lastSendEvent = "";
+let lastSendError = "";
 const sentBotMessageIds = new Set(); // Track IDs sent by this bot so we distinguish bot vs manual phone replies
 const chatHistoryMap = new Map(); // phoneTail -> Array<{ sender: 'me' | 'customer', text: string }>
 const processingLeads = new Set();
@@ -176,16 +178,23 @@ async function pollAutomationQueue() {
 
       processingLeads.add(outreach._id);
       try {
-        // Verify number exists on WhatsApp
-        const [exists] = (await sock.onWhatsApp(jid).catch(() => [])) || [];
-        const targetJid = exists?.jid || jid;
-        if (exists && exists.exists === false) {
-          console.log(`⚠️ [NOT ON WHATSAPP] ${outreach.name} (${outreach.phone}) — marking outreach_sent to trigger 30m Need Contact`);
-          await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
-            method: "POST",
-            body: JSON.stringify({ action: "outreach_sent", leadId: outreach._id }),
-          });
-          continue;
+        const cleanDigits = jid.split("@")[0];
+        let targetJid = jid;
+        try {
+          const onWaRes = await sock.onWhatsApp(cleanDigits);
+          const first = Array.isArray(onWaRes) ? onWaRes[0] : null;
+          if (first && first.exists === false) {
+            lastSendEvent = `NOT_ON_WA:${outreach.phone}`;
+            console.log(`⚠️ [NOT ON WHATSAPP] ${outreach.name} (${outreach.phone})`);
+            await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+              method: "POST",
+              body: JSON.stringify({ action: "outreach_sent", leadId: outreach._id }),
+            });
+            continue;
+          }
+          if (first?.jid) targetJid = first.jid;
+        } catch {
+          // Proceed directly with standard @s.whatsapp.net JID
         }
 
         const msg =
@@ -199,13 +208,16 @@ async function pollAutomationQueue() {
           `যেকোনো প্রশ্ন থাকলে নির্দ্বিধায় জিজ্ঞেস করুন!`;
 
         await sendTextViaBot(targetJid, msg, tail);
-        await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+        const upd = await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
           method: "POST",
           body: JSON.stringify({ action: "outreach_sent", leadId: outreach._id }),
         });
         activeLeadTails.add(tail);
+        lastSendEvent = `OUTREACH_SENT:${outreach.phone} (api:${upd.status})`;
+        lastSendError = "";
         console.log(`🚀 [OUTREACH SENT] ${outreach.name} (${outreach.phone})`);
       } catch (err) {
+        lastSendError = `OUTREACH_FAIL:${outreach.phone}:${err?.message || String(err)}`;
         console.error(`❌ [OUTREACH FAIL] ${outreach.phone}:`, err?.message || err);
       } finally {
         processingLeads.delete(outreach._id);
@@ -350,6 +362,8 @@ app.get("/health", (_req, res) => {
     lastPollStatus,
     lastPollError,
     lastPollAt,
+    lastSendEvent,
+    lastSendError,
   });
 });
 
