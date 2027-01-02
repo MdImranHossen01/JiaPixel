@@ -233,9 +233,9 @@ Respond with STRICT JSON only:`;
     let lastAiError = "";
     if (!rawText && openRouterKey) {
       const openRouterModels = [
-        "google/gemini-3.5-flash-lite",
         "google/gemini-2.5-flash-lite",
         "google/gemini-3.1-flash-lite",
+        "google/gemini-3.5-flash-lite",
         "google/gemma-4-31b-it:free",
         "google/gemma-4-26b-a4b-it:free",
         "openrouter/free",

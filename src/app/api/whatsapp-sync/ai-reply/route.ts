@@ -115,9 +115,9 @@ Rules:
     const userPrompt = `Lead Info: ${leadSummary}\n\nRecent WhatsApp Chat:\n${conversationText || "(No prior messages — write a friendly opening follow-up)"}\n\nWrite the best next WhatsApp reply:`;
 
     const candidateModels = [
-      "google/gemini-3.5-flash-lite",
       "google/gemini-2.5-flash-lite",
       "google/gemini-3.1-flash-lite",
+      "google/gemini-3.5-flash-lite",
       "google/gemma-4-31b-it:free",
       "openrouter/free",
     ];
