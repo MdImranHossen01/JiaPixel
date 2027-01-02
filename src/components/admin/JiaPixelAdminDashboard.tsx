@@ -56,6 +56,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import CategoryTrendLineSection from "./CategoryTrendLineSection";
+import AiUsageCard from "./AiUsageCard";
 
 const PIE_COLORS = ["#6366f1", "#10b981", "#0ea5e9", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6"];
 const BAR_COLORS = ["#f43f5e", "#f97316", "#eab308", "#8b5cf6", "#06b6d4", "#ec4899", "#6366f1"];
@@ -211,6 +212,9 @@ export default function JiaPixelAdminDashboard() {
           );
         })}
       </div>
+
+      {/* Live OpenRouter AI Usage & Credit Widget */}
+      <AiUsageCard />
 
       {loading && !data ? (
         <div className="flex justify-center py-24">
