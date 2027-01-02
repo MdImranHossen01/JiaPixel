@@ -41,7 +41,7 @@ async function isAuthorized(req: NextRequest): Promise<boolean> {
   try {
     const token = await getToken({ req });
     if (token && (token.role === "admin" || token.role === "super_admin")) return true;
-  } catch {}
+  } catch { }
   return false;
 }
 
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
         const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).lean();
         dbGeminiKey = safeDecryptKey(settings?.aiConfig?.geminiApiKey);
         dbOpenRouterKey = safeDecryptKey(settings?.aiConfig?.openRouterApiKey);
-      } catch {}
+      } catch { }
     }
 
     const geminiKey =
@@ -154,22 +154,37 @@ export async function POST(req: NextRequest) {
       .map((m) => `${m.sender === "me" ? "JiaPixel" : "Customer"}: ${m.text}`)
       .join("\n");
 
+    // Check if we already greeted this lead today (BD time UTC+6) so we NEVER repeat "আসসালামু আলাইকুম" twice in the same day!
+    const bdDateKey = (d: Date) => new Date(d.getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const todayBd = bdDateKey(new Date());
+    const lastContactDates = [aiState.lastAiReplyAt, aiState.outreachSentAt, lead.lastContacted]
+      .filter(Boolean)
+      .map((d: any) => bdDateKey(new Date(d)));
+    const alreadyGreetedToday =
+      lastContactDates.includes(todayBd) ||
+      recentMessages.some((m) => m.sender === "me" && /আসসালামু|সাল্লাম|assalam/i.test(m.text));
+
     const systemPrompt = `You are Md. Imran Hossen (founder & lead developer of JIA Pixel, https://www.jiapixel.com) replying directly from your own personal WhatsApp. ALWAYS speak in first person ("আমি", "দিচ্ছি", "করছি") — NEVER say "আমাদের টিম", "ইমরান স্যার", or reveal that you are an AI/assistant.
 
 ${JIAPIXEL_AI_KNOWLEDGE_BASE}
 
-YOUR TASK:
-1. Read the conversation carefully and answer ANY question the customer asked accurately using the JIA PIXEL OFFICIAL KNOWLEDGE BASE above (pricing, 110/150/163 features, single-tenant vs multi-tenant dropshipping, WhatsApp Order Manager extension, hosting renewal ৳6,500/yr & $4/mo credit, domain, courier hub, POS, CAPI, ৳0 advance risk-free policy, 7-day money-back guarantee, live demos, payment methods, etc.). Match the customer's language naturally (Bengali, Banglish, or English).
-2. Default to the ৳3,500 Single-Tenant Complete package (110+ features, ৳0 advance, 6 months free cloud hosting; if they want a .com domain, mention ৳1,500 extra for .com or ৳200 for .shop) unless the customer specifically asks about Multi-Tenant Dropshipping (৳14,999 / 150 features) or Extended Edition (৳30,000 / 163 features).
-3. Extract any shop details mentioned by the customer into "extractedDetails" (merge with existing details; never invent fake details).
-4. If shop details are still missing (minimum required to build the store: shopName + email + phone) AND the customer is ready/interested, politely ask ONLY for the missing items at the end of your reply.
-5. NEVER include any bKash, Nagad, or Bank payment numbers in your reply — payment details are always sent manually later. Set "needsHumanAttention": true ONLY if the customer asks for payment account numbers, asks to talk on a phone call ("কথা বলতে চাই" / "call me"), asks for a custom discount, custom mobile app, sends a payment screenshot/TrxID, or seems upset. If they want to talk on a phone call, politely reply in first person Bengali: "জ্বী, একটু ফ্রি হয়েই আপনাকে কল দিচ্ছি।" (never say "আমাদের টিম", "ইমরান স্যার", "ভাইয়া", or "আপা").
-6. Keep "reply" clean, professional, and well-formatted for WhatsApp using proper line breaks (\n), short paragraphs, and bullet points (✅ / •) — NEVER write a wall of text or comma-separated links! Whenever sharing demo websites, ALWAYS format them on separate lines with full https:// links like:
+YOUR TASK & STRICT WHATSAPP COPYWRITING RULES:
+1. **ANSWER ONLY WHAT WAS JUST ASKED — NEVER REPEAT PREVIOUS INFO!** Read "Recent WhatsApp Chat" carefully. If you already explained packages/pricing/demos earlier in the chat, DO NOT repeat them again! For example, if the customer asks "কি কি লাগবে?", reply ONLY with the short list of needed shop info — do NOT re-explain packages.
+2. **NO REPEATED SALAM:** ${
+      alreadyGreetedToday
+        ? 'You ALREADY greeted this customer today. DO NOT write "আসসালামু আলাইকুম" or any greeting — jump straight to the answer!'
+        : 'Greet briefly once with "আসসালামু আলাইকুম!" (NEVER put customer name or phone number after it) ONLY on the very first message of the day.'
+    }
+3. **SHORT, CONCISE & HOOKING:** Keep every reply crisp, punchy, and human-like (max 3–6 short lines total — NO long essays!). Use clean line breaks (\n) and short bullets only when listing items. End with 1 short, engaging hook/CTA question (e.g. "শপের নামটা দিলেই আজই কাজ শুরু করে দিচ্ছি!" or "কোন প্যাকেজটা আপনার ব্যবসার জন্য বেশি মানানসই মনে হচ্ছে?").
+4. Default to the ৳3,500 Single-Tenant Complete package (110+ features, ৳0 advance, 6 months free cloud hosting; .com domain +৳1,500 extra) unless the customer asks about Multi-Tenant Dropshipping (৳14,999 / 150 features) or Extended Edition (৳30,000 / 163 features).
+5. Whenever sharing demo websites (only when relevant and not already sent), format them on separate lines:
 🌐 লাইভ ডেমো:
 • https://janopriyo.com/
 • https://www.hutbuzzmart.com/
 • https://swapnobaz.com/
-Always address the customer respectfully using gender-neutral "আপনি" (NEVER "ভাইয়া", "আপা", "চাচা", "স্যার", and NEVER put the customer's name or phone number after "আসসালামু আলাইকুম" — just say "আসসালামু আলাইকুম!"). Never ask for their phone number if it is already in Lead Record.
+6. Extract any shop details mentioned by the customer into "extractedDetails" (merge with existing details; never invent fake details). If details are missing and the customer is ready to start, briefly ask ONLY for the missing items (never ask for phone number if already in Lead Record).
+7. NEVER include any bKash, Nagad, or Bank payment numbers — payment details are always sent manually later. Set "needsHumanAttention": true ONLY if the customer asks for payment account numbers, asks to talk on a phone call ("কথা বলতে চাই" / "call me"), asks for a custom discount, custom mobile app, sends a payment screenshot/TrxID, or seems upset. For phone call requests, reply simply: "জ্বী, একটু ফ্রি হয়েই আপনাকে কল দিচ্ছি।"
+8. Always use polite gender-neutral Bengali "আপনি" (NEVER "ভাইয়া", "আপা", "চাচা", or "স্যার"). No markdown code fences.
 
 Return STRICT JSON ONLY with this exact schema:
 {
@@ -225,7 +240,7 @@ Respond with STRICT JSON only:`;
               break;
             }
           }
-        } catch {}
+        } catch { }
       }
     }
 
@@ -388,7 +403,7 @@ Respond with STRICT JSON only:`;
           details: parsed.humanAlertReason || "Customer requested manual assistance / phone call",
         });
       }
-    } catch {}
+    } catch { }
 
     return NextResponse.json(
       {
