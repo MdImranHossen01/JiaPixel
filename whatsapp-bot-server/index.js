@@ -32,6 +32,7 @@ let lastPollError = "";
 let lastPollAt = null;
 let lastSendEvent = "";
 let lastSendError = "";
+let lastIncomingEvent = "";
 const sentBotMessageIds = new Set(); // Track IDs sent by this bot so we distinguish bot vs manual phone replies
 const chatHistoryMap = new Map(); // phoneTail -> Array<{ sender: 'me' | 'customer', text: string }>
 const processingLeads = new Set();
@@ -213,12 +214,23 @@ async function handleIncomingMessage(msg) {
     // Ignore groups, newsletters, status broadcasts
     if (jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) return;
 
-    const rawPhone = jid.split("@")[0].split(":")[0];
+    // Baileys v7 LID support: resolve @lid -> actual phone number via remoteJidAlt or lidMapping
+    let phoneJid = jid;
+    if (jid.endsWith("@lid")) {
+      phoneJid =
+        msg.key.remoteJidAlt ||
+        (await sock?.signalRepository?.lidMapping?.getPNForLID?.(jid).catch(() => null)) ||
+        jid;
+    }
+
+    const rawPhone = String(phoneJid).split("@")[0].split(":")[0];
     const tail = phoneTail(rawPhone);
     if (tail.length < 8) return;
 
     const text = extractIncomingText(msg);
     if (!text) return;
+
+    lastIncomingEvent = `${msg.key.fromMe ? "ME" : "IN"}:${rawPhone}(${jid.endsWith("@lid") ? "lid" : "pn"}):${text.slice(0, 30)}|match=${activeLeadTails.has(tail)}`;
 
     // Outgoing message (fromMe === true):
     if (msg.key.fromMe) {
@@ -259,13 +271,17 @@ async function handleIncomingMessage(msg) {
 
     if (res.ok && !res.data?.skipped && res.data?.reply) {
       await sendTextViaBot(jid, res.data.reply, tail);
+      lastSendEvent = `AI_REPLIED:${rawPhone} (${res.data.model || "ai"})`;
+      lastSendError = "";
       console.log(`🤖 [AI REPLIED] ${rawPhone} (model: ${res.data.model || "unknown"}, status: ${res.data.leadStatus})`);
       if (res.data.needsHumanAttention) {
         activeLeadTails.delete(tail);
       }
     } else if (res.data?.skipped) {
+      lastSendEvent = `AI_SKIPPED:${rawPhone}:${res.data.reason}`;
       console.log(`⏭️ [AI SKIPPED] ${rawPhone}: ${res.data.reason}`);
     } else {
+      lastSendError = `AI_ERR:${rawPhone}:${res.data?.message || res.status}`;
       console.warn(`⚠️ [AI ERROR] ${rawPhone}:`, res.data?.message || res.status);
     }
   } catch (err) {
@@ -341,6 +357,7 @@ app.get("/health", (_req, res) => {
     lastPollAt,
     lastSendEvent,
     lastSendError,
+    lastIncomingEvent,
   });
 });
 
