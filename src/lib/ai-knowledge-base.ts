@@ -2,7 +2,7 @@
  * JIA Pixel Official AI Knowledge Base
  * Trained directly from 4 official business proposals:
  * 1. proposalRumasworld.md      — Single-Tenant E-Commerce (৳3,500, 110+ Features, 1yr Free .shop Domain, 6mo Free Unlimited Cloud Hosting; .com domain +৳1,500; renewal ৳6,500/yr)
- * 2. proposalJanopriyo.md       — Multi-Tenant B2B/B2C Dropshipping (৳14,999, 150 Features, ৳0 Advance, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr, no own-domain discount)
+ * 2. proposalJanopriyo.md       — Multi-Tenant B2B/B2C Dropshipping (৳15,000, 150 Features, ৳0 Advance, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr, no own-domain discount)
  * 3. proposalExtended.md        — Extended Multi-Tenant + Omnichannel Unified Inbox + WhatsApp Extension & Telegram/Email (৳30,000, 170 Features, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr)
  * 4. proposalhosting.md         — Managed Cloud Hosting & Renewal Policy (৳6,500/yr for ALL packages, $4/mo credit, 0% markup overage, Hosting Panel inside Admin Dashboard)
  */
@@ -37,9 +37,9 @@ PACKAGE 1: SINGLE-TENANT E-COMMERCE COMPLETE PACKAGE (৳3,500)
 8. Training & Support: Step-by-step Video Tutorial Series (https://www.youtube.com/playlist?list=PLY4tuu-5ESSw) + Lifetime Free Technical Support & Bug-Fixing on Jiapixel Cloud.
 
 --------------------------------------------------
-PACKAGE 2: MULTI-TENANT B2B & B2C DROPSHIPPING (৳14,999)
+PACKAGE 2: MULTI-TENANT B2B & B2C DROPSHIPPING (৳15,000)
 --------------------------------------------------
-- Price: ৳14,999 One-Time Setup Fee (no discount even if client provides own domain or hosting, because 1yr .com domain & 1yr Unlimited Cloud Hosting are included as free gifts).
+- Price: ৳15,000 One-Time Setup Fee (no discount even if client provides own domain or hosting, because 1yr .com domain & 1yr Unlimited Cloud Hosting are included as free gifts).
 - Advance Payment: ৳0 (100% Risk-Free — আগে সম্পূর্ণ ওয়েবসাইট তৈরি করে লাইভ দেখার পর ১০০% পছন্দ হলে তারপর পেমেন্ট; NO 7-day money-back guarantee).
 - Free Included: 1st 1 Year Free .com Domain + 1st 1 Year Free High-Config Unlimited Cloud Hosting (2nd year hosting renewal: ৳6,500/yr).
 - Hosting Panel: Built-in Cloud Hosting Panel (live usage, remaining limit & validity) is viewable directly inside the Admin Dashboard.
@@ -73,7 +73,7 @@ PACKAGE 3: EXTENDED MULTI-TENANT B2B/B2C DROPSHIPPING EDITION (৳30,000)
 --------------------------------------------------
 MANAGED CLOUD HOSTING & RENEWAL POLICY (৳6,500/YEAR)
 --------------------------------------------------
-- Annual Fee (ALL Packages — ৳3,500, ৳14,999 & ৳30,000): ৳6,500/year (after the free 6-month period on ৳3,500 package, or free 1st 1-year period on ৳14,999 & ৳30,000 packages).
+- Annual Fee (ALL Packages — ৳3,500, ৳15,000 & ৳30,000): ৳6,500/year (after the free 6-month period on ৳3,500 package, or free 1st 1-year period on ৳15,000 & ৳30,000 packages).
 - Hosting Panel in Dashboard: Every single package includes a built-in Cloud Hosting Panel directly inside the website's Admin Dashboard (/admin) so clients can monitor live hosting usage, remaining limit, daily trends & validity anytime.
 - Included Monthly Credit: $4.00 USD/month ($48.00 USD/year) built-in cloud usage limit.
 - Traffic Capacity Covered by Included Limit: ~50,000–70,000 monthly unique visitors, 150,000–300,000 monthly page views, 3,000–7,000 monthly orders.

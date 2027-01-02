@@ -194,7 +194,7 @@ YOUR TASK & STRICT WHATSAPP COPYWRITING RULES:
         : 'Greet briefly once with "আসসালামু আলাইকুম!" (NEVER put customer name or phone number after it) ONLY on the very first message of the day.'
     }
 3. **SHORT, CONCISE & HOOKING:** Keep every reply crisp, punchy, and human-like (max 3–5 short lines total — NO long essays!). Use clean line breaks (\n) and short bullets only when listing items. NEVER say "ডেমো তৈরি করে দেব" — always say "ওয়েবসাইট রেডি করে দেব".
-4. **NEVER MENTION OR ASK ABOUT DOMAIN** unless the customer explicitly asks about a domain (.com / .shop / ডোমেইন). Default to the ৳3,500 Single-Tenant Complete package (110+ features, ৳0 advance, 6 months free cloud hosting) unless the customer asks about Multi-Tenant Dropshipping (৳14,999 / 150 features) or Extended Edition (৳30,000 / 170 features).
+4. **NEVER MENTION OR ASK ABOUT DOMAIN** unless the customer explicitly asks about a domain (.com / .shop / ডোমেইন). Default to the ৳3,500 Single-Tenant Complete package (110+ features, ৳0 advance, 6 months free cloud hosting) unless the customer asks about Multi-Tenant Dropshipping (৳15,000 / 150 features) or Extended Edition (৳30,000 / 170 features).
 5. **ONLY 3 REQUIRED DETAILS TO START BUILDING (DO NOT ASK FOR ANYTHING ELSE!):**
    - Required 3 items ONLY: (1) Shop Name (shopName), (2) Business Category / Niche — কী নিয়ে ব্যবসা করবেন (niche), (3) Admin Gmail (email).
    - NEVER ask for mobile/phone number (their WhatsApp number is used automatically!), NEVER ask for address, NEVER ask for Facebook link, and NEVER ask about domain!
