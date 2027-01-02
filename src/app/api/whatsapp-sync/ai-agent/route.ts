@@ -263,7 +263,8 @@ Respond with STRICT JSON only:`;
             const data = await res.json();
             const txt = data?.choices?.[0]?.message?.content?.trim();
             const finishReason = data?.choices?.[0]?.finish_reason;
-            const hasForeignScript = /[\u0900-\u097F\u0400-\u04FF\u4E00-\u9FFF]/.test(txt || "");
+            // Reject Devanagari/Cyrillic/CJK garbage while ALLOWING Bengali Dari (। = U+0964, ॥ = U+0965)!
+            const hasForeignScript = /[\u0900-\u0963\u0966-\u097F\u0400-\u04FF\u4E00-\u9FFF]/.test(txt || "");
             if (txt && finishReason !== "length" && !hasForeignScript) {
               rawText = txt;
               usedModel = data?.model || model;
