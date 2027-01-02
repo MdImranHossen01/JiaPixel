@@ -294,12 +294,14 @@ async function handleIncomingMessage(msg) {
       return;
     }
 
+    // Always record incoming text in rolling memory (even if lead is currently paused) so context is preserved if AI is resumed
+    recordMessage(tail, "customer", text);
+
     // STRICT LEAD-ONLY GUARD: Ignore friends, family, and any non-whitelisted numbers!
     if (!activeLeadTails.has(tail)) {
       return;
     }
 
-    recordMessage(tail, "customer", text);
     console.log(`💬 [LEAD MESSAGE] ${rawPhone}: ${text.slice(0, 80)}`);
 
     // 5-second debounce: if customer sends "Hi" then "Price?" back-to-back, combine into ONE single AI reply!
