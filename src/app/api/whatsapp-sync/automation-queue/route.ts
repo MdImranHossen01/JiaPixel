@@ -49,6 +49,14 @@ function phoneTail(raw: string): string {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+function appendQuickNote(existing: string | undefined | null, note: string): string {
+  const current = String(existing || "").trim();
+  const cleanNote = String(note || "").trim();
+  if (!cleanNote) return current;
+  if (current.includes(cleanNote)) return current;
+  return current ? `${current}\n${cleanNote}` : cleanNote;
+}
+
 export async function OPTIONS(req: NextRequest) {
   return new NextResponse(null, { status: 204, headers: buildCorsHeaders(req) });
 }
@@ -91,16 +99,19 @@ export async function GET(req: NextRequest) {
       "aiAutomation.outreachSentAt": { $ne: null, $lte: thirtyMinAgo },
       "aiAutomation.customerRepliedAt": null,
     })
-      .select("_id name phone email price")
+      .select("_id name phone email price quickNote")
       .limit(10)
       .lean();
 
     if (timedOutLeads.length > 0) {
-      await LandingRequest.updateMany(
-        { _id: { $in: timedOutLeads.map((l) => l._id) } },
-        { $set: { status: "need contact" } }
-      );
+      const noReplyNote = "WhatsApp-এ মেসেজ পাঠানোর ৩০ মিনিট পরও কোনো রিপ্লাই দেয়নি — কল করতে হবে।";
       for (const l of timedOutLeads) {
+        await LandingRequest.findByIdAndUpdate(l._id, {
+          $set: {
+            status: "need contact",
+            quickNote: appendQuickNote(l.quickNote, noReplyNote),
+          },
+        });
         try {
           await sendTelegramNotification({
             title: "📞 রিপ্লাই নেই — কল দিতে হবে! (Need Contact)",
@@ -109,7 +120,7 @@ export async function GET(req: NextRequest) {
             email: l.email || "",
             price: l.price || 3500,
             source: "30-Min No-Reply Auto-Sweep",
-            details: "WhatsApp-এ মেসেজ পাঠানোর ৩০ মিনিট পার হলেও কাস্টমার রিপ্লাই দেয়নি। স্ট্যাটাস 'Need Contact' করা হয়েছে — অনুগ্রহ করে কল করুন।",
+            details: "WhatsApp-এ মেসেজ পাঠানোর ৩০ মিনিট পার হলেও কাস্টমার রিপ্লাই দেয়নি। স্ট্যাটাস 'Need Contact' ও Admin Note আপডেট করা হয়েছে — অনুগ্রহ করে কল করুন।",
           });
         } catch {}
       }
@@ -357,6 +368,22 @@ STRICT RULES:
       update["aiAutomation.humanPausedAt"] = null;
       update.lastContacted = now;
       update.contactedToday = true;
+    } else if (action === "no_whatsapp") {
+      const noWaNote = "এই মোবাইল নম্বরে WhatsApp অ্যাকাউন্ট নেই — সরাসরি কল করতে হবে।";
+      update.status = "need contact";
+      update["aiAutomation.outreachSentAt"] = now;
+      update.quickNote = appendQuickNote(lead.quickNote, noWaNote);
+      try {
+        await sendTelegramNotification({
+          title: "📞 WhatsApp নেই — সরাসরি কল দিতে হবে! (Need Contact)",
+          name: lead.name || "Customer",
+          phone: lead.phone || "",
+          email: lead.email || "",
+          price: lead.price || 3500,
+          source: "No-WhatsApp Auto-Check",
+          details: "অর্ডারের এই মোবাইল নম্বরে WhatsApp অ্যাকাউন্ট নেই। স্ট্যাটাস 'Need Contact' ও Admin Note আপডেট করা হয়েছে — অনুগ্রহ করে সরাসরি কল করুন।",
+        });
+      } catch {}
     } else if (action === "outreach_sent") {
       // Keep status as requested/lead so AI remains allowed to reply if customer answers within 30 min;
       // if no reply within 30 min, GET sweeper moves status -> "need contact".

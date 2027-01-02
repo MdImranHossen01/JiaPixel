@@ -200,6 +200,31 @@ async function pollAutomationQueue() {
 
       processingLeads.add(outreach._id);
       try {
+        // Check if this phone number actually has a WhatsApp account before sending
+        let hasWhatsApp = true;
+        try {
+          const cleanDigits = jid.split("@")[0];
+          const waCheck = await sock.onWhatsApp(cleanDigits);
+          if (Array.isArray(waCheck)) {
+            if (waCheck.length === 0 || waCheck[0]?.exists === false) {
+              hasWhatsApp = false;
+            }
+          }
+        } catch (checkErr) {
+          console.warn(`⚠️ [WA CHECK WARN] ${outreach.phone}:`, checkErr?.message || checkErr);
+        }
+
+        if (!hasWhatsApp) {
+          const upd = await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+            method: "POST",
+            body: JSON.stringify({ action: "no_whatsapp", leadId: outreach._id }),
+          });
+          lastSendEvent = `NO_WHATSAPP:${outreach.phone} (api:${upd.status})`;
+          lastSendError = "";
+          console.log(`📵 [NO WHATSAPP] ${outreach.name} (${outreach.phone}) — marked Need Contact + Admin Note`);
+          continue;
+        }
+
         const msg =
           `আসসালামু আলাইকুম! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
           `আপনার ওয়েবসাইট রেডি করার জন্য শুধু নিচের ৩টি তথ্য দিন:\n` +

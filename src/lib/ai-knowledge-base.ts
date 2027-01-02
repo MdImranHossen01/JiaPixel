@@ -1,10 +1,10 @@
 /**
  * JIA Pixel Official AI Knowledge Base
  * Trained directly from 4 official business proposals:
- * 1. proposalRumasworld.md      — Single-Tenant E-Commerce (৳3,500, 110+ Features, 6mo Free Cloud Hosting; optional .com domain +৳1,500)
- * 2. proposalJanopriyo.md       — Multi-Tenant B2B/B2C Dropshipping (৳14,999, 150 Features, 7-day Money-Back)
- * 3. proposalExtended.md        — Extended Multi-Tenant + WhatsApp Extension & Telegram/Email (৳30,000, 163 Features)
- * 4. proposalhosting.md         — Managed Cloud Hosting & Renewal Policy (৳6,500/yr, $4/mo credit, 0% markup overage)
+ * 1. proposalRumasworld.md      — Single-Tenant E-Commerce (৳3,500, 110+ Features, 1yr Free .shop Domain, 6mo Free Unlimited Cloud Hosting; .com domain +৳1,500; renewal ৳6,500/yr)
+ * 2. proposalJanopriyo.md       — Multi-Tenant B2B/B2C Dropshipping (৳14,999, 150 Features, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr, 7-day Money-Back)
+ * 3. proposalExtended.md        — Extended Multi-Tenant + WhatsApp Extension & Telegram/Email (৳30,000, 163 Features, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr)
+ * 4. proposalhosting.md         — Managed Cloud Hosting & Renewal Policy (৳6,500/yr for ALL packages, $4/mo credit, 0% markup overage, Hosting Panel inside Admin Dashboard)
  */
 
 export const JIAPIXEL_AI_KNOWLEDGE_BASE = `
@@ -17,10 +17,12 @@ PACKAGE 1: SINGLE-TENANT E-COMMERCE COMPLETE PACKAGE (৳3,500)
 --------------------------------------------------
 - Price: ৳3,500 One-Time Setup Fee (NO monthly/yearly software fee, NO order commission, NO hidden charge).
 - Advance Payment: ৳0 (100% Risk-Free — website তৈরি করে লাইভ দেখানোর পর ১০০% পছন্দ হলে তারপর পেমেন্ট).
-- Free Included: 6 Months Free High-Speed Unlimited Cloud Hosting & SSL Certificate.
-- Domain Pricing (Optional):
-  * If customer wants a .com domain -> ৳1,500 extra (1 year, 100% client ownership; total ৳3,500 + ৳1,500 = ৳5,000).
-  * If customer wants a .shop domain -> ৳200/yr extra.
+- Free Included: 1 Year Free .shop Domain + 6 Months Free Unlimited Cloud Hosting & SSL Certificate.
+- Hosting Renewal (after 6 months): ৳6,500/year.
+- Hosting Panel: Built-in Cloud Hosting Panel is viewable directly inside the website's Admin Dashboard (/admin) in ALL packages.
+- Domain Upgrade / Existing Domain:
+  * .shop domain is included 1 Year FREE in the ৳3,500 package.
+  * If customer wants a .com domain instead -> ৳1,500 extra (1 year, 100% client ownership; total ৳3,500 + ৳1,500 = ৳5,000).
   * If customer already has their own domain -> connected completely FREE via Cloudflare NS (alina.ns.cloudflare.com, brodie.ns.cloudflare.com).
 - Total Features: 110+ Complete E-Commerce, POS & Accounting Features.
 
@@ -39,7 +41,8 @@ PACKAGE 2: MULTI-TENANT B2B & B2C DROPSHIPPING (৳14,999)
 --------------------------------------------------
 - Price: ৳14,999 One-Time Setup Fee (৳1,500 discount -> ৳13,499 if client provides own domain).
 - Guarantee: 7-Day 100% No-Questions-Asked Money-Back Guarantee.
-- Free Included: 1 Year Free .com Domain + 1 Year Free High-Config Unlimited Cloud Hosting (2nd year Multi-Tenant renewal: ৳13,000/yr).
+- Free Included: 1st 1 Year Free .com Domain + 1st 1 Year Free High-Config Unlimited Cloud Hosting (2nd year hosting renewal: ৳6,500/yr).
+- Hosting Panel: Built-in Cloud Hosting Panel (live usage, remaining limit & validity) is viewable directly inside the Admin Dashboard.
 - Total Features: 150 Enterprise Features — Everything in Single-Tenant PLUS:
   * Unlimited Reseller Accounts with automatic Subdomains + Reseller Custom Domain connection
   * Central Mother Catalog sync, Reseller Wallet, Commission & Payout Management
@@ -56,7 +59,8 @@ PACKAGE 2: MULTI-TENANT B2B & B2C DROPSHIPPING (৳14,999)
 PACKAGE 3: EXTENDED MULTI-TENANT B2B/B2C DROPSHIPPING EDITION (৳30,000)
 --------------------------------------------------
 - Price: ৳30,000 One-Time Setup Fee (৳5,000 Advance to start + ৳25,000 on delivery; no discount for own domain/hosting).
-- Free Included: 1 Year Free .com Domain + 1 Year Free Unlimited Cloud Hosting (2nd year renewal: ৳6,500/yr).
+- Free Included: 1st 1 Year Free .com Domain + 1st 1 Year Free Unlimited Cloud Hosting (2nd year hosting renewal: ৳6,500/yr).
+- Hosting Panel: Built-in Cloud Hosting Panel (live usage, remaining limit & validity) is viewable directly inside the Admin Dashboard.
 - Total Features: 163 Enterprise Features — Everything in the 150-feature Multi-Tenant Edition PLUS:
   * Dedicated WhatsApp Order Manager Chrome Extension: view customer order history & cancel/fake rate directly inside WhatsApp Web, create/edit/confirm orders & book Steadfast/Pathao/RedX courier right from WhatsApp chat!
   * Telegram Instant Bot Alerts for new orders & reseller registrations
@@ -68,7 +72,8 @@ PACKAGE 3: EXTENDED MULTI-TENANT B2B/B2C DROPSHIPPING EDITION (৳30,000)
 --------------------------------------------------
 MANAGED CLOUD HOSTING & RENEWAL POLICY (৳6,500/YEAR)
 --------------------------------------------------
-- Annual Fee (Single-Tenant / Standard Cloud): ৳6,500/year (after the free 6-month or 1-year period).
+- Annual Fee (ALL Packages — ৳3,500, ৳14,999 & ৳30,000): ৳6,500/year (after the free 6-month period on ৳3,500 package, or free 1st 1-year period on ৳14,999 & ৳30,000 packages).
+- Hosting Panel in Dashboard: Every single package includes a built-in Cloud Hosting Panel directly inside the website's Admin Dashboard (/admin) so clients can monitor live hosting usage, remaining limit, daily trends & validity anytime.
 - Included Monthly Credit: $4.00 USD/month ($48.00 USD/year) built-in cloud usage limit.
 - Traffic Capacity Covered by Included Limit: ~50,000–70,000 monthly unique visitors, 150,000–300,000 monthly page views, 3,000–7,000 monthly orders.
 - Transparent Overage Billing (0% Markup): Only if usage exceeds $4/month, excess is billed at exact cloud on-demand USD rates (Fast Data Transfer $0.15/GB, Edge Requests $2/1M, ISR Reads $0.40/1M, Fluid CPU $0.128/hr, Storage $0.023/GB). Client can monitor live usage graphs & validity directly in Admin Dashboard.
