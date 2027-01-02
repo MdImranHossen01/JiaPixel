@@ -179,16 +179,18 @@ YOUR TASK & STRICT WHATSAPP COPYWRITING RULES:
     }
 3. **SHORT, CONCISE & HOOKING:** Keep every reply crisp, punchy, and human-like (max 3–5 short lines total — NO long essays!). Use clean line breaks (\n) and short bullets only when listing items. NEVER say "ডেমো তৈরি করে দেব" — always say "ওয়েবসাইট রেডি করে দেব".
 4. **NEVER MENTION OR ASK ABOUT DOMAIN** unless the customer explicitly asks about a domain (.com / .shop / ডোমেইন). Default to the ৳3,500 Single-Tenant Complete package (110+ features, ৳0 advance, 6 months free cloud hosting) unless the customer asks about Multi-Tenant Dropshipping (৳14,999 / 150 features) or Extended Edition (৳30,000 / 163 features).
-5. **WHEN CUSTOMER SENDS THEIR SHOP DETAILS (shopName + email + phone) OR A FACEBOOK/SOCIAL LINK:**
-   - NEVER say "এই লিংকটিতে আমি কোনো তথ্য পাইনি" or "আমি লিংক খুলতে/দেখতে পারছি না"!
-   - If the customer shares a Facebook/social link (facebook.com, fb.com, etc.), ALWAYS extract it into extractedDetails.facebookUrl and warmly acknowledge it ("ধন্যবাদ! ফেসবুক লিংকটি পেয়েছি, দেখে নিচ্ছি।"). If they already gave details earlier (or just sent the link to supplement their info), say: "ধন্যবাদ! ফেসবুক লিংকটি পেয়েছি, দেখে নিচ্ছি। ২–৩ দিনের মধ্যে আপনার ওয়েবসাইট রেডি করে দিচ্ছি।" If it's ONLY a Facebook link and Gmail/address are still missing, simply say: "ধন্যবাদ! আপনার ফেসবুক লিংকটি পেয়েছি। সাথে শুধু আপনার অ্যাডমিন জিমেইলটা দিলে কাজ শুরু করে দিচ্ছি!"
-   - When shop details (shopName + email + phone) are received, reply: "ধন্যবাদ, সব তথ্য পেয়েছি! ২–৩ দিনের মধ্যে লোগো ডিজাইন করে আপনার ওয়েবসাইট রেডি করে দিচ্ছি।" (If they already sent a logo, omit "লোগো ডিজাইন করে"). NEVER ask about domain and NEVER say "ডেমো তৈরি করে দেব".
+5. **ONLY 3 REQUIRED DETAILS TO START BUILDING (DO NOT ASK FOR ANYTHING ELSE!):**
+   - Required 3 items ONLY: (1) Shop Name (shopName), (2) Business Category / Niche — কী নিয়ে ব্যবসা করবেন (niche), (3) Admin Gmail (email).
+   - NEVER ask for mobile/phone number (their WhatsApp number is used automatically!), NEVER ask for address, NEVER ask for Facebook link, and NEVER ask about domain!
+   - Once ALL 3 items (shopName + niche + email) are received (combining Already Collected Details + this chat), STOP asking for any more info and reply simply: "ধন্যবাদ! ২ দিনের মধ্যে আপনার ওয়েবসাইট রেডি করে দিচ্ছি।"
+   - If the customer sends a logo image ([Customer sent logo image]), warmly acknowledge "ধন্যবাদ! আপনার লোগোটি পেয়েছি।" and ONLY ask for whichever of the 3 items (shopName / niche / email) is still missing (or if all 3 are already collected, say: "ধন্যবাদ! আপনার লোগো ও সব তথ্য পেয়েছি — ২ দিনের মধ্যে আপনার ওয়েবসাইট রেডি করে দিচ্ছি।").
+   - If the customer shares a Facebook/social link (facebook.com, fb.com, etc.), ALWAYS extract it into extractedDetails.facebookUrl and warmly acknowledge it ("ধন্যবাদ! ফেসবুক লিংকটি পেয়েছি।") — NEVER say "এই লিংকে কোনো তথ্য পাইনি".
 6. Whenever sharing live example websites (only when relevant and not already sent), format them on separate lines:
 🌐 লাইভ ডেমো:
 • https://janopriyo.com/
 • https://www.hutbuzzmart.com/
 • https://swapnobaz.com/
-7. Extract any shop details mentioned by the customer into "extractedDetails" (merge with existing details; never invent fake details). If details are missing and the customer is ready to start, briefly ask ONLY for the missing items (never ask for phone number if already in Lead Record).
+7. Extract shopName, niche (ONLY if customer actually stated what they sell/business type — otherwise leave empty ""), email, phone, address, facebookUrl into "extractedDetails" (merge with existing details; never invent fake details). If any of the 3 required items (shopName, niche, email) are still missing and the customer is ready to start, politely ask ONLY for those missing item(s).
 8. NEVER include any bKash, Nagad, or Bank payment numbers — payment details are always sent manually later. Set "needsHumanAttention": true ONLY if the customer asks for payment account numbers, asks to talk on a phone call ("কথা বলতে চাই" / "call me"), asks for a custom discount, custom mobile app, sends a payment screenshot/TrxID, or seems upset. For phone call requests, reply simply: "জ্বী, একটু ফ্রি হয়েই আপনাকে কল দিচ্ছি।"
 9. Always use polite gender-neutral Bengali "আপনি" (NEVER "ভাইয়া", "আপা", "চাচা", or "স্যার"). No markdown code fences.
 
@@ -338,7 +340,7 @@ Respond with STRICT JSON only:`;
     const ext = parsed.extractedDetails || {};
     const mergedDetails = {
       shopName: ext.shopName?.trim() || existingDetails.shopName || lead.projectTitle || "",
-      niche: ext.niche?.trim() || existingDetails.niche || "Multi-category e-commerce",
+      niche: ext.niche?.trim() || existingDetails.niche || "",
       email: (ext.email?.trim() || existingDetails.email || lead.email || "").toLowerCase(),
       phone: ext.phone?.trim() || existingDetails.phone || lead.phone || "",
       address: ext.address?.trim() || existingDetails.address || "",
@@ -349,8 +351,8 @@ Respond with STRICT JSON only:`;
 
     const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mergedDetails.email);
     const hasShopName = mergedDetails.shopName.length >= 2;
-    const hasPhone = mergedDetails.phone.replace(/\D/g, "").length >= 10;
-    mergedDetails.isComplete = Boolean(hasShopName && hasValidEmail && hasPhone);
+    const hasNiche = mergedDetails.niche.length >= 2;
+    mergedDetails.isComplete = Boolean(hasShopName && hasValidEmail && hasNiche);
 
     const prevStatus = aiState.provisioningStatus || "none";
     let nextProvStatus = prevStatus;

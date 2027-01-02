@@ -7,6 +7,7 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  downloadMediaMessage,
 } from "@whiskeysockets/baileys";
 import { useMongoDBAuthState } from "./mongoAuthState.js";
 
@@ -15,7 +16,25 @@ const API_BASE = (process.env.JIAPIXEL_API_URL || "https://www.jiapixel.com").re
 const SYNC_SECRET = (process.env.WHATSAPP_SYNC_SECRET || "").trim();
 const MONGODB_URI = (process.env.MONGODB_URI || "").trim();
 const SESSION_KEY = (process.env.WA_SESSION_KEY || "jiapixel-main").trim();
+const IMGBB_KEY = (process.env.IMGBB_API_KEY || "199bfc8b0719ea47c92b2c007da3b588").trim();
 const POLL_MS = Math.max(10000, Number(process.env.POLL_INTERVAL_MS || 15000));
+const latestLogoUrlByTail = new Map();
+
+async function uploadBufferToImgbb(buffer) {
+  if (!IMGBB_KEY || !buffer?.length) return "";
+  try {
+    const form = new URLSearchParams();
+    form.append("image", buffer.toString("base64"));
+    const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(IMGBB_KEY)}`, {
+      method: "POST",
+      body: form,
+    });
+    const json = await res.json();
+    return json?.data?.url || "";
+  } catch {
+    return "";
+  }
+}
 
 if (!MONGODB_URI) {
   console.error("❌ MONGODB_URI is required in .env");
@@ -183,12 +202,10 @@ async function pollAutomationQueue() {
       try {
         const msg =
           `আসসালামু আলাইকুম! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
-          `আপনার ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n` +
-          `১. শপের নাম ও লোগো (থাকলে)\n` +
-          `২. শপের ক্যাটাগরি/নিশ (যেমন: ফ্যাশন, গ্যাজেট, অর্গানিক ফুড)\n` +
-          `৩. শপের ঠিকানা (Address)\n` +
-          `৪. অ্যাডমিন জিমেইল ও মোবাইল নম্বর\n` +
-          `৫. ফেসবুক পেজ লিংক (যদি থাকে)\n\n` +
+          `আপনার ওয়েবসাইট রেডি করার জন্য শুধু নিচের ৩টি তথ্য দিন:\n` +
+          `১. শপের নাম (ও লোগো, থাকলে)\n` +
+          `২. কী নিয়ে ব্যবসা করবেন (ক্যাটাগরি)\n` +
+          `৩. অ্যাডমিন জিমেইল\n\n` +
           `যেকোনো প্রশ্ন থাকলে নির্দ্বিধায় জিজ্ঞেস করুন!`;
 
         await sendTextViaBot(jid, msg, tail);
@@ -272,7 +289,24 @@ async function handleIncomingMessage(msg) {
     const tail = phoneTail(rawPhone);
     if (tail.length < 8) return;
 
-    const text = extractIncomingText(msg);
+    let text = extractIncomingText(msg);
+    const hasImage = Boolean(msg.message?.imageMessage);
+    if (!text && !hasImage) return;
+
+    // If customer sent a logo image (on an active lead), download & upload it so Auto-Provisioner converts it to 1:1 WebP!
+    if (hasImage && !msg.key.fromMe && activeLeadTails.has(tail)) {
+      try {
+        const imgBuf = await downloadMediaMessage(msg, "buffer", {});
+        const uploadedUrl = await uploadBufferToImgbb(imgBuf);
+        if (uploadedUrl) {
+          latestLogoUrlByTail.set(tail, uploadedUrl);
+          console.log(`🖼️ [LOGO CAPTURED] ${rawPhone} -> ${uploadedUrl}`);
+        }
+      } catch (imgErr) {
+        console.warn("⚠️ Logo download failed:", imgErr?.message || imgErr);
+      }
+      if (!text) text = "[Customer sent logo image]";
+    }
     if (!text) return;
 
     lastIncomingEvent = `${msg.key.fromMe ? "ME" : "IN"}:${rawPhone}(${jid.endsWith("@lid") ? "lid" : "pn"}):${text.slice(0, 30)}|match=${activeLeadTails.has(tail)}`;
@@ -316,12 +350,14 @@ async function handleIncomingMessage(msg) {
       try {
         const messages = chatHistoryMap.get(tail) || [{ sender: "customer", text }];
         const msgHash = `${tail}:${latestMsgId}`;
+        const detectedLogoUrl = latestLogoUrlByTail.get(tail) || "";
         const res = await callJiapixelApi("/api/whatsapp-sync/ai-agent", {
           method: "POST",
           body: JSON.stringify({
             phone: rawPhone,
             messages,
             lastMessageHash: msgHash,
+            ...(detectedLogoUrl ? { detectedLogoUrl } : {}),
           }),
         });
 
