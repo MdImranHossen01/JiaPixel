@@ -2878,8 +2878,8 @@
         }
       };
 
-      // Allow up to 5 minutes (background tabs can take time to finish loading web.whatsapp.com/send)
-      if (Date.now() - Number(data.ts || 0) > 300000 || autoQueueSendAttempts >= 6) {
+      // Allow up to 12 hours in case PC was locked overnight; expire only after 8 active send attempts
+      if (Date.now() - Number(data.ts || 0) > 12 * 60 * 60 * 1000 || autoQueueSendAttempts >= 8) {
         clearPending();
         return;
       }
@@ -2893,11 +2893,20 @@
       if (hasText) {
         autoQueueSendAttempts += 1;
         clickWhatsAppSendButton();
-        // Verify after 900ms that composer actually cleared before marking complete
-        setTimeout(() => {
+        // Verify after 900ms that composer actually cleared before marking outreach_sent / delivery_sent in DB!
+        setTimeout(async () => {
           const stillHasText = (composer.textContent || "").trim().length > 10;
           if (!stillHasText) {
             clearPending();
+            if (data.leadId && data.action) {
+              await chrome.runtime
+                .sendMessage({
+                  type: "UPDATE_AUTOMATION_STATE",
+                  action: data.action,
+                  leadId: data.leadId,
+                })
+                .catch(() => {});
+            }
             showToast(`🚀 Auto-sent ${data.kind} message to ${data.name}!`);
           }
         }, 900);

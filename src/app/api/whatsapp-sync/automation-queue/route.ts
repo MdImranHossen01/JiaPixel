@@ -85,16 +85,34 @@ export async function GET(req: NextRequest) {
 
     // Auto-Sweep Rule: If AI sent outreach > 30 minutes ago and customer has NOT replied yet,
     // automatically update status to "need contact" (which also stops AI from replying further)
-    await LandingRequest.updateMany(
-      {
-        status: { $in: ["requested", "lead"] },
-        "aiAutomation.outreachSentAt": { $ne: null, $lte: thirtyMinAgo },
-        "aiAutomation.customerRepliedAt": null,
-      },
-      {
-        $set: { status: "need contact" },
+    // AND notify admin on Telegram so they can call the customer!
+    const timedOutLeads: any[] = await LandingRequest.find({
+      status: { $in: ["requested", "lead"] },
+      "aiAutomation.outreachSentAt": { $ne: null, $lte: thirtyMinAgo },
+      "aiAutomation.customerRepliedAt": null,
+    })
+      .select("_id name phone email price")
+      .limit(10)
+      .lean();
+
+    if (timedOutLeads.length > 0) {
+      await LandingRequest.updateMany(
+        { _id: { $in: timedOutLeads.map((l) => l._id) } },
+        { $set: { status: "need contact" } }
+      );
+      for (const l of timedOutLeads) {
+        try {
+          await sendTelegramNotification({
+            name: `📞 কল করা প্রয়োজন (৩০ মিনিটে রিপ্লাই নেই): ${l.name || "Customer"}`,
+            phone: l.phone || "",
+            email: l.email || "",
+            price: l.price || 3500,
+            source: "30-Min No-Reply Auto-Sweep",
+            details: "WhatsApp-এ মেসেজ পাঠানোর ৩০ মিনিট পার হলেও কাস্টমার রিপ্লাই দেয়নি। স্ট্যাটাস 'Need Contact' করা হয়েছে — অনুগ্রহ করে কল করুন।",
+          });
+        } catch {}
       }
-    );
+    }
 
     const [activeLeads, pendingOutreach, pendingDelivery, globalSettings] = await Promise.all([
       LandingRequest.find({

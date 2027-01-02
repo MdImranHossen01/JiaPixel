@@ -445,9 +445,9 @@ async function runBackgroundAutoQueue() {
     const config = await getConfig();
     if (!config.autoQueueEnabled || !config.autoSendMessages) return;
 
-    // Avoid overlapping if a background auto-send is already in progress (< 45s)
+    // Avoid re-navigating if a background auto-send is already loaded & waiting in the tab
     const { pendingBgAutoSend } = await chrome.storage.local.get(["pendingBgAutoSend"]);
-    if (pendingBgAutoSend && Date.now() - Number(pendingBgAutoSend.ts || 0) < 45000) {
+    if (pendingBgAutoSend && Date.now() - Number(pendingBgAutoSend.ts || 0) < 120000) {
       return;
     }
 
@@ -463,6 +463,11 @@ async function runBackgroundAutoQueue() {
     const outreach = (res.data.pendingOutreach || [])[0];
     const target = delivery || outreach;
     if (!target) return;
+
+    // If this exact lead is already pending in the tab (e.g., PC was locked), don't reload the tab repeatedly
+    if (pendingBgAutoSend && pendingBgAutoSend.leadId === target._id) {
+      return;
+    }
 
     const digits = String(target.phone || "").replace(/\D/g, "");
     const waPhone = digits.startsWith("880") ? digits : digits.startsWith("0") ? `88${digits}` : `880${digits}`;
@@ -499,32 +504,21 @@ async function runBackgroundAutoQueue() {
       kind = "outreach";
     }
 
+    // Store pending send — DO NOT mark outreach_sent in DB until content.js verifies Send actually cleared the composer!
     await chrome.storage.local.set({
       pendingBgAutoSend: {
+        leadId: target._id,
+        action,
+        phone: target.phone || waPhone,
         name: target.name || waPhone,
         kind,
         ts: Date.now(),
       },
     });
 
-    await callApi("/api/whatsapp-sync/automation-queue", {
-      method: "POST",
-      body: JSON.stringify({
-        action,
-        leadId: target._id,
-      }),
-    });
-
     // Navigate the background WhatsApp tab silently without stealing focus
     await chrome.tabs.update(targetTab.id, {
       url: `https://web.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(msg)}`,
-    });
-
-    await appendLog({
-      direction: "BG Auto → WA",
-      phone: target.phone,
-      status: kind === "delivery" ? "Delivery Sent" : "Outreach Sent",
-      leadName: target.name || "",
     });
   } catch {
     // silent
