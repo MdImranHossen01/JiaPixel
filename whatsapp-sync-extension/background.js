@@ -481,7 +481,7 @@ async function runBackgroundAutoQueue() {
       const shopName = delivery.aiAutomation?.collectedDetails?.shopName || delivery.projectTitle || "আপনার ওয়েবসাইট";
       const adminEmail = delivery.aiAutomation?.collectedDetails?.email || delivery.email || "";
       msg =
-        `আসসালামু আলাইকুম ${delivery.name || ""}!\n\n` +
+        `আসসালামু আলাইকুম!\n\n` +
         `🎉 *${shopName}* ওয়েবসাইট রেডি হয়ে গেছে!\n\n` +
         `🌐 লাইভ লিংক: ${siteUrl}\n` +
         `🔑 অ্যাডমিন লগইন ইমেইল: ${adminEmail}\n` +
@@ -492,7 +492,7 @@ async function runBackgroundAutoQueue() {
       kind = "delivery";
     } else {
       msg =
-        `আসসালামু আলাইকুম ${outreach.name || ""}! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
+        `আসসালামু আলাইকুম! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
         `আপনার ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n` +
         `১. শপের নাম ও লোগো (থাকলে)\n` +
         `২. শপের ক্যাটাগরি/নিশ (যেমন: ফ্যাশন, গ্যাজেট, অর্গানিক ফুড)\n` +

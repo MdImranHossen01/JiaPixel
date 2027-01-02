@@ -124,6 +124,7 @@ export async function GET(req: NextRequest) {
         .lean(),
       LandingRequest.find({
         status: "requested",
+        source: { $not: /^whatsapp$/i },
         createdAt: { $gte: since24h },
         "aiAutomation.enabled": { $ne: false },
         "aiAutomation.outreachSentAt": null,

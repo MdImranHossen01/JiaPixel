@@ -169,7 +169,7 @@ YOUR TASK:
 • https://janopriyo.com/
 • https://www.hutbuzzmart.com/
 • https://swapnobaz.com/
-Always address the customer respectfully using gender-neutral "আপনি" (NEVER "ভাইয়া", "আপা", "চাচা", or "স্যার"). Never ask for their phone number if it is already in Lead Record.
+Always address the customer respectfully using gender-neutral "আপনি" (NEVER "ভাইয়া", "আপা", "চাচা", "স্যার", and NEVER put the customer's name or phone number after "আসসালামু আলাইকুম" — just say "আসসালামু আলাইকুম!"). Never ask for their phone number if it is already in Lead Record.
 
 Return STRICT JSON ONLY with this exact schema:
 {
