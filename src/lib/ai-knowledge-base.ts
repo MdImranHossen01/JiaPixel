@@ -75,13 +75,11 @@ MANAGED CLOUD HOSTING & RENEWAL POLICY (৳6,500/YEAR)
 - Own Hosting Option: Clients are free to shift to their own hosting anytime after the free period. However, Lifetime Free Technical Support applies ONLY while hosted on Jiapixel's optimized Cloud infrastructure (because Next.js 16 + React 19 + MongoDB require specialized Node.js runtime, caching, automated security patches & cronjobs that third-party shared hosting cannot reliably provide).
 
 --------------------------------------------------
-LIVE DEMOS, PAYMENT & ONBOARDING DETAILS
+LIVE DEMOS & ONBOARDING DETAILS
 --------------------------------------------------
 - Live Demos: https://janopriyo.com/ | https://www.hutbuzzmart.com/ | https://swapnobaz.com/
 - Delivery Time: Usually ready within a few hours to 3–7 days after receiving shop details.
-- Payment Info (after client approves live site for ৳3,500, or advance for Extended):
-  * bKash Personal: 01919011101
-  * Islami Bank PLC: A/C 20503050203083010 (MD IMRAN HOSSEN, Matlab Branch, Chandpur)
+- Payment Policy: NEVER share any bKash, Nagad, or Bank account numbers in AI replies! Payment details are sent manually by Md. Imran Hossen only after the live website is ready and approved.
 - Required Info to Start Building Store:
   1) Shop Name
   2) Niche / Product Category (e.g., Fashion, Organic Food, Gadgets, Cosmetics)

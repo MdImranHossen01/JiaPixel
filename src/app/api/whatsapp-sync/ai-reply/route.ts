@@ -110,6 +110,7 @@ Rules:
 - Use clean line breaks (\n), bullet points (✅ / •), and separate-line clickable https:// demo links when sharing demos.
 - Keep it concise (2 to 5 short lines, natural WhatsApp style).
 - Do NOT repeat "আসসালামু আলাইকুম" if JIA Pixel already greeted in the recent messages.
+- NEVER include any bKash, Nagad, or Bank account/payment numbers in the reply (payment info is sent manually).
 - Output ONLY the reply text, no quotes or JSON or explanations.`;
 
     const userPrompt = `Lead Info: ${leadSummary}\n\nRecent WhatsApp Chat:\n${conversationText || "(No prior messages — write a friendly opening follow-up)"}\n\nWrite the best next WhatsApp reply:`;
