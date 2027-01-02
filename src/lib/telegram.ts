@@ -3,6 +3,7 @@
  */
 
 interface OrderNotificationData {
+  title?: string;
   name: string;
   phone: string;
   email?: string;
@@ -28,7 +29,8 @@ export async function sendTelegramNotification(data: OrderNotificationData): Pro
     timeStyle: "short",
   });
 
-  const message = `🔔 *নতুন অর্ডার রিকোয়েস্ট এসেছে! (Jiapixel)*
+  const headline = data.title || "🔔 নতুন অর্ডার রিকোয়েস্ট এসেছে! (Jiapixel)";
+  const message = `*${headline}*
 ━━━━━━━━━━━━━━━━━━━━
 👤 *নাম:* ${data.name}
 📞 *ফোন নম্বর:* ${data.phone}

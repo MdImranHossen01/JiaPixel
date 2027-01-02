@@ -103,7 +103,8 @@ export async function GET(req: NextRequest) {
       for (const l of timedOutLeads) {
         try {
           await sendTelegramNotification({
-            name: `📞 কল করা প্রয়োজন (৩০ মিনিটে রিপ্লাই নেই): ${l.name || "Customer"}`,
+            title: "📞 রিপ্লাই নেই — কল দিতে হবে! (Need Contact)",
+            name: l.name || "Customer",
             phone: l.phone || "",
             email: l.email || "",
             price: l.price || 3500,
@@ -389,7 +390,8 @@ STRICT RULES:
       update.status = "ready to deliver";
       try {
         await sendTelegramNotification({
-          name: `✅ Site Deployed: ${lead.aiAutomation?.collectedDetails?.shopName || lead.name}`,
+          title: "✅ ওয়েবসাইট লাইভ হয়ে গেছে! (Auto-Provisioner)",
+          name: lead.aiAutomation?.collectedDetails?.shopName || lead.name,
           phone: lead.phone,
           email: lead.aiAutomation?.collectedDetails?.email || lead.email,
           price: lead.price || 3500,
@@ -408,7 +410,8 @@ STRICT RULES:
       update["aiAutomation.lastError"] = String(body.error || "Unknown provisioning error").slice(0, 400);
       try {
         await sendTelegramNotification({
-          name: `❌ Auto-Provision Failed: ${lead.name}`,
+          title: "❌ অটো-প্রভিশনিং ফেইল হয়েছে!",
+          name: lead.name,
           phone: lead.phone,
           email: lead.email,
           price: lead.price || 3500,
