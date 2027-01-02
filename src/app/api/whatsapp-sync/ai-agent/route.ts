@@ -105,7 +105,9 @@ export async function POST(req: NextRequest) {
     if (aiState.enabled === false) {
       return NextResponse.json({ ok: true, skipped: true, reason: "ai_disabled_for_lead" }, { headers: corsHeaders });
     }
-    if (!lead.status || !ALLOWED_AI_STATUSES.includes(String(lead.status).toLowerCase())) {
+    const statusLower = String(lead.status || "").toLowerCase();
+    const isInterestedFollowupReply = statusLower === "interested" && Number(aiState.followupCount || 0) >= 1;
+    if (!statusLower || (!ALLOWED_AI_STATUSES.includes(statusLower) && !isInterestedFollowupReply)) {
       return NextResponse.json(
         { ok: true, skipped: true, reason: `status_not_allowed_${lead.status || "empty"}` },
         { headers: corsHeaders }
@@ -201,7 +203,9 @@ Return STRICT JSON ONLY with this exact schema:
   "humanAlertReason": "string or empty"
 }`;
 
+    const adminNote = [lead.quickNote, lead.details].filter(Boolean).join(" | ").trim();
     const userPrompt = `Lead Record: Name=${lead.name || ""}, Phone=${lead.phone || ""}, Email=${lead.email || ""}, Status=${lead.status}
+Admin Note (context from previous calls/meetings): ${adminNote || "None"}
 Already Collected Details: ${JSON.stringify(existingDetails)}
 
 Recent WhatsApp Chat:
@@ -348,12 +352,16 @@ Respond with STRICT JSON only:`;
     let nextProvStatus = prevStatus;
     let nextLeadStatus = lead.status;
 
-    // Rule: Any customer reply automatically marks lead as "real" (if currently requested/lead)
-    if (["requested", "lead"].includes(String(lead.status).toLowerCase())) {
+    // Rule 1: If an "interested" lead replies after a Friday follow-up -> mark "need contact" & alert admin on Telegram!
+    // Rule 2: Any customer reply on "requested"/"lead" -> automatically mark "real".
+    const wasInterestedFollowup = statusLower === "interested";
+    if (wasInterestedFollowup) {
+      nextLeadStatus = "need contact";
+    } else if (["requested", "lead"].includes(statusLower)) {
       nextLeadStatus = "real";
     }
 
-    // Rule: When all website credentials (shopName + email + phone) are received,
+    // Rule 3: When all website credentials (shopName + email + phone) are received,
     // immediately queue auto-provisioning (status -> processing; worker marks "ready to deliver" once deployed)
     if (mergedDetails.isComplete && ["none", "awaiting_details", "ready_for_approval"].includes(prevStatus)) {
       nextProvStatus = "queued";
@@ -372,6 +380,9 @@ Respond with STRICT JSON only:`;
       lastContacted: now,
       contactedToday: true,
     };
+    if (wasInterestedFollowup) {
+      updateSet["aiAutomation.followupRepliedAt"] = now;
+    }
     if (lastMsgHash) updateSet["aiAutomation.lastProcessedMessageHash"] = lastMsgHash;
     if (mergedDetails.shopName && !lead.projectTitle) updateSet.projectTitle = mergedDetails.shopName;
     if (mergedDetails.email && !lead.email) updateSet.email = mergedDetails.email;
@@ -392,6 +403,15 @@ Respond with STRICT JSON only:`;
           price: lead.price || 3500,
           source: "AI Auto-Onboarding",
           details: `All credentials collected! Niche: ${mergedDetails.niche} | Address: ${mergedDetails.address || "N/A"} | FB: ${mergedDetails.facebookUrl || "N/A"} — Auto-Provisioner building now!`,
+        });
+      } else if (wasInterestedFollowup) {
+        await sendTelegramNotification({
+          name: `🔥 Interested লিড রিপ্লাই দিয়েছে: ${lead.name}`,
+          phone: lead.phone,
+          email: lead.email,
+          price: lead.price || 3500,
+          source: "Friday Follow-up Reply",
+          details: `AI কনটেক্সট অনুযায়ী উত্তর দিয়েছে এবং স্ট্যাটাস 'Need Contact' করা হয়েছে। Admin Note: ${adminNote || "N/A"}`,
         });
       } else if (parsed.needsHumanAttention) {
         await sendTelegramNotification({

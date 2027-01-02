@@ -114,13 +114,39 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const [activeLeads, pendingOutreach, pendingDelivery, globalSettings] = await Promise.all([
+    // Auto-Sweep Rule 2 (3-Week Friday Follow-up -> Auto-Fake):
+    // If an "interested" lead received all 3 Friday follow-ups and 7+ days have passed since the 3rd with NO reply,
+    // automatically update status to "fake".
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    await LandingRequest.updateMany(
+      {
+        status: "interested",
+        "aiAutomation.followupCount": { $gte: 3 },
+        "aiAutomation.followupRepliedAt": null,
+        "aiAutomation.lastFollowupSentAt": { $ne: null, $lte: sevenDaysAgo },
+      },
+      {
+        $set: { status: "fake" },
+      }
+    );
+
+    // Friday BD Time Check (UTC+6): Friday (day === 5), 10:00 AM - 9:00 PM BD Time
+    const bdNow = new Date(Date.now() + 6 * 60 * 60 * 1000);
+    const isFridayWindow =
+      (bdNow.getUTCDay() === 5 && bdNow.getUTCHours() >= 10 && bdNow.getUTCHours() < 21) ||
+      searchParams.get("forceFollowup") === "1";
+    const sixDaysAgo = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
+
+    const [activeLeads, pendingOutreach, pendingDelivery, pendingFollowups, globalSettings] = await Promise.all([
       LandingRequest.find({
         createdAt: { $gte: since60d },
-        status: { $in: ["requested", "lead", "real", "ready to deliver"] },
         "aiAutomation.enabled": { $ne: false },
+        $or: [
+          { status: { $in: ["requested", "lead", "real", "ready to deliver"] } },
+          { status: "interested", "aiAutomation.followupCount": { $gte: 1 } },
+        ],
       })
-        .select("_id name phone status aiAutomation.enabled aiAutomation.humanPausedAt aiAutomation.provisioningStatus")
+        .select("_id name phone status aiAutomation.enabled aiAutomation.humanPausedAt aiAutomation.provisioningStatus aiAutomation.followupCount")
         .lean(),
       LandingRequest.find({
         status: "requested",
@@ -142,6 +168,32 @@ export async function GET(req: NextRequest) {
         .limit(5)
         .select("_id name phone email projectTitle aiAutomation")
         .lean(),
+      isFridayWindow
+        ? LandingRequest.find({
+            status: "interested",
+            "aiAutomation.enabled": { $ne: false },
+            "aiAutomation.followupRepliedAt": null,
+            $and: [
+              {
+                $or: [
+                  { "aiAutomation.followupCount": { $exists: false } },
+                  { "aiAutomation.followupCount": { $lt: 3 } },
+                ],
+              },
+              {
+                $or: [
+                  { "aiAutomation.lastFollowupSentAt": null },
+                  { "aiAutomation.lastFollowupSentAt": { $exists: false } },
+                  { "aiAutomation.lastFollowupSentAt": { $lte: sixDaysAgo } },
+                ],
+              },
+            ],
+          })
+            .sort({ createdAt: 1 })
+            .limit(3)
+            .select("_id name phone email price quickNote details projectTitle aiAutomation.followupCount")
+            .lean()
+        : Promise.resolve([]),
       GlobalSettings.findOne().sort({ updatedAt: -1 }).select("aiConfig").lean(),
     ]);
 
@@ -166,6 +218,8 @@ export async function GET(req: NextRequest) {
         activeLeadPhones,
         pendingOutreach,
         pendingDelivery,
+        pendingFollowups,
+        isFridayWindow,
         aiKeys,
       },
       { headers: corsHeaders }
@@ -210,7 +264,93 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const update: any = {};
 
-    if (action === "outreach_sent") {
+    if (action === "generate_followup") {
+      const settings: any = await GlobalSettings.findOne().sort({ updatedAt: -1 }).select("aiConfig").lean();
+      let openRouterKey = "";
+      try {
+        openRouterKey = (decrypt(settings?.aiConfig?.openRouterApiKey) || "").trim();
+      } catch {
+        openRouterKey = String(settings?.aiConfig?.openRouterApiKey || "").trim();
+      }
+      if (!openRouterKey) {
+        return NextResponse.json({ ok: false, message: "OpenRouter API key not configured in DB" }, { status: 400, headers: corsHeaders });
+      }
+
+      const weekNum = Number(lead.aiAutomation?.followupCount || 0) + 1;
+      const adminNote = [lead.quickNote, lead.details].filter(Boolean).join(" | ").trim();
+      const recentMsgs: Array<{ sender: string; text: string }> = Array.isArray(body?.messages) ? body.messages.slice(-8) : [];
+      const chatCtx = recentMsgs.map((m) => `${m.sender === "me" ? "Imran" : "Customer"}: ${m.text}`).join("\n");
+
+      const prompt = `You are Md. Imran Hossen (founder of JIA Pixel, https://www.jiapixel.com) sending a warm, short Friday follow-up WhatsApp message to an "Interested" e-commerce website prospect (Follow-up Week ${weekNum} of 3).
+
+Lead Info:
+- Admin Note (very important context!): ${adminNote || "Interested in ৳3,500 e-commerce website (৳0 advance, 6 months free cloud hosting, 110+ features)."}
+- Recent WhatsApp Chat:
+${chatCtx || "(No recent messages in memory)"}
+
+STRICT RULES:
+1. Write in natural, warm, polite gender-neutral Bengali ("আপনি" — NEVER "ভাইয়া", "আপা", "চাচা", or "স্যার", and NEVER put their name or phone number after "আসসালামু আলাইকুম").
+2. Start with a brief "আসসালামু আলাইকুম!" (since it's a new Friday).
+3. Directly reference the Admin Note / chat context naturally (e.g., if note says clothing business / checking demo, gently ask how their business plan is going or if they got a chance to check the demo).
+4. Keep it SUPER SHORT, CONCISE & HOOKING (2–4 short lines max, human WhatsApp style, NO essay, NO payment numbers).
+5. End with 1 light engaging question (e.g. "কবে থেকে শুরু করার প্ল্যান করছেন? চাইলে আজই ফ্রি ডেমো রেডি করে দেখাতে পারি!").
+6. Output ONLY the Bengali message text, nothing else.`;
+
+      const models = [
+        "google/gemini-2.5-flash-lite",
+        "google/gemini-3.1-flash-lite",
+        "google/gemini-3.5-flash-lite",
+        "google/gemma-4-31b-it:free",
+        "openrouter/free",
+      ];
+
+      let message = "";
+      for (const model of models) {
+        try {
+          const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${openRouterKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": "https://www.jiapixel.com",
+              "X-Title": "JIA Pixel Friday Follow-up",
+            },
+            body: JSON.stringify({
+              model,
+              messages: [{ role: "user", content: prompt }],
+              max_tokens: 400,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const txt = data?.choices?.[0]?.message?.content?.trim();
+            const hasForeign = /[\u0900-\u0963\u0966-\u097F\u0400-\u04FF\u4E00-\u9FFF]/.test(txt || "");
+            if (txt && !hasForeign) {
+              message = txt;
+              break;
+            }
+          }
+        } catch {}
+      }
+
+      if (!message) {
+        message =
+          `আসসালামু আলাইকুম!\n` +
+          `আপনার ই-কমার্স ওয়েবসাইটের ব্যাপারে খোঁজ নিতে মেসেজ দিলাম — কোনো অগ্রিম ছাড়াই লাইভ ডেমো রেডি করে দেখাতে পারি।\n` +
+          `কবে থেকে শুরু করার প্ল্যান করছেন?`;
+      }
+
+      return NextResponse.json({ ok: true, message, weekNum }, { headers: corsHeaders });
+    }
+
+    if (action === "followup_sent") {
+      const nextCount = Number(lead.aiAutomation?.followupCount || 0) + 1;
+      update["aiAutomation.followupCount"] = nextCount;
+      update["aiAutomation.lastFollowupSentAt"] = now;
+      update["aiAutomation.humanPausedAt"] = null;
+      update.lastContacted = now;
+      update.contactedToday = true;
+    } else if (action === "outreach_sent") {
       // Keep status as requested/lead so AI remains allowed to reply if customer answers within 30 min;
       // if no reply within 30 min, GET sweeper moves status -> "need contact".
       update["aiAutomation.outreachSentAt"] = now;

@@ -47,6 +47,9 @@ export interface ILandingRequest extends Document {
     provisionedSlug?: string;
     provisionedUrl?: string;
     deliverySentAt?: Date | null;
+    followupCount?: number;
+    lastFollowupSentAt?: Date | null;
+    followupRepliedAt?: Date | null;
     lastError?: string;
   };
   createdAt: Date;
@@ -177,6 +180,9 @@ const LandingRequestSchema = new Schema<ILandingRequest>(
       provisionedSlug: { type: String, trim: true },
       provisionedUrl: { type: String, trim: true },
       deliverySentAt: { type: Date, default: null },
+      followupCount: { type: Number, default: 0 },
+      lastFollowupSentAt: { type: Date, default: null },
+      followupRepliedAt: { type: Date, default: null },
       lastError: { type: String, trim: true },
     },
   },

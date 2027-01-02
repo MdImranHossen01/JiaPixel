@@ -136,6 +136,7 @@ async function pollAutomationQueue() {
 
     const pendingDelivery = Array.isArray(res.data.pendingDelivery) ? res.data.pendingDelivery : [];
     const pendingOutreach = Array.isArray(res.data.pendingOutreach) ? res.data.pendingOutreach : [];
+    const pendingFollowups = Array.isArray(res.data.pendingFollowups) ? res.data.pendingFollowups : [];
 
     // 1. Process Site Deliveries first
     for (const delivery of pendingDelivery) {
@@ -204,6 +205,48 @@ async function pollAutomationQueue() {
         console.error(`❌ [OUTREACH FAIL] ${outreach.phone}:`, err?.message || err);
       } finally {
         processingLeads.delete(outreach._id);
+      }
+    }
+
+    // 3. Process Friday Follow-ups for "interested" leads (paced safely 18s apart to protect WhatsApp account)
+    for (const followup of pendingFollowups) {
+      if (processingLeads.has(followup._id)) continue;
+      const jid = toBdJid(followup.phone);
+      const tail = phoneTail(followup.phone);
+      if (!jid) continue;
+
+      processingLeads.add(followup._id);
+      try {
+        const genRes = await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "generate_followup",
+            leadId: followup._id,
+            messages: chatHistoryMap.get(tail) || [],
+          }),
+        });
+        const msg = genRes?.data?.message;
+        if (!genRes?.ok || !msg) {
+          throw new Error(genRes?.data?.message || "Failed to generate follow-up");
+        }
+
+        await sendTextViaBot(jid, msg, tail);
+        const upd = await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+          method: "POST",
+          body: JSON.stringify({ action: "followup_sent", leadId: followup._id }),
+        });
+        activeLeadTails.add(tail);
+        lastSendEvent = `FOLLOWUP_W${genRes.data.weekNum || 1}:${followup.phone} (api:${upd.status})`;
+        lastSendError = "";
+        console.log(`📅 [FRIDAY FOLLOW-UP W${genRes.data.weekNum || 1} SENT] ${followup.name} (${followup.phone})`);
+
+        // Safe human pacing between Friday follow-ups (18 seconds)
+        await new Promise((r) => setTimeout(r, 18000));
+      } catch (err) {
+        lastSendError = `FOLLOWUP_FAIL:${followup.phone}:${err?.message || String(err)}`;
+        console.error(`❌ [FRIDAY FOLLOW-UP FAIL] ${followup.phone}:`, err?.message || err);
+      } finally {
+        processingLeads.delete(followup._id);
       }
     }
   } catch (err) {
