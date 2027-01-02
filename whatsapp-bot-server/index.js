@@ -1,0 +1,399 @@
+require("dotenv").config();
+const express = require("express");
+const mongoose = require("mongoose");
+const pino = require("pino");
+const QRCode = require("qrcode");
+const {
+  default: makeWASocket,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+} = require("@whiskeysockets/baileys");
+const { useMongoDBAuthState } = require("./mongoAuthState");
+
+const PORT = Number(process.env.PORT || 4000);
+const API_BASE = (process.env.JIAPIXEL_API_URL || "https://www.jiapixel.com").replace(/\/$/, "");
+const SYNC_SECRET = (process.env.WHATSAPP_SYNC_SECRET || "").trim();
+const MONGODB_URI = (process.env.MONGODB_URI || "").trim();
+const SESSION_KEY = (process.env.WA_SESSION_KEY || "jiapixel-main").trim();
+const POLL_MS = Math.max(10000, Number(process.env.POLL_INTERVAL_MS || 15000));
+
+if (!MONGODB_URI) {
+  console.error("❌ MONGODB_URI is required in .env");
+  process.exit(1);
+}
+if (!SYNC_SECRET) {
+  console.error("❌ WHATSAPP_SYNC_SECRET is required in .env (must match JiaPixel Vercel env)");
+  process.exit(1);
+}
+
+let sock = null;
+let connectionStatus = "starting"; // starting | qr | connected | disconnected
+let latestQrDataUrl = "";
+let connectedUser = null;
+let activeLeadTails = new Set();
+const sentBotMessageIds = new Set(); // Track IDs sent by this bot so we distinguish bot vs manual phone replies
+const chatHistoryMap = new Map(); // phoneTail -> Array<{ sender: 'me' | 'customer', text: string }>
+const processingLeads = new Set();
+let authHelper = null;
+
+function phoneTail(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+function toBdJid(rawPhone) {
+  const digits = String(rawPhone || "").replace(/\D/g, "");
+  if (digits.length < 10) return "";
+  const full = digits.startsWith("880")
+    ? digits
+    : digits.startsWith("0")
+    ? `88${digits}`
+    : `880${digits}`;
+  return `${full}@s.whatsapp.net`;
+}
+
+function recordMessage(tail, sender, text) {
+  if (!tail || !text) return;
+  const list = chatHistoryMap.get(tail) || [];
+  list.push({ sender, text: String(text).slice(0, 500) });
+  if (list.length > 14) list.shift();
+  chatHistoryMap.set(tail, list);
+}
+
+async function callJiapixelApi(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "x-sync-secret": SYNC_SECRET,
+      ...(options.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function sendTextViaBot(jid, text, tail) {
+  if (!sock || connectionStatus !== "connected") {
+    throw new Error("WhatsApp not connected");
+  }
+  try {
+    await sock.sendPresenceUpdate("composing", jid);
+    await new Promise((r) => setTimeout(r, 1200));
+  } catch {}
+
+  const sent = await sock.sendMessage(jid, { text });
+  if (sent?.key?.id) {
+    sentBotMessageIds.add(sent.key.id);
+    setTimeout(() => sentBotMessageIds.delete(sent.key.id), 120000);
+  }
+  try {
+    await sock.sendPresenceUpdate("paused", jid);
+  } catch {}
+  recordMessage(tail, "me", text);
+  return sent;
+}
+
+function extractIncomingText(msg) {
+  const m = msg?.message;
+  if (!m) return "";
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    m.buttonsResponseMessage?.selectedDisplayText ||
+    m.listResponseMessage?.title ||
+    ""
+  ).trim();
+}
+
+async function pollAutomationQueue() {
+  if (!sock || connectionStatus !== "connected") return;
+  try {
+    const res = await callJiapixelApi("/api/whatsapp-sync/automation-queue", { method: "GET" });
+    if (!res.ok || !res.data?.ok) return;
+
+    // Refresh Strict Lead-Only whitelist (requested, lead, real, ready to deliver)
+    const phones = Array.isArray(res.data.activeLeadPhones) ? res.data.activeLeadPhones : [];
+    activeLeadTails = new Set(phones.map((p) => phoneTail(p)).filter((t) => t.length >= 8));
+
+    const pendingDelivery = Array.isArray(res.data.pendingDelivery) ? res.data.pendingDelivery : [];
+    const pendingOutreach = Array.isArray(res.data.pendingOutreach) ? res.data.pendingOutreach : [];
+
+    // 1. Process Site Deliveries first
+    for (const delivery of pendingDelivery) {
+      if (processingLeads.has(delivery._id)) continue;
+      const jid = toBdJid(delivery.phone);
+      const tail = phoneTail(delivery.phone);
+      if (!jid) continue;
+
+      processingLeads.add(delivery._id);
+      try {
+        const siteUrl = delivery.aiAutomation?.provisionedUrl || "";
+        const shopName = delivery.aiAutomation?.collectedDetails?.shopName || delivery.projectTitle || "আপনার ওয়েবসাইট";
+        const adminEmail = delivery.aiAutomation?.collectedDetails?.email || delivery.email || "";
+        const msg =
+          `আসসালামু আলাইকুম ${delivery.name || ""}!\n\n` +
+          `🎉 *${shopName}* ওয়েবসাইট রেডি হয়ে গেছে!\n\n` +
+          `🌐 লাইভ লিংক: ${siteUrl}\n` +
+          `🔑 অ্যাডমিন লগইন ইমেইল: ${adminEmail}\n` +
+          `(এখন লগইন করতে পাসওয়ার্ড লাগবে না — লগইন করে সেটিংস থেকে পাসওয়ার্ড সেট করে নেবেন।)\n\n` +
+          `🎥 ওয়েবসাইট পরিচালনার ভিডিও টিউটোরিয়াল:\nhttps://www.youtube.com/playlist?list=PLY4tuu-5ESSw\n\n` +
+          `কোনো প্রশ্ন বা পরিবর্তন লাগলে জানাবেন!`;
+
+        await sendTextViaBot(jid, msg, tail);
+        await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+          method: "POST",
+          body: JSON.stringify({ action: "delivery_sent", leadId: delivery._id }),
+        });
+        console.log(`✅ [DELIVERY SENT] ${delivery.name} (${delivery.phone})`);
+      } catch (err) {
+        console.error(`❌ [DELIVERY FAIL] ${delivery.phone}:`, err?.message || err);
+      } finally {
+        processingLeads.delete(delivery._id);
+      }
+    }
+
+    // 2. Process New Order Outreach
+    for (const outreach of pendingOutreach) {
+      if (processingLeads.has(outreach._id)) continue;
+      const jid = toBdJid(outreach.phone);
+      const tail = phoneTail(outreach.phone);
+      if (!jid) continue;
+
+      processingLeads.add(outreach._id);
+      try {
+        // Verify number exists on WhatsApp
+        const [exists] = (await sock.onWhatsApp(jid).catch(() => [])) || [];
+        const targetJid = exists?.jid || jid;
+        if (exists && exists.exists === false) {
+          console.log(`⚠️ [NOT ON WHATSAPP] ${outreach.name} (${outreach.phone}) — marking outreach_sent to trigger 30m Need Contact`);
+          await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+            method: "POST",
+            body: JSON.stringify({ action: "outreach_sent", leadId: outreach._id }),
+          });
+          continue;
+        }
+
+        const msg =
+          `আসসালামু আলাইকুম ${outreach.name || ""}! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
+          `আপনার ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n` +
+          `১. শপের নাম ও লোগো (থাকলে)\n` +
+          `২. শপের ক্যাটাগরি/নিশ (যেমন: ফ্যাশন, গ্যাজেট, অর্গানিক ফুড)\n` +
+          `৩. শপের ঠিকানা (Address)\n` +
+          `৪. অ্যাডমিন জিমেইল ও মোবাইল নম্বর\n` +
+          `৫. ফেসবুক পেজ লিংক (যদি থাকে)\n\n` +
+          `যেকোনো প্রশ্ন থাকলে নির্দ্বিধায় জিজ্ঞেস করুন!`;
+
+        await sendTextViaBot(targetJid, msg, tail);
+        await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+          method: "POST",
+          body: JSON.stringify({ action: "outreach_sent", leadId: outreach._id }),
+        });
+        activeLeadTails.add(tail);
+        console.log(`🚀 [OUTREACH SENT] ${outreach.name} (${outreach.phone})`);
+      } catch (err) {
+        console.error(`❌ [OUTREACH FAIL] ${outreach.phone}:`, err?.message || err);
+      } finally {
+        processingLeads.delete(outreach._id);
+      }
+    }
+  } catch (err) {
+    console.error("Queue poll error:", err?.message || err);
+  }
+}
+
+async function handleIncomingMessage(msg) {
+  try {
+    if (!msg?.message || !msg?.key?.remoteJid) return;
+    const jid = msg.key.remoteJid;
+
+    // Ignore groups, newsletters, status broadcasts
+    if (jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) return;
+
+    const rawPhone = jid.split("@")[0].split(":")[0];
+    const tail = phoneTail(rawPhone);
+    if (tail.length < 8) return;
+
+    const text = extractIncomingText(msg);
+    if (!text) return;
+
+    // Outgoing message (fromMe === true):
+    if (msg.key.fromMe) {
+      // If sent by this bot, ignore
+      if (sentBotMessageIds.has(msg.key.id)) return;
+      // Otherwise, Admin manually replied from phone/desktop -> auto-pause AI for this lead!
+      recordMessage(tail, "me", text);
+      if (activeLeadTails.has(tail)) {
+        console.log(`⏸️ [HUMAN TAKEOVER] Manual reply detected for ${tail} — pausing AI`);
+        await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
+          method: "POST",
+          body: JSON.stringify({ action: "human_pause", phone: rawPhone }),
+        }).catch(() => {});
+        activeLeadTails.delete(tail);
+      }
+      return;
+    }
+
+    // STRICT LEAD-ONLY GUARD: Ignore friends, family, and any non-whitelisted numbers!
+    if (!activeLeadTails.has(tail)) {
+      return;
+    }
+
+    recordMessage(tail, "customer", text);
+    const messages = chatHistoryMap.get(tail) || [{ sender: "customer", text }];
+    const msgHash = `${tail}:${msg.key.id || Date.now()}`;
+
+    console.log(`💬 [LEAD MESSAGE] ${rawPhone}: ${text.slice(0, 80)}`);
+
+    const res = await callJiapixelApi("/api/whatsapp-sync/ai-agent", {
+      method: "POST",
+      body: JSON.stringify({
+        phone: rawPhone,
+        messages,
+        lastMessageHash: msgHash,
+      }),
+    });
+
+    if (res.ok && !res.data?.skipped && res.data?.reply) {
+      await sendTextViaBot(jid, res.data.reply, tail);
+      console.log(`🤖 [AI REPLIED] ${rawPhone} (model: ${res.data.model || "unknown"}, status: ${res.data.leadStatus})`);
+      if (res.data.needsHumanAttention) {
+        activeLeadTails.delete(tail);
+      }
+    } else if (res.data?.skipped) {
+      console.log(`⏭️ [AI SKIPPED] ${rawPhone}: ${res.data.reason}`);
+    } else {
+      console.warn(`⚠️ [AI ERROR] ${rawPhone}:`, res.data?.message || res.status);
+    }
+  } catch (err) {
+    console.error("Message handler error:", err?.message || err);
+  }
+}
+
+async function startWhatsApp() {
+  const { version } = await fetchLatestBaileysVersion();
+  const db = mongoose.connection.db;
+  const authCol = db.collection("whatsapp_bot_auth");
+  authHelper = await useMongoDBAuthState(authCol, SESSION_KEY);
+
+  sock = makeWASocket({
+    version,
+    logger: pino({ level: "silent" }),
+    auth: authHelper.state,
+    printQRInTerminal: false,
+    browser: ["JIA Pixel 24/7 Bot", "Chrome", "124.0.0"],
+    markOnlineOnConnect: false,
+  });
+
+  sock.ev.on("creds.update", authHelper.saveCreds);
+
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      connectionStatus = "qr";
+      latestQrDataUrl = await QRCode.toDataURL(qr);
+      console.log(`📱 Scan QR code at http://localhost:${PORT}/qr?secret=YOUR_SECRET`);
+    }
+
+    if (connection === "open") {
+      connectionStatus = "connected";
+      latestQrDataUrl = "";
+      connectedUser = sock.user || null;
+      console.log(`✅ WhatsApp 24/7 Bot CONNECTED as ${connectedUser?.id || "WhatsApp"}!`);
+      pollAutomationQueue();
+    }
+
+    if (connection === "close") {
+      connectionStatus = "disconnected";
+      const code = lastDisconnect?.error?.output?.statusCode;
+      const shouldReconnect = code !== DisconnectReason.loggedOut;
+      console.log(`⚠️ WhatsApp disconnected (code: ${code}). Reconnect: ${shouldReconnect}`);
+      if (code === DisconnectReason.loggedOut && authHelper) {
+        await authHelper.clearSession();
+      }
+      setTimeout(() => startWhatsApp().catch(console.error), 5000);
+    }
+  });
+
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return;
+    for (const m of messages) {
+      await handleIncomingMessage(m);
+    }
+  });
+}
+
+// Express Status & QR Dashboard
+const app = express();
+
+app.get("/health", (_req, res) => {
+  res.json({
+    ok: true,
+    status: connectionStatus,
+    connectedUser: connectedUser?.id || null,
+    activeLeadCount: activeLeadTails.size,
+  });
+});
+
+app.get("/", (req, res) => {
+  const secret = String(req.query.secret || "").trim();
+  if (secret !== SYNC_SECRET) {
+    return res
+      .status(401)
+      .send("<h2>JIA Pixel 24/7 WhatsApp Bot</h2><p>Append <code>?secret=YOUR_WHATSAPP_SYNC_SECRET</code> to view QR &amp; status.</p>");
+  }
+
+  const badgeColor =
+    connectionStatus === "connected" ? "#16a34a" : connectionStatus === "qr" ? "#d97706" : "#64748b";
+
+  res.send(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="refresh" content="12" />
+  <title>JIA Pixel 24/7 WhatsApp Bot</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; max-width: 420px; width: 92%; text-align: center; }
+    .badge { display: inline-block; padding: 5px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; background: ${badgeColor}; color: #fff; }
+    img { background: #fff; padding: 12px; border-radius: 12px; margin-top: 16px; width: 260px; height: 260px; }
+    .meta { margin-top: 14px; font-size: 13px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin-top:0;color:#25d366;">🤖 JIA Pixel 24/7 WhatsApp Bot</h2>
+    <div class="badge">${connectionStatus.toUpperCase()}</div>
+    ${
+      connectionStatus === "connected"
+        ? `<p style="margin-top:16px;color:#4ade80;font-weight:600;">✅ Connected as ${connectedUser?.id || "WhatsApp Business"}</p>
+           <p class="meta">Active Whitelisted Leads: <strong>${activeLeadTails.size}</strong><br/>Polling ${API_BASE} every ${POLL_MS / 1000}s</p>`
+        : latestQrDataUrl
+        ? `<p class="meta">Open WhatsApp Business → Linked Devices → Link a Device and scan:</p><img src="${latestQrDataUrl}" alt="WhatsApp QR" />`
+        : `<p class="meta">Initializing WhatsApp connection... refreshing automatically.</p>`
+    }
+  </div>
+</body>
+</html>`);
+});
+
+async function bootstrap() {
+  console.log("🔌 Connecting to MongoDB for persistent WhatsApp session...");
+  await mongoose.connect(MONGODB_URI);
+  console.log("✅ MongoDB connected");
+
+  app.listen(PORT, () => {
+    console.log(`🌐 Bot status/QR dashboard listening on port ${PORT}`);
+  });
+
+  await startWhatsApp();
+  setInterval(pollAutomationQueue, POLL_MS);
+}
+
+bootstrap().catch((err) => {
+  console.error("Fatal startup error:", err);
+  process.exit(1);
+});
