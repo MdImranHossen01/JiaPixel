@@ -397,7 +397,8 @@ Respond with STRICT JSON only:`;
     try {
       if (nextProvStatus === "queued" && prevStatus !== "queued") {
         await sendTelegramNotification({
-          name: `🚀 Auto-Build Queued: ${mergedDetails.shopName}`,
+          title: "🚀 অটো-বিল্ড শুরু হয়েছে! (সব তথ্য পাওয়া গেছে)",
+          name: mergedDetails.shopName || lead.name,
           phone: mergedDetails.phone || lead.phone,
           email: mergedDetails.email || lead.email,
           price: lead.price || 3500,
@@ -406,7 +407,8 @@ Respond with STRICT JSON only:`;
         });
       } else if (wasInterestedFollowup) {
         await sendTelegramNotification({
-          name: `🔥 Interested লিড রিপ্লাই দিয়েছে: ${lead.name}`,
+          title: "🔥 Interested লিড রিপ্লাই দিয়েছে — কল/ফলোআপ করুন!",
+          name: lead.name,
           phone: lead.phone,
           email: lead.email,
           price: lead.price || 3500,
@@ -415,7 +417,8 @@ Respond with STRICT JSON only:`;
         });
       } else if (parsed.needsHumanAttention) {
         await sendTelegramNotification({
-          name: `⚠️ AI Paused (Needs Attention): ${lead.name}`,
+          title: "⚠️ কল / ম্যানুয়াল রিপ্লাই প্রয়োজন! (AI Paused)",
+          name: lead.name,
           phone: lead.phone,
           email: lead.email,
           price: lead.price || 3500,
