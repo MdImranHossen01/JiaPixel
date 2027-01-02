@@ -115,10 +115,11 @@ Rules:
     const userPrompt = `Lead Info: ${leadSummary}\n\nRecent WhatsApp Chat:\n${conversationText || "(No prior messages — write a friendly opening follow-up)"}\n\nWrite the best next WhatsApp reply:`;
 
     const candidateModels = [
-      "openrouter/free",
+      "particle-ai/particle-1:free",
+      "google/gemma-4-31b-it:free",
+      "google/gemma-4-26b-a4b-it:free",
       "nvidia/nemotron-3.5-lightning:free",
-      "meta-llama/llama-3.3-70b-instruct:free",
-      "google/gemma-3-27b-it:free",
+      "z-ai/glm-5.3:free",
       "openrouter/free",
     ];
 

@@ -233,11 +233,11 @@ Respond with STRICT JSON only:`;
     let lastAiError = "";
     if (!rawText && openRouterKey) {
       const openRouterModels = [
-        "openrouter/free",
+        "particle-ai/particle-1:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
         "nvidia/nemotron-3.5-lightning:free",
-        "meta-llama/llama-3.3-70b-instruct:free",
-        "google/gemma-3-27b-it:free",
-        "qwen/qwen3-next-80b-a3b-instruct:free",
+        "z-ai/glm-5.3:free",
         "openrouter/free",
       ];
       for (const model of openRouterModels) {
