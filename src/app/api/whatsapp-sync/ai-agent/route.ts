@@ -117,9 +117,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, skipped: true, reason: "human_paused" }, { headers: corsHeaders });
     }
 
-    const recentMessages: Array<{ sender: string; text: string }> = Array.isArray(body?.messages)
-      ? body.messages.slice(-12)
+    const dbMessages: Array<{ sender: string; text: string }> = Array.isArray(aiState.recentMessages)
+      ? aiState.recentMessages
+          .map((m: any) => ({ sender: m.sender, text: String(m.text || "") }))
+          .filter((m: { sender: string; text: string }) => m.text)
       : [];
+    const reqMessages: Array<{ sender: string; text: string }> = Array.isArray(body?.messages)
+      ? body.messages
+          .map((m: any) => ({ sender: m.sender === "me" ? "me" : "customer", text: String(m.text || "").trim() }))
+          .filter((m: { sender: string; text: string }) => m.text)
+      : [];
+    // Combine persistent MongoDB history + incoming request messages (deduplicated tail) and keep strictly the last 15
+    const combinedMessages: Array<{ sender: string; text: string }> = [...dbMessages];
+    for (const rm of reqMessages) {
+      const last = combinedMessages[combinedMessages.length - 1];
+      if (!last || last.sender !== rm.sender || last.text !== rm.text) {
+        combinedMessages.push(rm);
+      }
+    }
+    const recentMessages = combinedMessages.slice(-15);
     const lastMsgHash = String(body?.lastMessageHash || "");
     if (lastMsgHash && aiState.lastProcessedMessageHash === lastMsgHash && !body?.force) {
       return NextResponse.json({ ok: true, skipped: true, reason: "already_processed" }, { headers: corsHeaders });
@@ -398,7 +414,28 @@ Respond with STRICT JSON only:`;
       updateSet["aiAutomation.humanPausedAt"] = now;
     }
 
-    await LandingRequest.updateOne({ _id: lead._id }, { $set: updateSet });
+    // Persist last 15 messages in MongoDB (older messages beyond 15 are automatically pruned by $slice: -15)
+    const messagesToPersist: Array<{ sender: "me" | "customer"; text: string; timestamp: Date }> = [];
+    const lastDbMsg = dbMessages[dbMessages.length - 1];
+    const lastReqCustomerMsg = [...reqMessages].reverse().find((m) => m.sender !== "me");
+    if (lastReqCustomerMsg && (!lastDbMsg || lastDbMsg.sender !== "customer" || lastDbMsg.text !== lastReqCustomerMsg.text)) {
+      messagesToPersist.push({ sender: "customer", text: lastReqCustomerMsg.text.slice(0, 500), timestamp: now });
+    }
+    if (parsed.reply && String(parsed.reply).trim()) {
+      messagesToPersist.push({ sender: "me", text: String(parsed.reply).trim().slice(0, 500), timestamp: new Date(now.getTime() + 100) });
+    }
+
+    const mongoUpdate: any = { $set: updateSet };
+    if (messagesToPersist.length > 0) {
+      mongoUpdate.$push = {
+        "aiAutomation.recentMessages": {
+          $each: messagesToPersist,
+          $slice: -15,
+        },
+      };
+    }
+
+    await LandingRequest.updateOne({ _id: lead._id }, mongoUpdate);
 
     // Notify Admin on Telegram (awaited so Vercel serverless never kills the request before delivery!)
     try {

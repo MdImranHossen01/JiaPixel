@@ -296,7 +296,13 @@ export async function POST(req: NextRequest) {
 
       const weekNum = Number(lead.aiAutomation?.followupCount || 0) + 1;
       const adminNote = [lead.quickNote, lead.details].filter(Boolean).join(" | ").trim();
-      const recentMsgs: Array<{ sender: string; text: string }> = Array.isArray(body?.messages) ? body.messages.slice(-8) : [];
+      const dbMsgs: Array<{ sender: string; text: string }> = Array.isArray(lead.aiAutomation?.recentMessages)
+        ? lead.aiAutomation.recentMessages
+            .map((m: any) => ({ sender: m.sender, text: String(m.text || "") }))
+            .filter((m: { sender: string; text: string }) => m.text)
+        : [];
+      const bodyMsgs: Array<{ sender: string; text: string }> = Array.isArray(body?.messages) ? body.messages : [];
+      const recentMsgs = (dbMsgs.length > 0 ? dbMsgs : bodyMsgs).slice(-15);
       const chatCtx = recentMsgs.map((m) => `${m.sender === "me" ? "Imran" : "Customer"}: ${m.text}`).join("\n");
 
       const prompt = `You are Md. Imran Hossen (founder of JIA Pixel, https://www.jiapixel.com) sending a warm, short Friday follow-up WhatsApp message to an "Interested" e-commerce website prospect (Follow-up Week ${weekNum} of 3).

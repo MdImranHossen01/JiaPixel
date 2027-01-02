@@ -78,12 +78,38 @@ function toBdJid(rawPhone) {
   return `${full}@s.whatsapp.net`;
 }
 
-function recordMessage(tail, sender, text) {
+function recordMessage(tail, sender, text, skipDbSave = false) {
   if (!tail || !text) return;
+  const cleanText = String(text).trim().slice(0, 500);
+  if (!cleanText) return;
+  const normalizedSender = sender === "me" ? "me" : "customer";
   const list = chatHistoryMap.get(tail) || [];
-  list.push({ sender, text: String(text).slice(0, 500) });
-  if (list.length > 14) list.shift();
-  chatHistoryMap.set(tail, list);
+  const last = list[list.length - 1];
+  if (!last || last.sender !== normalizedSender || last.text !== cleanText) {
+    list.push({ sender: normalizedSender, text: cleanText });
+    if (list.length > 15) list.shift();
+    chatHistoryMap.set(tail, list);
+  }
+
+  // Persist strictly the last 15 messages in MongoDB (older messages are auto-deleted via $slice: -15)
+  const db = mongoose.connection?.db;
+  if (!skipDbSave && db && tail.length >= 8) {
+    const flexRegex = `${tail.split("").join("\\D*")}$`;
+    db.collection("landingrequests")
+      .findOneAndUpdate(
+        { phone: { $regex: flexRegex } },
+        {
+          $push: {
+            "aiAutomation.recentMessages": {
+              $each: [{ sender: normalizedSender, text: cleanText, timestamp: new Date() }],
+              $slice: -15,
+            },
+          },
+        },
+        { sort: { updatedAt: -1 } }
+      )
+      .catch(() => {});
+  }
 }
 
 async function callJiapixelApi(path, options = {}) {
@@ -101,7 +127,7 @@ async function callJiapixelApi(path, options = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
-async function sendTextViaBot(jid, text, tail) {
+async function sendTextViaBot(jid, text, tail, skipDbSave = false) {
   if (!sock || connectionStatus !== "connected") {
     throw new Error("WhatsApp not connected");
   }
@@ -118,7 +144,7 @@ async function sendTextViaBot(jid, text, tail) {
   try {
     await sock.sendPresenceUpdate("paused", jid);
   } catch {}
-  recordMessage(tail, "me", text);
+  recordMessage(tail, "me", text, skipDbSave);
   return sent;
 }
 
@@ -387,7 +413,7 @@ async function handleIncomingMessage(msg) {
         });
 
         if (res.ok && !res.data?.skipped && res.data?.reply) {
-          await sendTextViaBot(jid, res.data.reply, tail);
+          await sendTextViaBot(jid, res.data.reply, tail, true);
           lastSendEvent = `AI_REPLIED:${rawPhone} (${res.data.model || "ai"})`;
           lastSendError = "";
           console.log(`🤖 [AI REPLIED] ${rawPhone} (model: ${res.data.model || "unknown"}, status: ${res.data.leadStatus})`);

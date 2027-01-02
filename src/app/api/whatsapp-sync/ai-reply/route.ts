@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const recentMessages: Array<{ sender: string; text: string }> = Array.isArray(body?.messages)
-      ? body.messages.slice(-8)
+      ? body.messages.slice(-15)
       : [];
     const leadInfo = body?.lead || null;
     const customApiKey = typeof body?.openRouterApiKey === "string" ? body.openRouterApiKey.trim() : "";

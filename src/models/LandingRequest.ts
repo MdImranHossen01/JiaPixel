@@ -50,6 +50,11 @@ export interface ILandingRequest extends Document {
     followupCount?: number;
     lastFollowupSentAt?: Date | null;
     followupRepliedAt?: Date | null;
+    recentMessages?: Array<{
+      sender: "me" | "customer";
+      text: string;
+      timestamp?: Date;
+    }>;
     lastError?: string;
   };
   createdAt: Date;
@@ -183,6 +188,14 @@ const LandingRequestSchema = new Schema<ILandingRequest>(
       followupCount: { type: Number, default: 0 },
       lastFollowupSentAt: { type: Date, default: null },
       followupRepliedAt: { type: Date, default: null },
+      recentMessages: [
+        {
+          sender: { type: String, enum: ["me", "customer"], required: true },
+          text: { type: String, required: true },
+          timestamp: { type: Date, default: Date.now },
+          _id: false,
+        },
+      ],
       lastError: { type: String, trim: true },
     },
   },
