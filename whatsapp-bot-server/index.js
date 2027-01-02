@@ -31,6 +31,9 @@ let connectionStatus = "starting"; // starting | qr | connected | disconnected
 let latestQrDataUrl = "";
 let connectedUser = null;
 let activeLeadTails = new Set();
+let lastPollStatus = null;
+let lastPollError = "";
+let lastPollAt = null;
 const sentBotMessageIds = new Set(); // Track IDs sent by this bot so we distinguish bot vs manual phone replies
 const chatHistoryMap = new Map(); // phoneTail -> Array<{ sender: 'me' | 'customer', text: string }>
 const processingLeads = new Set();
@@ -65,6 +68,8 @@ async function callJiapixelApi(path, options = {}) {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      "Accept": "application/json",
+      "User-Agent": "JIA-Pixel-WhatsApp-Bot/1.0",
       "x-sync-secret": SYNC_SECRET,
       ...(options.headers || {}),
     },
@@ -112,7 +117,14 @@ async function pollAutomationQueue() {
   if (!sock || connectionStatus !== "connected") return;
   try {
     const res = await callJiapixelApi("/api/whatsapp-sync/automation-queue", { method: "GET" });
-    if (!res.ok || !res.data?.ok) return;
+    lastPollStatus = res.status;
+    lastPollAt = new Date().toISOString();
+    if (!res.ok || !res.data?.ok) {
+      lastPollError = res.data?.message || `HTTP ${res.status}`;
+      console.warn("⚠️ Queue poll non-OK:", res.status, lastPollError);
+      return;
+    }
+    lastPollError = "";
 
     // Refresh Strict Lead-Only whitelist (requested, lead, real, ready to deliver)
     const phones = Array.isArray(res.data.activeLeadPhones) ? res.data.activeLeadPhones : [];
@@ -335,6 +347,9 @@ app.get("/health", (_req, res) => {
     status: connectionStatus,
     connectedUser: connectedUser?.id || null,
     activeLeadCount: activeLeadTails.size,
+    lastPollStatus,
+    lastPollError,
+    lastPollAt,
   });
 });
 
