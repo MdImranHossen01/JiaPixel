@@ -3,7 +3,11 @@ import express from "express";
 import mongoose from "mongoose";
 import pino from "pino";
 import QRCode from "qrcode";
-import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion } from "@whiskeysockets/baileys";
+import makeWASocket, {
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+} from "@whiskeysockets/baileys";
 import { useMongoDBAuthState } from "./mongoAuthState.js";
 
 const PORT = Number(process.env.PORT || 4000);
@@ -295,13 +299,18 @@ async function startWhatsApp() {
   const authCol = db.collection("whatsapp_bot_auth");
   authHelper = await useMongoDBAuthState(authCol, SESSION_KEY);
 
+  const logger = pino({ level: "silent" });
   sock = makeWASocket({
     version,
-    logger: pino({ level: "silent" }),
-    auth: authHelper.state,
+    logger,
+    auth: {
+      creds: authHelper.state.creds,
+      keys: makeCacheableSignalKeyStore(authHelper.state.keys, logger),
+    },
     printQRInTerminal: false,
     browser: ["JIA Pixel 24/7 Bot", "Chrome", "124.0.0"],
     markOnlineOnConnect: false,
+    syncFullHistory: false,
   });
 
   sock.ev.on("creds.update", authHelper.saveCreds);

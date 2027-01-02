@@ -237,8 +237,8 @@ Respond with STRICT JSON only:`;
         "nvidia/nemotron-3.5-lightning:free",
         "meta-llama/llama-3.3-70b-instruct:free",
         "google/gemma-3-27b-it:free",
+        "qwen/qwen3-next-80b-a3b-instruct:free",
         "openrouter/free",
-        "google/gemini-2.5-flash",
       ];
       for (const model of openRouterModels) {
         try {
