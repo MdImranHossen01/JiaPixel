@@ -2,7 +2,6 @@ import fs from "fs";
 import path from "path";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
-import PrintProposalButton from "./PrintProposalButton";
 
 interface ProposalMarkdownPageProps {
   filename: string;
@@ -59,8 +58,6 @@ export default function ProposalMarkdownPage({
                 </Link>
               ))}
             </nav>
-
-            <PrintProposalButton />
 
             <a
               href={`https://wa.me/8801919011101?text=${encodeURIComponent(
