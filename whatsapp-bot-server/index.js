@@ -239,9 +239,6 @@ async function pollAutomationQueue() {
         lastSendEvent = `FOLLOWUP_W${genRes.data.weekNum || 1}:${followup.phone} (api:${upd.status})`;
         lastSendError = "";
         console.log(`📅 [FRIDAY FOLLOW-UP W${genRes.data.weekNum || 1} SENT] ${followup.name} (${followup.phone})`);
-
-        // Safe human pacing between Friday follow-ups (18 seconds)
-        await new Promise((r) => setTimeout(r, 18000));
       } catch (err) {
         lastSendError = `FOLLOWUP_FAIL:${followup.phone}:${err?.message || String(err)}`;
         console.error(`❌ [FRIDAY FOLLOW-UP FAIL] ${followup.phone}:`, err?.message || err);

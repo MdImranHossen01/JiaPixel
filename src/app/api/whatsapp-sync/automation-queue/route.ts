@@ -130,12 +130,18 @@ export async function GET(req: NextRequest) {
       }
     );
 
-    // Friday BD Time Check (UTC+6): Friday (day === 5), 10:00 AM - 9:00 PM BD Time
+    // Friday BD Time Check (UTC+6): Friday (day === 5), 9:00 AM - 9:00 PM BD Time
+    // Strictly pace 1 follow-up message every 5 minutes (safe anti-ban spacing!)
     const bdNow = new Date(Date.now() + 6 * 60 * 60 * 1000);
     const isFridayWindow =
-      (bdNow.getUTCDay() === 5 && bdNow.getUTCHours() >= 10 && bdNow.getUTCHours() < 21) ||
+      (bdNow.getUTCDay() === 5 && bdNow.getUTCHours() >= 9 && bdNow.getUTCHours() < 21) ||
       searchParams.get("forceFollowup") === "1";
     const sixDaysAgo = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
+    const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
+
+    const recentFollowupSent = isFridayWindow
+      ? await LandingRequest.exists({ "aiAutomation.lastFollowupSentAt": { $gt: fiveMinAgo } })
+      : true;
 
     const [activeLeads, pendingOutreach, pendingDelivery, pendingFollowups, globalSettings] = await Promise.all([
       LandingRequest.find({
@@ -168,7 +174,7 @@ export async function GET(req: NextRequest) {
         .limit(5)
         .select("_id name phone email projectTitle aiAutomation")
         .lean(),
-      isFridayWindow
+      isFridayWindow && !recentFollowupSent
         ? LandingRequest.find({
             status: "interested",
             "aiAutomation.enabled": { $ne: false },
@@ -190,7 +196,7 @@ export async function GET(req: NextRequest) {
             ],
           })
             .sort({ createdAt: 1 })
-            .limit(3)
+            .limit(1)
             .select("_id name phone email price quickNote details projectTitle aiAutomation.followupCount")
             .lean()
         : Promise.resolve([]),
