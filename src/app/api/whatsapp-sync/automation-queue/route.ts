@@ -300,7 +300,7 @@ STRICT RULES:
 2. Start with a brief "আসসালামু আলাইকুম!" (since it's a new Friday).
 3. Directly reference the Admin Note / chat context naturally (e.g., if note says clothing business / checking demo, gently ask how their business plan is going or if they got a chance to check the demo).
 4. Keep it SUPER SHORT, CONCISE & HOOKING (2–4 short lines max, human WhatsApp style, NO essay, NO payment numbers).
-5. End with 1 light engaging question (e.g. "কবে থেকে শুরু করার প্ল্যান করছেন? চাইলে আজই ফ্রি ডেমো রেডি করে দেখাতে পারি!").
+5. End with 1 light engaging question (e.g. "কবে থেকে শুরু করার প্ল্যান করছেন? চাইলে ২–৩ দিনের মধ্যে আপনার ওয়েবসাইট রেডি করে দিতে পারি!"). NEVER mention domain unless it's in the Admin Note, and NEVER say "ডেমো তৈরি করে দেব".
 6. Output ONLY the Bengali message text, nothing else.`;
 
       const models = [
@@ -343,7 +343,7 @@ STRICT RULES:
       if (!message) {
         message =
           `আসসালামু আলাইকুম!\n` +
-          `আপনার ই-কমার্স ওয়েবসাইটের ব্যাপারে খোঁজ নিতে মেসেজ দিলাম — কোনো অগ্রিম ছাড়াই লাইভ ডেমো রেডি করে দেখাতে পারি।\n` +
+          `আপনার ই-কমার্স ওয়েবসাইটের ব্যাপারে খোঁজ নিতে মেসেজ দিলাম — কোনো অগ্রিম ছাড়াই ২–৩ দিনের মধ্যে আপনার ওয়েবসাইট রেডি করে দিতে পারি।\n` +
           `কবে থেকে শুরু করার প্ল্যান করছেন?`;
       }
 
