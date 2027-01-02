@@ -178,25 +178,6 @@ async function pollAutomationQueue() {
 
       processingLeads.add(outreach._id);
       try {
-        const cleanDigits = jid.split("@")[0];
-        let targetJid = jid;
-        try {
-          const onWaRes = await sock.onWhatsApp(cleanDigits);
-          const first = Array.isArray(onWaRes) ? onWaRes[0] : null;
-          if (first && first.exists === false) {
-            lastSendEvent = `NOT_ON_WA:${outreach.phone}`;
-            console.log(`⚠️ [NOT ON WHATSAPP] ${outreach.name} (${outreach.phone})`);
-            await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
-              method: "POST",
-              body: JSON.stringify({ action: "outreach_sent", leadId: outreach._id }),
-            });
-            continue;
-          }
-          if (first?.jid) targetJid = first.jid;
-        } catch {
-          // Proceed directly with standard @s.whatsapp.net JID
-        }
-
         const msg =
           `আসসালামু আলাইকুম ${outreach.name || ""}! JIA Pixel-এ আপনার ই-কমার্স ওয়েবসাইট অর্ডারের জন্য ধন্যবাদ।\n\n` +
           `আপনার ওয়েবসাইট রেডি করার জন্য নিচের তথ্যগুলো দিন:\n` +
@@ -207,7 +188,7 @@ async function pollAutomationQueue() {
           `৫. ফেসবুক পেজ লিংক (যদি থাকে)\n\n` +
           `যেকোনো প্রশ্ন থাকলে নির্দ্বিধায় জিজ্ঞেস করুন!`;
 
-        await sendTextViaBot(targetJid, msg, tail);
+        await sendTextViaBot(jid, msg, tail);
         const upd = await callJiapixelApi("/api/whatsapp-sync/automation-queue", {
           method: "POST",
           body: JSON.stringify({ action: "outreach_sent", leadId: outreach._id }),
