@@ -1,7 +1,8 @@
 {
   "name": "jiapixel-whatsapp-bot-server",
-  "version": "1.0.0",
-  "description": "24/7 Cloud WhatsApp Bot (Baileys) for JIA Pixel Strict Lead-Only AI Sales, Auto-Outreach & Delivery",
+  "version": "1.1.0",
+  "type": "module",
+  "description": "24/7 Cloud WhatsApp Bot (Baileys v7) for JIA Pixel Strict Lead-Only AI Sales, Auto-Outreach & Delivery",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
@@ -10,7 +11,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.24",
+    "@whiskeysockets/baileys": "^7.4.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "mongoose": "^8.10.0",

@@ -1,10 +1,10 @@
-const { proto, initAuthCreds, BufferJSON } = require("@whiskeysockets/baileys");
+import { proto, initAuthCreds, BufferJSON } from "@whiskeysockets/baileys";
 
 /**
  * MongoDB-backed Baileys Auth State so WhatsApp session survives cloud restarts/redeploys
  * without ever needing to re-scan the QR code.
  */
-async function useMongoDBAuthState(collection, sessionKey = "jiapixel-main") {
+export async function useMongoDBAuthState(collection, sessionKey = "jiapixel-main") {
   const writeData = async (data, key) => {
     const serialized = JSON.stringify(data, BufferJSON.replacer);
     await collection.updateOne(
@@ -68,5 +68,3 @@ async function useMongoDBAuthState(collection, sessionKey = "jiapixel-main") {
     },
   };
 }
-
-module.exports = { useMongoDBAuthState };

@@ -1,14 +1,10 @@
-require("dotenv").config();
-const express = require("express");
-const mongoose = require("mongoose");
-const pino = require("pino");
-const QRCode = require("qrcode");
-const {
-  default: makeWASocket,
-  DisconnectReason,
-  fetchLatestBaileysVersion,
-} = require("@whiskeysockets/baileys");
-const { useMongoDBAuthState } = require("./mongoAuthState");
+import "dotenv/config";
+import express from "express";
+import mongoose from "mongoose";
+import pino from "pino";
+import QRCode from "qrcode";
+import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion } from "@whiskeysockets/baileys";
+import { useMongoDBAuthState } from "./mongoAuthState.js";
 
 const PORT = Number(process.env.PORT || 4000);
 const API_BASE = (process.env.JIAPIXEL_API_URL || "https://www.jiapixel.com").replace(/\/$/, "");
