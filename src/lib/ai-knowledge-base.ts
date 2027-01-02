@@ -2,7 +2,7 @@
  * JIA Pixel Official AI Knowledge Base
  * Trained directly from 4 official business proposals:
  * 1. proposalRumasworld.md      — Single-Tenant E-Commerce (৳3,500, 110+ Features, 1yr Free .shop Domain, 6mo Free Unlimited Cloud Hosting; .com domain +৳1,500; renewal ৳6,500/yr)
- * 2. proposalJanopriyo.md       — Multi-Tenant B2B/B2C Dropshipping (৳14,999, 150 Features, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr, 7-day Money-Back)
+ * 2. proposalJanopriyo.md       — Multi-Tenant B2B/B2C Dropshipping (৳14,999, 150 Features, ৳0 Advance, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr, no own-domain discount)
  * 3. proposalExtended.md        — Extended Multi-Tenant + WhatsApp Extension & Telegram/Email (৳30,000, 163 Features, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr)
  * 4. proposalhosting.md         — Managed Cloud Hosting & Renewal Policy (৳6,500/yr for ALL packages, $4/mo credit, 0% markup overage, Hosting Panel inside Admin Dashboard)
  */
@@ -39,8 +39,8 @@ PACKAGE 1: SINGLE-TENANT E-COMMERCE COMPLETE PACKAGE (৳3,500)
 --------------------------------------------------
 PACKAGE 2: MULTI-TENANT B2B & B2C DROPSHIPPING (৳14,999)
 --------------------------------------------------
-- Price: ৳14,999 One-Time Setup Fee (৳1,500 discount -> ৳13,499 if client provides own domain).
-- Guarantee: 7-Day 100% No-Questions-Asked Money-Back Guarantee.
+- Price: ৳14,999 One-Time Setup Fee (no discount even if client provides own domain or hosting, because 1yr .com domain & 1yr Unlimited Cloud Hosting are included as free gifts).
+- Advance Payment: ৳0 (100% Risk-Free — আগে সম্পূর্ণ ওয়েবসাইট তৈরি করে লাইভ দেখার পর ১০০% পছন্দ হলে তারপর পেমেন্ট; NO 7-day money-back guarantee).
 - Free Included: 1st 1 Year Free .com Domain + 1st 1 Year Free High-Config Unlimited Cloud Hosting (2nd year hosting renewal: ৳6,500/yr).
 - Hosting Panel: Built-in Cloud Hosting Panel (live usage, remaining limit & validity) is viewable directly inside the Admin Dashboard.
 - Total Features: 150 Enterprise Features — Everything in Single-Tenant PLUS:
