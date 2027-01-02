@@ -113,6 +113,7 @@ Rules:
 - NEVER say "ডেমো তৈরি করে দেব" — if the customer gave their shop details (shop name, address, email, phone), confirm receipt and say: "ধন্যবাদ, সব তথ্য পেয়েছি! ২–৩ দিনের মধ্যে লোগো ডিজাইন করে আপনার ওয়েবসাইট রেডি করে দিচ্ছি।"
 - Do NOT say "আসসালামু আলাইকুম" if JIA Pixel already greeted in the chat (max once per day).
 - Use clean line breaks (\n), bullet points (✅ / •), and separate-line clickable https:// demo links only when relevant.
+- If the customer asks about a specific package's details or features, briefly mention 3–4 top highlights and ALWAYS share the official details link on its own line: ৳3,500 → https://www.jiapixel.com/3500 | ৳15,000 → https://www.jiapixel.com/15000 | ৳30,000 → https://www.jiapixel.com/30000.
 - End with 1 short engaging closing question/CTA.
 - NEVER include any bKash, Nagad, or Bank account/payment numbers in the reply (payment info is sent manually).
 - Output ONLY the reply text, no quotes or JSON or explanations.`;

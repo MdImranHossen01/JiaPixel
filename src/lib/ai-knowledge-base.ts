@@ -14,6 +14,7 @@ Tech Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Mongo
 
 --------------------------------------------------
 PACKAGE 1: SINGLE-TENANT E-COMMERCE COMPLETE PACKAGE (৳3,500)
+Official Full Details Link: https://www.jiapixel.com/3500
 --------------------------------------------------
 - Price: ৳3,500 One-Time Setup Fee (NO monthly/yearly software fee, NO order commission, NO hidden charge).
 - Advance Payment: ৳0 (100% Risk-Free — website তৈরি করে লাইভ দেখানোর পর ১০০% পছন্দ হলে তারপর পেমেন্ট).
@@ -38,6 +39,7 @@ PACKAGE 1: SINGLE-TENANT E-COMMERCE COMPLETE PACKAGE (৳3,500)
 
 --------------------------------------------------
 PACKAGE 2: MULTI-TENANT B2B & B2C DROPSHIPPING (৳15,000)
+Official Full Details Link: https://www.jiapixel.com/15000
 --------------------------------------------------
 - Price: ৳15,000 One-Time Setup Fee (no discount even if client provides own domain or hosting, because 1yr .com domain & 1yr Unlimited Cloud Hosting are included as free gifts).
 - Advance Payment: ৳0 (100% Risk-Free — আগে সম্পূর্ণ ওয়েবসাইট তৈরি করে লাইভ দেখার পর ১০০% পছন্দ হলে তারপর পেমেন্ট; NO 7-day money-back guarantee).
@@ -57,6 +59,7 @@ PACKAGE 2: MULTI-TENANT B2B & B2C DROPSHIPPING (৳15,000)
 
 --------------------------------------------------
 PACKAGE 3: EXTENDED MULTI-TENANT B2B/B2C DROPSHIPPING EDITION (৳30,000)
+Official Full Details Link: https://www.jiapixel.com/30000
 --------------------------------------------------
 - Price: ৳30,000 One-Time Setup Fee (৳5,000 Advance to start + ৳25,000 on delivery; no discount for own domain/hosting).
 - Free Included: 1st 1 Year Free .com Domain + 1st 1 Year Free Unlimited Cloud Hosting (2nd year hosting renewal: ৳6,500/yr).
@@ -83,6 +86,10 @@ MANAGED CLOUD HOSTING & RENEWAL POLICY (৳6,500/YEAR)
 --------------------------------------------------
 LIVE DEMOS & ONBOARDING DETAILS
 --------------------------------------------------
+- Official Package Proposal Links (ALWAYS share the matching link on its own line when a customer asks about any specific package's details/features):
+  * ৳3,500 Single-Tenant Complete Package (110+ Features): https://www.jiapixel.com/3500
+  * ৳15,000 Multi-Tenant Dropshipping Package (150 Features): https://www.jiapixel.com/15000
+  * ৳30,000 Extended Multi-Tenant + Omnichannel Inbox Package (170 Features): https://www.jiapixel.com/30000
 - Live Demos: https://janopriyo.com/ | https://www.hutbuzzmart.com/ | https://swapnobaz.com/
 - Delivery Time: Usually ready within a few hours to 3–7 days after receiving shop details.
 - Payment Policy: NEVER share any bKash, Nagad, or Bank account numbers in AI replies! Payment details are sent manually by Md. Imran Hossen only after the live website is ready and approved.

@@ -26,11 +26,23 @@ const DEFAULT_CONFIG = {
     "paid": "paid",
     "canceled": "canceled"
   },
-  quickRepliesVersion: 9,
+  quickRepliesVersion: 10,
   quickReplies: [
     {
       label: "Greeting (Hi Reply)",
       text: "আসসালামু আলাইকুম! আপনার বিজনেসের জন্য কি ই-কমার্স ওয়েবসাইট নিতে চাচ্ছেন? জানালে আমি আমাদের লাইভ ডেমো ও বিস্তারিত পাঠিয়ে দিচ্ছি।"
+    },
+    {
+      label: "Package ৳3,500",
+      text: "🛒 *৳৩,৫০০ অল-ইন-ওয়ান ই-কমার্স প্যাকেজ (১১০টি ফিচার):*\n• ৳০ অগ্রিম — আগে কাজ দেখে পছন্দ হলে পরে পেমেন্ট\n• ১ বছর `.shop` ডোমেইন ও প্রথম ৬ মাস Unlimited Cloud হোস্টিং ফ্রি\n• কুরিয়ার হাব (Steadfast/Pathao/RedX), POS রিসিট, Facebook/TikTok CAPI ও একাউন্টিং\n\n📄 সম্পূর্ণ বিস্তারিত দেখুন:\nhttps://www.jiapixel.com/3500"
+    },
+    {
+      label: "Package ৳15,000",
+      text: "🚀 *৳১৫,০০০ মাল্টি-টেন্যান্ট ড্রপশিপিং প্যাকেজ (১৫০টি ফিচার):*\n• ৳০ অগ্রিম — আগে কাজ দেখে পছন্দ হলে পরে পেমেন্ট\n• আনলিমিটেড রিসেলার (সাবডোমেইন/কাস্টম ডোমেইন), অটো কমিশন ও ওয়ালেট\n• ১ম ১ বছর `.com` ডোমেইন ও Unlimited Cloud হোস্টিং ফ্রি\n\n📄 সম্পূর্ণ বিস্তারিত দেখুন:\nhttps://www.jiapixel.com/15000"
+    },
+    {
+      label: "Package ৳30,000",
+      text: "👑 *৳৩০,০০০ Extended মাল্টি-টেন্যান্ট + Omnichannel Inbox প্যাকেজ (১৭০টি ফিচার):*\n• ৬-চ্যানেল ইউনিফায়েড ইনবক্স (Website, Messenger, FB Comments, IG, WhatsApp, SMS)\n• WhatsApp Order Manager এক্সটেনশন + Telegram/Email অটোমেশন + ড্যাশবোর্ডে GA4/GSC\n• ১ম ১ বছর `.com` ডোমেইন ও Unlimited Cloud হোস্টিং ফ্রি\n\n📄 সম্পূর্ণ বিস্তারিত দেখুন:\nhttps://www.jiapixel.com/30000"
     },
     {
       label: "Demo Link",
