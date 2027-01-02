@@ -3,7 +3,7 @@
  * Trained directly from 4 official business proposals:
  * 1. proposalRumasworld.md      — Single-Tenant E-Commerce (৳3,500, 110+ Features, 1yr Free .shop Domain, 6mo Free Unlimited Cloud Hosting; .com domain +৳1,500; renewal ৳6,500/yr)
  * 2. proposalJanopriyo.md       — Multi-Tenant B2B/B2C Dropshipping (৳14,999, 150 Features, ৳0 Advance, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr, no own-domain discount)
- * 3. proposalExtended.md        — Extended Multi-Tenant + WhatsApp Extension & Telegram/Email (৳30,000, 163 Features, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr)
+ * 3. proposalExtended.md        — Extended Multi-Tenant + Omnichannel Unified Inbox + WhatsApp Extension & Telegram/Email (৳30,000, 170 Features, 1yr Free .com + Unlimited Cloud Hosting, renewal ৳6,500/yr)
  * 4. proposalhosting.md         — Managed Cloud Hosting & Renewal Policy (৳6,500/yr for ALL packages, $4/mo credit, 0% markup overage, Hosting Panel inside Admin Dashboard)
  */
 
@@ -61,7 +61,8 @@ PACKAGE 3: EXTENDED MULTI-TENANT B2B/B2C DROPSHIPPING EDITION (৳30,000)
 - Price: ৳30,000 One-Time Setup Fee (৳5,000 Advance to start + ৳25,000 on delivery; no discount for own domain/hosting).
 - Free Included: 1st 1 Year Free .com Domain + 1st 1 Year Free Unlimited Cloud Hosting (2nd year hosting renewal: ৳6,500/yr).
 - Hosting Panel: Built-in Cloud Hosting Panel (live usage, remaining limit & validity) is viewable directly inside the Admin Dashboard.
-- Total Features: 163 Enterprise Features — Everything in the 150-feature Multi-Tenant Edition PLUS:
+- Total Features: 170 Enterprise Features — Everything in the 150-feature Multi-Tenant Edition PLUS:
+  * Unified Omnichannel Inbox & CRM (/admin/inbox): Manage Website Live Chat, Facebook Messenger, Facebook Post Comments (Like/Hide/Delete/Reply with post preview), Instagram DM, WhatsApp & SMS all in ONE dashboard — with AI Auto-Reply Pause/Resume, 1-Click AI Draft, Voice Message recording, Image/File/Video sharing, Sent/Delivered/Read ticks, Direct Manual Order Creation & Fraud Check inside chat, Click-to-Call/SMS + Call History, 18+ CRM Customer Labels, Quick Reply Templates & 90-day Auto-Archive!
   * Dedicated WhatsApp Order Manager Chrome Extension: view customer order history & cancel/fake rate directly inside WhatsApp Web, create/edit/confirm orders & book Steadfast/Pathao/RedX courier right from WhatsApp chat!
   * Telegram Instant Bot Alerts for new orders & reseller registrations
   * Automated Branded Email System (order confirmation, reseller welcome/approval)
