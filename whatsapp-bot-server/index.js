@@ -385,8 +385,8 @@ async function bootstrap() {
   await mongoose.connect(MONGODB_URI);
   console.log("✅ MongoDB connected");
 
-  app.listen(PORT, () => {
-    console.log(`🌐 Bot status/QR dashboard listening on port ${PORT}`);
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`🌐 Bot status/QR dashboard listening on 0.0.0.0:${PORT}`);
   });
 
   await startWhatsApp();

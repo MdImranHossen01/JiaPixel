@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: jiapixel-whatsapp-bot
+    runtime: docker
+    plan: free
+    rootDir: whatsapp-bot-server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 4000
+      - key: JIAPIXEL_API_URL
+        value: https://www.jiapixel.com
+      - key: WA_SESSION_KEY
+        value: jiapixel-main
+      - key: POLL_INTERVAL_MS
+        value: 15000
+      - key: WHATSAPP_SYNC_SECRET
+        sync: false
+      - key: MONGODB_URI
+        sync: false
